@@ -124,6 +124,13 @@ async function boot() {
   // ---- player
   const player = { pos: new THREE.Vector3(ENTRANCE[0], 1.7, ENTRANCE[1] - 20), yaw: 0, pitch: -0.03, vy: 0, jy: 0, vel: new THREE.Vector3() };
   const avatar = createAvatar(); scene.add(avatar.root); avatar.root.visible = false; state.tp = !params.has('fp'); state.camD = 4.2;
+  // small things far away cost a draw call in every pass and cover less than a pixel or two: hide them by size over distance
+  const smallCull = (() => { const list = [], K = quality === 'ultra' ? 320 : quality === 'high' ? 220 : quality === 'medium' ? 150 : 110; let at = 0; const c = new THREE.Vector3();
+    scene.updateMatrixWorld(true);
+    scene.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.frustumCulled || !o.geometry || o.userData.noCull) return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere; if (!bs || !(bs.radius > 0)) return;
+      const sc = o.matrixWorld.getMaxScaleOnAxis(), rad = bs.radius * sc; if (rad > 14) return; if (rad < 0.45) o.castShadow = false; list.push({ o, rad, bs }); });
+    return { n: list.length, update(cam) { const n = Math.min(list.length, 900); for (let k = 0; k < n; k++) { const e = list[at]; at = (at + 1) % list.length; const o = e.o; c.copy(e.bs.center).applyMatrix4(o.matrixWorld);
+      const far = c.distanceTo(cam.position) > e.rad * K + 40; if (far) { if (o.visible) { o.visible = false; o.userData.culled = true; } } else if (o.userData.culled) { o.visible = true; o.userData.culled = false; } } } }; })();
   // is this point under a roof? show buildings, the Eurosat dome and roofed stations keep the rain out
   const shV = new THREE.Vector3();
   const sheltered = (p) => { for (const r of all) {
@@ -494,6 +501,7 @@ async function boot() {
     // shadows follow the camera
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
     sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
+    smallCull.update(camera);
     extras.update(dt, camera); grass.update(dt, camera); weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.id === 'kassandra'))); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
     // speed sensation on the rides: wider field of view and a radial blur
     const pov = riding && (state.camMode === 0 || riding.kind !== 'track');
