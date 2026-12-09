@@ -1,0 +1,68 @@
+// Multiplayer server: serves the built game (index.html) and relays player positions and chat over a
+// WebSocket on the same port, so everyone who opens this server's address meets in the same park.
+//   npm install && npm run build && npm start        (PORT env var, default 8080)
+import http from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { WebSocketServer } from 'ws';
+
+const PORT = Number(process.env.PORT) || 8080;
+const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 60;
+const INDEX = fileURLToPath(new URL('../index.html', import.meta.url));
+
+const server = http.createServer(async (req, res) => {
+  const path = (req.url || '/').split('?')[0];
+  if (path === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end(`ok ${players.size}`); return; }
+  if (path !== '/' && path !== '/index.html') { res.writeHead(404); res.end('not found'); return; }
+  try { const html = await readFile(INDEX); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); res.end(html); }
+  catch { res.writeHead(500); res.end('index.html missing: run "npm run build" first'); }
+});
+
+const wss = new WebSocketServer({ server, maxPayload: 2048 });
+const players = new Map(); // id -> { ws, n, c, p: [x,y,z,yaw,speed,mode], ride, joined, chatT, msgN, msgT }
+let nextId = 1;
+
+const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0);
+const send = (ws, o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
+const broadcast = (o, except) => { const s = JSON.stringify(o); for (const p of players.values()) if (p.ws !== except && p.joined && p.ws.readyState === 1) p.ws.send(s); };
+
+wss.on('connection', (ws) => {
+  if (players.size >= MAX_PLAYERS) { send(ws, { t: 'full' }); ws.close(); return; }
+  const id = nextId++;
+  const me = { ws, n: 'Guest', c: 0, p: [0, 0, 150, 0, 0, 0], ride: '', joined: false, chatT: 0, msgN: 0, msgT: Date.now() };
+  players.set(id, me); ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
+
+  ws.on('message', (raw) => {
+    const now = Date.now();
+    if (now - me.msgT > 1000) { me.msgT = now; me.msgN = 0; }
+    if (++me.msgN > 40) return; // flood guard: 40 messages a second is far above what the game sends
+    let m; try { m = JSON.parse(raw.toString()); } catch { return; }
+    if (!m || typeof m !== 'object') return;
+    if (m.t === 'hi' && !me.joined) {
+      me.n = clean(m.n, 16) || `Guest ${id}`; me.c = num(m.c, 0, 0xffffff) | 0; me.joined = true;
+      send(ws, { t: 'w', id, ps: [...players].filter(([i, p]) => i !== id && p.joined).map(([i, p]) => ({ id: i, n: p.n, c: p.c, p: p.p, ride: p.ride })) });
+      broadcast({ t: 'j', id, n: me.n, c: me.c }, ws);
+    } else if (!me.joined) { return; }
+    else if (m.t === 'p' && Array.isArray(m.p)) {
+      me.p = [num(m.p[0], -2000, 2000), num(m.p[1], -50, 600), num(m.p[2], -2000, 2000), num(m.p[3], -10, 10), num(m.p[4], 0, 80), num(m.p[5], 0, 2) | 0].map((v) => Math.round(v * 100) / 100);
+      me.ride = clean(m.ride, 24); me.dirty = true;
+    } else if (m.t === 'c') {
+      if (now - me.chatT < 700) return; me.chatT = now;
+      const text = clean(m.m, 120); if (text) broadcast({ t: 'c', id, n: me.n, m: text });
+    }
+  });
+  ws.on('close', () => { players.delete(id); if (me.joined) broadcast({ t: 'l', id }); });
+  ws.on('error', () => {});
+});
+
+// 10 position snapshots a second, containing only the players who moved
+setInterval(() => {
+  const ps = [];
+  for (const [id, p] of players) if (p.joined && p.dirty) { p.dirty = false; ps.push([id, ...p.p, p.ride]); }
+  if (ps.length) broadcast({ t: 's', ps });
+}, 100);
+// drop connections that stopped answering
+setInterval(() => { for (const ws of wss.clients) { if (!ws.isAlive) { ws.terminate(); continue; } ws.isAlive = false; ws.ping(); } }, 15000);
+
+server.listen(PORT, () => console.log(`Park server on http://localhost:${PORT}  (up to ${MAX_PLAYERS} players)`));

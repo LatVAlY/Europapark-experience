@@ -15,6 +15,7 @@ import { RiderBody, readPad, rumble } from './core/body.js';
 import { buildEntrances } from './world/queues.js';
 import { createWeather, WEATHER } from './world/weather.js';
 import { createAvatar } from './world/avatar.js';
+import { createNet } from './net/net.js';
 import { createGrass } from './world/grass.js';
 import { createPost } from './core/post.js';
 import { createSkyExtras } from './world/sky.js';
@@ -140,6 +141,7 @@ async function boot() {
     const yaw = state.mode === 'walk' ? player.yaw : Math.atan2(-camFwd.x, -camFwd.z);
     g.save(); g.translate(miniT.X(p.x), miniT.Z(p.z)); g.rotate(-yaw); g.fillStyle = '#ff3b3b'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke(); g.restore();
     for (const r of rides) { const c = r.cars[0].position; g.fillStyle = '#fff'; g.fillRect(miniT.X(c.x) - 1.5, miniT.Z(c.z) - 1.5, 3, 3); }
+    for (const o of net.others.values()) { const c = o.av.root.position; g.fillStyle = '#7CFF8A'; g.beginPath(); g.arc(miniT.X(c.x), miniT.Z(c.z), 3, 0, 7); g.fill(); }
   }
   const big = $('bigmap'); let bigT;
   function openMap() { show('map'); const rc = big.getBoundingClientRect(); big.width = rc.width * devicePixelRatio; big.height = rc.height * devicePixelRatio; bigT = drawMap(big, true); const g = big.getContext('2d'); g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(bigT.X(player.pos.x), bigT.Z(player.pos.z), 8, 0, 7); g.fill(); }
@@ -214,9 +216,9 @@ async function boot() {
   }
   $('bAgain').onclick = () => { const r = state.ride; state.ended = false; board(r); };
   $('bLeave').onclick = () => { state.ended = false; leaveRide(); };
-  $('bWalk').onclick = () => { startAudio(); enterWalk(); toast('Willkommen! Welcome to the park<br><span style="font-size:.55em">Walk with WASD · G for the ride guide · M for the map</span>'); };
-  $('bGuide').onclick = () => { startAudio(); enterWalk(); show('guide'); };
-  $('bFly').onclick = () => { startAudio(); enterWalk(); toggleFly(); };
+  $('bWalk').onclick = () => { state.joinNet(); startAudio(); enterWalk(); toast('Willkommen! Welcome to the park<br><span style="font-size:.55em">Walk with WASD · G for the ride guide · M for the map</span>'); };
+  $('bGuide').onclick = () => { state.joinNet(); startAudio(); enterWalk(); show('guide'); };
+  $('bFly').onclick = () => { state.joinNet(); startAudio(); enterWalk(); toggleFly(); };
   document.querySelectorAll('#tod button').forEach((b) => b.onclick = () => applyTod(+b.dataset.h));
   $('tGuide').onclick = () => show('guide'); $('tMap').onclick = () => openMap(); $('tHelp').onclick = () => show('help');
   $('tTod').onclick = () => applyTod((state.tod + 1) % 3); $('tCam').onclick = () => cycleCam();
@@ -227,8 +229,25 @@ async function boot() {
   function cycleCam() { if (state.mode !== 'ride') return; state.camMode = (state.camMode + 1) % 4; toast(['Front seat', 'Chase camera', 'Trackside camera', 'Drone'][state.camMode]); }
   function toggleFly() { if (state.mode === 'ride') return; fly.on = !fly.on; if (fly.on) { fly.pos.copy(player.pos).add(new THREE.Vector3(0, 40, 0)); fly.yaw = player.yaw; fly.pitch = -0.35; state.mode = 'fly'; toast('Free flight<br><span style="font-size:.55em">WASD · Space up · Ctrl down · Shift fast · V to land</span>'); } else { player.pos.x = fly.pos.x; player.pos.z = fly.pos.z; if (!inPark(player.pos.x, player.pos.z) || inLake(player.pos.x, player.pos.z, 2)) player.pos.set(ENTRANCE[0], 1.7, ENTRANCE[1] - 20); state.mode = 'walk'; } }
 
+  // ---- multiplayer: other visitors, name entry and chat
+  const chatLine = (who, text, mine) => { const d = document.createElement('div'); if (who) { const b = document.createElement('b'); b.textContent = who + ': '; d.appendChild(b); d.appendChild(document.createTextNode(text)); } else { const i = document.createElement('i'); i.textContent = text; d.appendChild(i); }
+    const log = $('chatLog'); log.appendChild(d); while (log.children.length > 8) log.firstChild.remove(); setTimeout(() => d.classList.add('old'), 9000); if (who && !mine) audio.click?.(0.05, 880); };
+  const net = createNet({ scene, onChat: chatLine, onStatus: ({ online, count }) => { $('online').textContent = online ? `● ${count} in the park` : ''; $('tChat').style.display = online ? '' : 'none'; } });
+  const openChat = () => { $('chat').classList.add('open'); keys.clear(); document.exitPointerLock?.(); $('chatIn').focus(); };
+  const closeChat = () => { $('chat').classList.remove('open'); $('chatIn').blur(); };
+  $('chatIn').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.code === 'Enter') { const v = $('chatIn').value.trim(); if (v) net.chat(v); $('chatIn').value = ''; closeChat(); } else if (e.code === 'Escape') closeChat(); });
+  $('chatIn').addEventListener('blur', () => $('chat').classList.remove('open'));
+  $('tChat').onclick = openChat;
+  { let saved = {}; try { saved = JSON.parse(localStorage.getItem('ep3d-me')) || {}; } catch { /* none */ }
+    let myCol = net.colors.includes(saved.c) ? saved.c : net.colors[Math.floor(Math.random() * net.colors.length)]; $('pname').value = saved.n || '';
+    for (const c of net.colors) { const i = document.createElement('i'); i.style.background = `#${c.toString(16).padStart(6, '0')}`; if (c === myCol) i.className = 'on'; i.onclick = () => { myCol = c; [...$('pcolors').children].forEach((x) => x.classList.toggle('on', x === i)); }; $('pcolors').appendChild(i); }
+    $('pname').addEventListener('keydown', (e) => { if (e.code === 'Enter') $('bWalk').click(); });
+    state.joinNet = () => { if (state.joined) return; state.joined = true; const n = $('pname').value.trim().slice(0, 16) || `Guest ${Math.floor(Math.random() * 900 + 100)}`; try { localStorage.setItem('ep3d-me', JSON.stringify({ n, c: myCol })); } catch { /* private mode */ }
+      avatar.root.traverse((o) => { if (o.material?.color?.getHex() === 0xc8352b) o.material.color.setHex(myCol); }); net.join(n, myCol); show('chat'); }; }
   // ---- input
   addEventListener('keydown', (e) => {
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.code === 'Enter' && state.mode !== 'menu' && net.online) { e.preventDefault(); openChat(); return; }
     if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) { keys.add(e.code); return; }
     keys.add(e.code); const k = e.code;
     if (state.mode === 'menu') { if (k === 'Enter' || k === 'Space') $('bWalk').click(); return; }
@@ -343,6 +362,10 @@ async function boot() {
     for (const r of rides) { r.near = r.cars[0].position.distanceToSquared(camera.position) < 200 * 200; r.update(dt, t, riding === r); }
     for (const f of flats) f.update(dt, t, riding === f);
     park.tick(dt, t); fx.update(dt);
+    { const c0 = riding ? (riding.cars?.[0]?.position ?? camera.position) : null; const sp = Math.hypot(player.vel?.x || 0, player.vel?.z || 0);
+      net.update(dt, t, riding ? { x: c0.x, y: c0.y, z: c0.z, yaw: riding.cars?.[0]?.rotation.y ?? 0, speed: 0, mode: 1, ride: riding.id }
+        : state.mode === 'fly' ? { x: fly.pos.x, y: fly.pos.y - 1.5, z: fly.pos.z, yaw: fly.yaw + Math.PI, speed: 0, mode: 2, ride: '' }
+        : { x: player.pos.x, y: player.jy || 0, z: player.pos.z, yaw: avatar.root.rotation.y, speed: sp, mode: 0, ride: '' }); }
 
     if (state.mode === 'menu') {
       menuA += dt * 0.04; const c = new THREE.Vector3(40, 0, -40);
@@ -459,6 +482,7 @@ async function boot() {
   }
   await progress('Ready', 1);
   $('loading').classList.add('hidden'); $('menu').classList.remove('hidden');
+  if (params.has('name')) { $('pname').value = params.get('name'); state.joinNet(); }
   if (params.has('ride')) { const r = all.find((x) => x.id === params.get('ride')); if (r) { board(r); if (params.has('cam')) state.camMode = +params.get('cam'); if (params.has('at') && r.sim) { r.sim.s = +params.get('at'); r.sim.phase = 'run'; r.sim.departing = false; r.sim.v = +(params.get('v') ?? 10); hide('info'); } if (params.has('at') && !r.sim) { r.phase = +params.get('at'); hide('info'); } } }
   else if (params.has('walk')) { enterWalk(); if (params.has('x')) { player.pos.set(+params.get('x'), 1.7, +params.get('z')); player.yaw = +(params.get('yaw') ?? 0) * DEG; } }
   window.__park = { THREE, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player };

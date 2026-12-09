@@ -6,9 +6,9 @@ import * as THREE from 'three';
 const mat = (c, r = 0.8) => new THREE.MeshStandardMaterial({ color: c, roughness: r });
 const cap = (r, l, m, y = -l / 2 - r * 0.2) => { const g = new THREE.CapsuleGeometry(r, l, 3, 10); g.translate(0, y, 0); const o = new THREE.Mesh(g, m); o.castShadow = true; return o; };
 
-export function createAvatar() {
+export function createAvatar(jacketColor = 0xc8352b) {
   const root = new THREE.Group(); const body = new THREE.Group(); root.add(body);
-  const skin = mat(0xe0ac86, 0.65), jacket = mat(0xc8352b, 0.7), jeans = mat(0x2b3f66, 0.85), shoe = mat(0xf2f2f2, 0.6), hairM = mat(0x2a1a10, 0.9), pack = mat(0x1f2a36, 0.8);
+  const skin = mat(0xe0ac86, 0.65), jacket = mat(jacketColor, 0.7), jeans = mat(0x2b3f66, 0.85), shoe = mat(0xf2f2f2, 0.6), hairM = mat(0x2a1a10, 0.9), pack = mat(0x1f2a36, 0.8);
   const hips = new THREE.Group(); hips.position.y = 0.94; body.add(hips);
   const pelvis = new THREE.Mesh(new THREE.CapsuleGeometry(0.15, 0.14, 3, 10), jeans); pelvis.rotation.z = Math.PI / 2; pelvis.castShadow = true; hips.add(pelvis);
   const spine = new THREE.Group(); spine.position.y = 0.06; hips.add(spine);

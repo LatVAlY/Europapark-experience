@@ -1,0 +1,9 @@
+# One-click deploy of the multiplayer server on Render (render.com → New → Blueprint → pick this repo).
+services:
+  - type: web
+    name: europapark-experience
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health

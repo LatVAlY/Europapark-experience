@@ -75,6 +75,20 @@ inversions); they are not surveyed copies.
 - **Night:** strings of bulbs along the coaster and monorail rails light up at night.
 - **Guests:** jointed figures that swing their arms and legs as they walk the paths and stroll around the plazas. Some children carry balloons.
 
+## Multiplayer
+
+Visitors type a name on the start screen, pick a jacket colour and meet in the same park: you see each other walk, fly and sit on rides, with name tags, green dots on the minimap and a text chat (Enter, or the 💬 button).
+
+It needs the small Node server in `server/server.js`, which serves the game and relays positions over a WebSocket on the same port:
+
+```
+npm install && npm run build && npm start     # http://localhost:8080
+```
+
+- **Hosting:** any Node host with WebSocket support works. `render.yaml` is a ready blueprint for Render. Everyone who opens that server's address is in the same park (up to 60 by default, `MAX_PLAYERS`).
+- **Static hosts (Vercel etc.)** cannot run the WebSocket server. Keep the page there if you like and point it at the server: set `SERVER` in `src/net/config.js` (e.g. `wss://your-server.onrender.com`) and rebuild, or add `?server=wss://…` to the address.
+- Without a reachable server the game simply runs single-player.
+
 ## Controls
 | | |
 |---|---|
