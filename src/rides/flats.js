@@ -433,8 +433,8 @@ export class BumperCars extends Flat {
       const bump = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.13, 8, 24), rubber); bump.rotation.x = Math.PI / 2; bump.scale.y = 1.3; bump.position.y = 0.36; c.add(bump);
       const hood = new THREE.Mesh(new THREE.SphereGeometry(0.7, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), bodyM); hood.scale.set(1, 0.45, 0.75); hood.position.set(0, 0.74, -0.52); c.add(hood);
       const back = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.14), col(0x1c1c22, 0.7)); back.position.set(0, 1.0, 0.72); back.rotation.x = -0.12; c.add(back);
-      const col2 = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), chrome); col2.position.set(0, 0.98, -0.18); col2.rotation.x = -0.6; c.add(col2);
-      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.03, 6, 14), rubber); wheel.position.set(0, 1.18, -0.04); wheel.rotation.x = -0.6; c.add(wheel);
+      const col2 = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), chrome); col2.position.set(0, 0.82, -0.42); col2.rotation.x = -0.9; c.add(col2);
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.025, 6, 14), rubber); wheel.position.set(0, 0.97, -0.24); wheel.rotation.x = -0.9; c.add(wheel);
       for (const sx of [-1, 1]) { const hl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), glow(0xfff2c8, 2)); hl.position.set(sx * 0.42, 0.72, -1.02); c.add(hl); }
       const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, H - 0.9, 5), chrome); pole.position.set(0, (H - 0.9) / 2 + 1.1, 0.78); c.add(pole);
       const rd = rider(); rd.position.set(0, 0.5, 0.3); c.add(rd); c.userData.rider = rd; if (i === 0) rd.userData.keep = true;
@@ -476,7 +476,7 @@ export class BumperCars extends Flat {
   done() { return this.phase >= 1; }
   seatCamera(cam, lookQ) {
     const c = this.karts[0]; this.seatR.visible = false; c.g.updateWorldMatrix(true, false);
-    cam.position.set(0, 1.28, 0.42 - this.kick * 0.12).applyMatrix4(c.g.matrixWorld);
+    cam.position.set(0, 1.42, 0.5 - this.kick * 0.12).applyMatrix4(c.g.matrixWorld);
     cam.quaternion.setFromRotationMatrix(c.g.matrixWorld).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.1)).multiply(lookQ);
   }
   releaseSeat() { this.seatR.visible = true; }
