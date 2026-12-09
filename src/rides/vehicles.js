@@ -14,7 +14,9 @@ function geos() {
     eye: new THREE.SphereGeometry(0.019, 5, 4), mouth: new THREE.BoxGeometry(0.055, 0.014, 0.01),
     arm: new THREE.CapsuleGeometry(0.055, 0.42, 1, 5), leg: new THREE.CapsuleGeometry(0.075, 0.4, 1, 5),
     seat: new THREE.BoxGeometry(0.5, 0.12, 0.5), back: new THREE.BoxGeometry(0.5, 0.7, 0.1), bar: new THREE.TorusGeometry(0.2, 0.035, 6, 12, Math.PI),
-    wheel: new THREE.CylinderGeometry(0.16, 0.16, 0.14, 10),
+    wheel: new THREE.CylinderGeometry(0.16, 0.16, 0.14, 10), smallWheel: new THREE.CylinderGeometry(0.09, 0.09, 0.1, 8),
+    headrest: new THREE.BoxGeometry(0.3, 0.26, 0.09), bolster: new THREE.BoxGeometry(0.06, 0.16, 0.44),
+    nose: new THREE.SphereGeometry(1, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lamp: new THREE.SphereGeometry(0.07, 8, 6), sill: new THREE.CapsuleGeometry(0.11, 1, 2, 6),
   };
   return G;
 }
@@ -57,10 +59,23 @@ function seatRow(grp, n, z, y, spacing, opts, riders) {
     const x = (i - (n - 1) / 2) * spacing;
     const seat = new THREE.Mesh(g.seat, opts.seatMat); seat.position.set(x, y, z); grp.add(seat);
     const back = new THREE.Mesh(g.back, opts.seatMat); back.position.set(x, y + 0.38, z + 0.25); back.rotation.x = -0.1; grp.add(back);
+    if (opts.headrest !== false) { const hr = new THREE.Mesh(g.headrest, opts.seatMat); hr.position.set(x, y + 0.86, z + 0.3); hr.rotation.x = -0.1; grp.add(hr); const bol = new THREE.Mesh(g.bolster, opts.seatMat); bol.position.set(x - 0.25, y + 0.12, z); grp.add(bol); const b2 = bol.clone(); b2.position.x = x + 0.25; grp.add(b2); }
     if (opts.bars !== false) { const b = new THREE.Mesh(g.bar, M.darkMetal); b.position.set(x, y + 0.42, z - 0.2); b.rotation.set(0, Math.PI / 2, Math.PI / 2); b.scale.set(1, 1, 1); grp.add(b); }
     if (opts.otsr) { const o = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.55, 0.3), M.darkMetal); o.position.set(x + 0.18, y + 0.85, z + 0.05); grp.add(o); const o2 = o.clone(); o2.position.x = x - 0.18; grp.add(o2); }
     if (opts.full !== false) { const rd = rider(); rd.position.set(x, y + 0.05, z); grp.add(rd); riders.push(rd); }
   }
+}
+// wheel bogies that grip the rail from three sides, a coupler to the next car and tail reflectors
+function runningGear(grp, hw, len, y = 0.05) {
+  const g = geos(); const red = glow(0xff2a1a, 1.6);
+  for (const sx of [-1, 1]) for (const sz of [-len * 0.32, len * 0.32]) {
+    const br = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.5, 0.34), M.darkMetal); br.position.set(sx * (hw + 0.2), y - 0.08, sz); grp.add(br);
+    const side = new THREE.Mesh(g.smallWheel, M.darkMetal); side.position.set(sx * (hw + 0.1), y - 0.12, sz); grp.add(side);
+    const upstop = new THREE.Mesh(g.smallWheel, M.darkMetal); upstop.rotation.z = Math.PI / 2; upstop.position.set(sx * hw, y - 0.3, sz); grp.add(upstop);
+    const axle = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.07, 0.07), M.steel ?? M.darkMetal); axle.position.set(sx * (hw + 0.1), y, sz); grp.add(axle);
+  }
+  const cp = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.1, 0.5), M.darkMetal); cp.position.set(0, y + 0.15, len / 2 + 0.2); grp.add(cp);
+  for (const sx of [-1, 1]) { const l = new THREE.Mesh(g.lamp, red); l.scale.set(1, 1, 0.4); l.position.set(sx * hw * 0.8, y + 0.4, len / 2 + 0.02); grp.add(l); }
 }
 export function makeCar(style, color, idx = 0, opts = {}) {
   const g = geos(); const grp = new THREE.Group(); const riders = [];
@@ -71,7 +86,15 @@ export function makeCar(style, color, idx = 0, opts = {}) {
     case 'hyper': case 'mega': case 'launch': {
       const rows = opts.rows ?? 1, per = opts.per ?? 4;
       const w = per * 0.62 + 0.3; box(w, 0.25, rows * 1.0 + 0.4, body, 0, 0.35, 0);
-      if (idx === 0) { const nose = box(w * 0.9, 0.5, 0.8, body, 0, 0.6, -(rows * 0.5 + 0.5)); nose.scale.x = 1; }
+      const L = rows * 1.0 + 0.4;
+      if (idx === 0) { // sculpted nose with a chrome blade and headlights, kept low so the front row sees over it
+        const nose = new THREE.Mesh(g.nose, body); nose.scale.set(w * 0.48, 0.42, 1.05); nose.position.set(0, 0.42, -(L / 2 - 0.05)); grp.add(nose);
+        const blade = new THREE.Mesh(g.nose, trim); blade.scale.set(w * 0.2, 0.46, 1.12); blade.position.set(0, 0.42, -(L / 2 - 0.05)); grp.add(blade);
+        for (const sx of [-1, 1]) { const hl = new THREE.Mesh(g.lamp, glow(0xfff2c8, 2.5)); hl.position.set(sx * w * 0.3, 0.52, -(L / 2 + 0.72)); grp.add(hl); }
+      }
+      for (const sx of [-1, 1]) { const sill = new THREE.Mesh(g.sill, body); sill.rotation.x = Math.PI / 2; sill.scale.set(1, L * 0.78, 1.6); sill.position.set(sx * (w / 2), 0.56, 0); grp.add(sill);
+        box(0.04, 0.05, L * 0.9, trim, sx * (w / 2 + 0.11), 0.56, 0); }
+      box(w, 0.5, 0.1, body, 0, 0.75, L / 2 - 0.02); runningGear(grp, 0.55, L);
       for (let r = 0; r < rows; r++) seatRow(grp, per, (r - (rows - 1) / 2) * 1.0, 0.5, 0.62, { ...sm, otsr: opts.otsr }, riders);
       box(w + 0.1, 0.15, 0.2, trim, 0, 0.3, -(rows * 0.5 + 0.1));
       for (const sx of [-0.55, 0.55]) for (const sz of [-0.3, 0.3]) { const wh = new THREE.Mesh(g.wheel, M.darkMetal); wh.rotation.z = Math.PI / 2; wh.position.set(sx, 0.05, sz); grp.add(wh); }
@@ -80,8 +103,10 @@ export function makeCar(style, color, idx = 0, opts = {}) {
     case 'wood': case 'mine': case 'family': {
       const per = 2; box(1.5, 0.6, 1.8, body, 0, 0.45, 0);
       box(1.6, 0.1, 1.9, trim, 0, 0.78, 0);
+      for (const sx of [-1, 1]) { box(0.05, 0.3, 1.5, trim, sx * 0.77, 0.45, 0); box(0.06, 0.5, 0.06, M.darkMetal, sx * 0.72, 1.05, 0.75); }
+      box(1.5, 0.4, 0.08, body, 0, 0.95, 0.88); runningGear(grp, 0.55, 1.8);
       seatRow(grp, per, 0.0, 0.55, 0.62, sm, riders);
-      if (idx === 0) { const n = box(1.5, 0.8, 0.5, body, 0, 0.6, -1.0); if (style === 'mine') { const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), glow(0xffe9a0, 3)); lamp.position.set(0, 1.05, -1.2); grp.add(lamp); } void n; }
+      if (idx === 0) { const n = new THREE.Mesh(g.nose, body); n.scale.set(0.75, 0.55, 0.7); n.position.set(0, 0.3, -0.9); grp.add(n); const bump = box(1.3, 0.1, 0.12, trim, 0, 0.32, -1.55); void bump; if (style === 'mine') { const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), glow(0xffe9a0, 3)); lamp.position.set(0, 1.05, -1.2); grp.add(lamp); } void n; }
       break;
     }
     case 'spinner': {
