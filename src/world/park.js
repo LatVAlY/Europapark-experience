@@ -17,7 +17,7 @@ export class Grid {
   free(x, z, r) { for (let dz = -r; dz <= r; dz += this.cell) for (let dx = -r; dx <= r; dx += this.cell) { if (dx * dx + dz * dz > r * r) continue; if (this.get(x + dx, z + dz)) return false; } return true; }
 }
 export const grid = new Grid();
-export const WX = { rain: 0 }; // set by the weather each frame; the crowd opens umbrellas and hurries in rain
+export const WX = { rain: 0, px: 1e9, pz: 0 }; // set by the weather each frame; the crowd opens umbrellas and hurries in rain
 
 export function inPark(x, z) { const nx = (x - 40) / 620, nz = (z + 20) / 530; return nx * nx + nz * nz < 1; }
 export function lakeR(a) { return LAKE.r * (1 + 0.18 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5 + 2)); }
@@ -276,6 +276,9 @@ function makeCrowd(parent, pathPts, N) {
           const off = a.off * a.dir;
           pos.set(p0.x + dx * f - dz / l * off, 0, p0.z + dz * f + dx / l * off);
         }
+        { const ex = pos.x - WX.px, ez = pos.z - WX.pz, e2 = ex * ex + ez * ez; // guests give the player room: they lean out of the way as you pass
+          const want = e2 < 2.6 && e2 > 1e-4 ? 1 : 0; a.av = (a.av || 0) + (want - (a.av || 0)) * Math.min(1, dt * 6);
+          if (a.av > 0.01 && e2 > 1e-4) { const el2 = Math.sqrt(e2), push = Math.max(0, 1.6 - el2) * a.av; pos.x += ex / el2 * push; pos.z += ez / el2 * push; } }
         const walking = a.pause <= 0; const ph = t * 6.5 * a.v + a.ph; const sw = walking ? Math.sin(ph) * 0.55 : 0;
         const bob = walking ? Math.abs(Math.cos(ph)) * 0.045 : 0;
         q.setFromAxisAngle(up, Math.atan2(dx * a.dir, dz * a.dir)); sc.set(a.s, a.s, a.s);

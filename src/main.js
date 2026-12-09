@@ -149,16 +149,23 @@ async function boot() {
     hide('map'); if (best) goTo(best); else { const [x, z] = bigT.toWorld(px, pz); if (inPark(x, z) && !inLake(x, z, 2)) { player.pos.set(x, 1.7, z); enterWalk(); } }
   });
 
+  // ---- ride passport: which rides you have done and your records, kept between visits
+  const pass = (() => { try { return JSON.parse(localStorage.getItem('ep3d-pass')) || { rides: {} }; } catch { return { rides: {} }; } })();
+  const savePass = () => { try { localStorage.setItem('ep3d-pass', JSON.stringify(pass)); } catch { /* private mode */ } };
+  const passCount = () => all.filter((r) => pass.rides[r.id]).length;
   // ---- ride guide
   function buildGuide() {
     const body = $('guideBody'); body.innerHTML = '';
+    { const n = passCount(); const tot = all.reduce((a, r) => a + (pass.rides[r.id]?.n || 0), 0); const hd = document.createElement('div'); hd.style.cssText = 'margin-bottom:16px;padding:12px 14px;border-radius:12px;background:rgba(255,210,63,.12);border:1px solid rgba(255,210,63,.4)';
+      hd.innerHTML = `<b style="color:var(--gold);font-family:Georgia,serif;font-size:18px">Ride passport: ${n} of ${all.length} attractions</b><div style="height:6px;border-radius:3px;background:rgba(255,255,255,.15);margin:8px 0 6px;overflow:hidden"><i style="display:block;height:100%;width:${n / all.length * 100}%;background:linear-gradient(90deg,var(--gold),#ff6a3d)"></i></div><span style="font-size:13px;opacity:.85">${tot ? `${tot} rides taken in total. Ridden attractions are marked ✓ with your own records.` : 'Ride an attraction to stamp it in your passport.'}</span>`; body.appendChild(hd); }
     for (const a of AREAS) {
       const list = all.filter((r) => r.def.area === a.id); if (!list.length) continue;
       const sec = document.createElement('div'); sec.className = 'area';
       sec.innerHTML = `<h3><span class="flag" style="background:linear-gradient(${a.flag.join(',')})"></span>${a.en} <span style="opacity:.6;text-transform:none;letter-spacing:0">${a.name !== a.en ? a.name : ''}</span></h3><div class="grid"></div>`;
       for (const r of list) {
         const d = r.def; const el = document.createElement('div'); el.className = 'ride';
-        const live = r.kind === 'track' ? `<span>Simulated: ${(r.stats.maxV * 3.6).toFixed(0)} km/h · ${r.stats.top.toFixed(0)} m · ${r.stats.length.toFixed(0)} m track</span>` : '';
+        const pr = pass.rides[r.id]; const mine = pr ? `<span style="background:rgba(255,210,63,.25);color:#ffe58a"><b>✓ ${pr.n}×</b>${pr.maxV ? ` · ${pr.maxV} km/h` : ''}${pr.maxG ? ` · ${pr.maxG.toFixed(1)} G` : ''}</span>` : '';
+        const live = mine + (r.kind !== 'track' ? '' : `<span>Simulated: ${(r.stats.maxV * 3.6).toFixed(0)} km/h · ${r.stats.top.toFixed(0)} m · ${r.stats.length.toFixed(0)} m track</span>`);
         el.innerHTML = `<div class="k">${d.kind}</div><div class="nm">${d.name}</div><div class="bl">${d.blurb}</div><div class="facts">${Object.entries(d.facts).map(([k, v]) => `<span><b>${k}</b> ${v}</span>`).join('')}${live}</div><div class="btns"><button class="btn">Ride now</button><button class="btn alt">Walk there</button></div>`;
         const [b1, b2] = el.querySelectorAll('button'); b1.onclick = () => { hide('guide'); board(r); }; b2.onclick = () => { hide('guide'); goTo(r); };
         sec.querySelector('.grid').appendChild(el);
@@ -184,7 +191,7 @@ async function boot() {
     fadeIn();
     startAudio(); if (state.ride) leaveRide(true);
     hide('menu'); $('hud').classList.remove('hidden'); $('ridehud').classList.remove('hidden'); hide('prompt'); $('cross').classList.add('hidden'); hide('end'); hide('touch');
-    state.mode = 'ride'; state.ride = r; state.photo = null; state.photoTaken = false; state.lookYaw = 0; state.lookPitch = 0; state.camMode = 0; state.rideT = 0; state.screamCd = 0; body.reset();
+    state.mode = 'ride'; state.ride = r; state.photo = null; state.photoTaken = false; state.lookYaw = 0; state.lookPitch = 0; state.camMode = 0; state.rideT = 0; state.screamCd = 0; body.reset(); state.pkV = 0; state.pkG = 1; state.loG = 1;
     if (r.kind === 'track') { const sim = r.sim; sim.s = sim.stationS; sim.v = 0; sim.phase = 'load'; sim.wait = 4; sim.departing = true; r.startLaps = sim.laps; }
     else r.start();
     r.riding = true;
@@ -200,6 +207,8 @@ async function boot() {
   function endRide() {
     const r = state.ride; if (!r || state.ended) return; state.ended = true;
     $('endtxt').textContent = r.kind === 'track' ? `${r.name}: ${(r.stats.length).toFixed(0)} m of track, top speed ${(r.stats.maxV * 3.6).toFixed(0)} km/h, ${Math.round(state.rideT)} s.` : `${r.name}: ${Math.round(state.rideT)} seconds.`;
+    { const first = !pass.rides[r.id]; const e = pass.rides[r.id] || (pass.rides[r.id] = { n: 0, maxV: 0, maxG: 0 }); e.n++; e.maxV = Math.max(e.maxV, Math.round(state.pkV || 0)); e.maxG = Math.max(e.maxG, +(state.pkG || 1).toFixed(1)); savePass(); const n = passCount();
+      $('endtxt').innerHTML = $('endtxt').textContent + `<br><span style="opacity:.85">Peak ${(state.pkG || 1).toFixed(1)} G · lightest ${(state.loG ?? 1).toFixed(1)} G · your top speed ${Math.round(state.pkV || 0)} km/h</span><br><b style="color:#ffd23f">${first ? 'New stamp! ' : ''}Passport: ${n} of ${all.length} attractions${n === all.length ? ' — the whole park!' : ''}</b>`; buildGuide(); }
     if (state.photo) { $('photo').src = state.photo; $('photo').style.display = 'block'; $('bPhoto').href = state.photo; $('bPhoto').style.display = ''; } else { $('photo').style.display = 'none'; $('bPhoto').style.display = 'none'; }
     $('end').classList.remove('hidden'); state.endT = state.photo ? 14 : 10;
   }
@@ -330,7 +339,7 @@ async function boot() {
     const riding = state.mode === 'ride' ? state.ride : null;
     pollPad(dt, riding);
     if (document.body.dataset.mode !== state.mode) document.body.dataset.mode = state.mode;
-    avatar.root.visible = state.mode === 'walk' && state.tp; WX.rain = weather.state.rain;
+    avatar.root.visible = state.mode === 'walk' && state.tp; WX.rain = weather.state.rain; WX.px = state.mode === 'walk' ? player.pos.x : 1e9; WX.pz = player.pos.z;
     for (const r of rides) { r.near = r.cars[0].position.distanceToSquared(camera.position) < 200 * 200; r.update(dt, t, riding === r); }
     for (const f of flats) f.update(dt, t, riding === f);
     park.tick(dt, t); fx.update(dt);
@@ -390,6 +399,7 @@ async function boot() {
       renderer.toneMappingExposure = state.baseExp * (1 - state.dark * 0.6);
       // HUD
       const v = riding.kind === 'track' ? riding.sim.v : riding.v || 0;
+      { const gNow = riding.kind === 'track' ? riding.gf.vert : riding.g ?? 1; state.pkV = Math.max(state.pkV || 0, v * 3.6); if (state.rideT > 1.5) { state.pkG = Math.max(state.pkG ?? 1, gNow); state.loG = Math.min(state.loG ?? 1, gNow); } }
       $('gSpeed').textContent = Math.round(v * 3.6); $('gHeight').textContent = Math.max(0, Math.round(riding.height)); $('gG').textContent = (riding.kind === 'track' ? riding.gf.vert : riding.g ?? 1).toFixed(1);
       $('elem').querySelector('.n').textContent = riding.name; $('elem').querySelector('.e').textContent = riding.element || ''; $('prog').firstChild.style.width = `${(riding.progress() * 100).toFixed(1)}%`;
       if (state.infoT > 0) { state.infoT -= dt; if (state.infoT < 1) $('info').style.opacity = Math.max(0, state.infoT); if (state.infoT <= 0) hide('info'); }
