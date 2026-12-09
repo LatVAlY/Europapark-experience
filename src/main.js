@@ -1,0 +1,397 @@
+// Boot, the frame loop, walking, riding, cameras and interface.
+import * as THREE from 'three';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { initMats, M } from './core/mats.js';
+import { NIGHT_MATS } from './world/buildings.js';
+import { clamp, damp, DEG, lerp } from './core/util.js';
+import { createAudio } from './core/audio.js';
+import { fx } from './world/fx.js';
+import { buildPark, grid, inPark, inLake } from './world/park.js';
+import { AREAS, areaById, ENTRANCE, PATHS, LAKE } from './world/layout.js';
+import { TRACK_RIDES } from './rides/defs.js';
+import { FLAT_RIDES } from './rides/flats.js';
+import { Ride, RIDE_LIGHTS } from './rides/ride.js';
+import { createPost } from './core/post.js';
+import { createSkyExtras } from './world/sky.js';
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const mobile = matchMedia('(pointer: coarse)').matches;
+const quality = params.get('q') || (mobile ? 'low' : 'high');
+const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+const progress = async (label, f) => { $('note').textContent = label; $('bar').style.width = `${Math.round(f * 100)}%`; await nextFrame(); };
+
+async function boot() {
+  await progress('Opening the gates…', 0.02);
+  const canvas = $('view');
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'low' ? 1.25 : 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.6;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 7000);
+  initMats();
+
+  // ---- sky, sun, time of day
+  const sky = new Sky(); sky.scale.setScalar(20000); scene.add(sky);
+  const sunDir = new THREE.Vector3();
+  const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true;
+  const S = quality === 'low' ? 1024 : quality === 'high' ? 4096 : 2048; sun.shadow.mapSize.set(S, S);
+  const sc = sun.shadow.camera; sc.left = -150; sc.right = 150; sc.top = 150; sc.bottom = -150; sc.near = 1; sc.far = 1200; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
+  scene.add(sun, sun.target);
+  const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a6b3a, 0.7); scene.add(hemi);
+  const moon = new THREE.DirectionalLight(0x8fa8ff, 0); moon.position.set(-300, 400, 200); scene.add(moon);
+  scene.fog = new THREE.Fog(0xb8d0e6, 700, 5200);
+  const pmrem = new THREE.PMREMGenerator(renderer); let envRT = null;
+  const post = createPost(renderer, scene, camera, quality); const extras = createSkyExtras(scene, sun);
+  const TOD = [
+    { name: 'Day', elev: 50, az: 215, turb: 2.5, ray: 1.0, sunI: 3.4, hemiI: 0.8, exp: 0.7, fog: 0xa9c6e6, night: false },
+    { name: 'Golden hour', elev: 6, az: 255, turb: 7, ray: 2.6, sunI: 2.4, hemiI: 0.62, exp: 0.55, fog: 0xe2b38a, night: false },
+    { name: 'Night', elev: -9, az: 250, turb: 1, ray: 0.3, sunI: 0, hemiI: 0.3, exp: 1.05, fog: 0x0e1630, night: true },
+  ];
+  const state = { tod: clamp(+(params.get('h') ?? 0), 0, 2), mode: 'loading', camMode: 0, ride: null, lookYaw: 0, lookPitch: 0, dark: 0, baseExp: 0.6 };
+  let park;
+  function applyTod(i) {
+    state.tod = i; const T = TOD[i];
+    const phi = (90 - T.elev) * DEG, th = T.az * DEG; sunDir.setFromSphericalCoords(1, phi, th);
+    const u = sky.material.uniforms; u.sunPosition.value.copy(sunDir); u.turbidity.value = T.turb; u.rayleigh.value = T.ray; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.85;
+    sun.intensity = T.sunI; sun.color.set(i === 1 ? 0xffc890 : 0xfff4e6); hemi.intensity = T.hemiI; hemi.color.set(T.night ? 0x5a70b0 : 0xcfe3ff); moon.intensity = T.night ? 0.9 : 0;
+    for (const m of NIGHT_MATS) m.emissiveIntensity = T.night ? 1.3 : i === 1 ? 0.15 : 0;
+    for (const m of RIDE_LIGHTS) m.emissiveIntensity = T.night ? 3 : i === 1 ? 0.6 : 0;
+    scene.fog.color.set(T.fog); state.baseExp = T.exp; state.night = T.night;
+    sky.visible = !T.night; scene.background = T.night ? new THREE.Color(0x070b18) : null;
+    if (envRT) envRT.dispose();
+    const tmp = new THREE.Scene(); const sk = new Sky(); sk.scale.setScalar(10000); sk.material.uniforms.sunPosition.value.copy(T.night ? new THREE.Vector3(0, 0.05, -1) : sunDir); sk.material.uniforms.turbidity.value = T.turb; sk.material.uniforms.rayleigh.value = T.ray; tmp.add(sk);
+    envRT = pmrem.fromScene(tmp); scene.environment = envRT.texture; scene.environmentIntensity = T.night ? 0.08 : i === 1 ? 0.6 : 1;
+    if (park) { park.group.userData.globes.material.emissiveIntensity = T.night ? 4 : 0.3; if (park.lake.material.uniforms) park.lake.material.uniforms.sunDirection.value.copy(T.night ? new THREE.Vector3(0, 1, 0) : sunDir); }
+    if (nightStars) nightStars.visible = T.night;
+    post?.setLook(i); extras.setTod(i, sunDir);
+    $('tTod').textContent = ['☀', '🌇', '🌙'][i];
+    document.querySelectorAll('#tod button').forEach((b) => b.classList.toggle('on', +b.dataset.h === i));
+  }
+  let nightStars = null;
+  { const pos = []; for (let i = 0; i < 2500; i++) { const u = Math.random() * 0.9 + 0.1, a = Math.random() * Math.PI * 2, r = 5000; pos.push(Math.cos(a) * Math.sqrt(1 - u * u) * r, u * r, Math.sin(a) * Math.sqrt(1 - u * u) * r); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); nightStars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 })); nightStars.visible = false; scene.add(nightStars); }
+  applyTod(state.tod);
+  fx.init(scene);
+
+  // ---- rides
+  const rides = [];
+  for (const [i, def] of TRACK_RIDES.entries()) { await progress(`Building ${def.name}…`, 0.05 + 0.6 * i / TRACK_RIDES.length); rides.push(new Ride(def, scene)); }
+  const flats = FLAT_RIDES.map((d) => new d.cls(d, scene));
+  await progress('Planting trees and opening the shops…', 0.7);
+  park = buildPark(scene, { rides, flats, quality, renderer, sunDir });
+  applyTod(state.tod);
+  await progress('Calling the guests in…', 0.9);
+  const all = [...rides, ...flats];
+  for (const r of all) {
+    const def = r.def; let p, face;
+    if (r.kind === 'track') { const f = r.stationFrame; const w = (def.stationW ?? 12) / 2 + 4; p = f.pos.clone().addScaledVector(f.right, -w); p.y = 0; face = f.pos.clone(); }
+    else { p = new THREE.Vector3(def.pos[0], 0, def.pos[1] + def.radius + 4); face = new THREE.Vector3(def.pos[0], 0, def.pos[1]); }
+    // walk out of buildings / water if needed
+    for (let k = 0; k < 30 && (grid.get(p.x, p.z) === 4 || grid.get(p.x, p.z) === 3); k++) p.add(new THREE.Vector3(p.x - face.x, 0, p.z - face.z).normalize().multiplyScalar(2));
+    r.entrance = p; r.faceTo = face; r.area = areaById[def.area];
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 6), M.darkMetal); post.position.set(p.x, 1.6, p.z); scene.add(post);
+  }
+  const audio = createAudio();
+
+  // ---- player
+  const player = { pos: new THREE.Vector3(ENTRANCE[0], 1.7, ENTRANCE[1] - 20), yaw: 0, pitch: -0.03, vy: 0 };
+  const keys = new Set();
+  const fly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: -0.4 };
+
+  // ---- minimap and big map
+  const W0 = -560, W1 = 700, Z0 = -600, Z1 = 560;
+  function drawMap(cv, labels) {
+    const g = cv.getContext('2d'); const w = cv.width, h = cv.height; const s = Math.min(w / (W1 - W0), h / (Z1 - Z0)); const ox = (w - (W1 - W0) * s) / 2, oz = (h - (Z1 - Z0) * s) / 2;
+    const X = (x) => ox + (x - W0) * s, Z = (z) => oz + (z - Z0) * s;
+    g.fillStyle = '#3d6b2c'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#4f8a36'; g.beginPath(); g.ellipse(X(40), Z(-20), 620 * s, 530 * s, 0, 0, 7); g.fill();
+    g.fillStyle = '#3f8fb0'; g.beginPath(); g.arc(X(LAKE.c[0]), Z(LAKE.c[1]), LAKE.r * s * 1.1, 0, 7); g.fill();
+    g.strokeStyle = '#e8dcc0'; g.lineWidth = Math.max(2, 8 * s); g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const p of PATHS) { g.beginPath(); p.forEach(([x, z], i) => i ? g.lineTo(X(x), Z(z)) : g.moveTo(X(x), Z(z))); g.stroke(); }
+    for (const r of rides) { g.strokeStyle = `#${(r.def.railColor ?? r.def.carColor ?? 0xffffff).toString(16).padStart(6, '0')}`; g.lineWidth = Math.max(1.5, 3 * s); g.beginPath(); const t = r.track; for (let i = 0; i <= t.count; i += 6) { const x = X(t.pos[i * 3]), z = Z(t.pos[i * 3 + 2]); i ? g.lineTo(x, z) : g.moveTo(x, z); } g.closePath(); g.stroke(); }
+    for (const a of AREAS) { g.fillStyle = '#e8dcc0'; g.beginPath(); g.arc(X(a.c[0]), Z(a.c[1]), Math.max(3, 22 * s), 0, 7); g.fill(); }
+    if (labels) {
+      g.textAlign = 'center'; g.font = `bold ${Math.max(11, 15 * s * 2)}px Georgia`; g.fillStyle = '#fff'; g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 3;
+      for (const a of AREAS) { g.strokeText(a.en, X(a.c[0]), Z(a.c[1]) - 26 * s - 4); g.fillText(a.en, X(a.c[0]), Z(a.c[1]) - 26 * s - 4); }
+      g.font = `${Math.max(10, 12 * s * 2)}px system-ui`;
+      for (const r of all) { const p = r.entrance; g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(X(p.x), Z(p.z), 6, 0, 7); g.fill(); g.fillStyle = '#fff'; g.strokeText(r.name, X(p.x), Z(p.z) + 18); g.fillText(r.name, X(p.x), Z(p.z) + 18); }
+    }
+    return { X, Z, s, toWorld: (px, pz) => [W0 + (px - ox) / s, Z0 + (pz - oz) / s] };
+  }
+  const mini = $('minimap'); const miniBg = document.createElement('canvas'); miniBg.width = mini.width; miniBg.height = mini.height; const miniT = drawMap(miniBg, false);
+  function drawMini() {
+    const g = mini.getContext('2d'); g.drawImage(miniBg, 0, 0);
+    const p = state.mode === 'ride' && state.ride ? camera.position : state.mode === 'fly' ? fly.pos : player.pos;
+    const yaw = state.mode === 'walk' ? player.yaw : Math.atan2(-camFwd.x, -camFwd.z);
+    g.save(); g.translate(miniT.X(p.x), miniT.Z(p.z)); g.rotate(-yaw); g.fillStyle = '#ff3b3b'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke(); g.restore();
+    for (const r of rides) { const c = r.cars[0].position; g.fillStyle = '#fff'; g.fillRect(miniT.X(c.x) - 1.5, miniT.Z(c.z) - 1.5, 3, 3); }
+  }
+  const big = $('bigmap'); let bigT;
+  function openMap() { show('map'); const rc = big.getBoundingClientRect(); big.width = rc.width * devicePixelRatio; big.height = rc.height * devicePixelRatio; bigT = drawMap(big, true); const g = big.getContext('2d'); g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(bigT.X(player.pos.x), bigT.Z(player.pos.z), 8, 0, 7); g.fill(); }
+  big.addEventListener('click', (e) => {
+    const rc = big.getBoundingClientRect(); const px = (e.clientX - rc.left) * devicePixelRatio, pz = (e.clientY - rc.top) * devicePixelRatio;
+    let best = null, bd = 30 * devicePixelRatio; for (const r of all) { const d = Math.hypot(bigT.X(r.entrance.x) - px, bigT.Z(r.entrance.z) - pz); if (d < bd) { bd = d; best = r; } }
+    hide('map'); if (best) goTo(best); else { const [x, z] = bigT.toWorld(px, pz); if (inPark(x, z) && !inLake(x, z, 2)) { player.pos.set(x, 1.7, z); enterWalk(); } }
+  });
+
+  // ---- ride guide
+  function buildGuide() {
+    const body = $('guideBody'); body.innerHTML = '';
+    for (const a of AREAS) {
+      const list = all.filter((r) => r.def.area === a.id); if (!list.length) continue;
+      const sec = document.createElement('div'); sec.className = 'area';
+      sec.innerHTML = `<h3><span class="flag" style="background:linear-gradient(${a.flag.join(',')})"></span>${a.en} <span style="opacity:.6;text-transform:none;letter-spacing:0">${a.name !== a.en ? a.name : ''}</span></h3><div class="grid"></div>`;
+      for (const r of list) {
+        const d = r.def; const el = document.createElement('div'); el.className = 'ride';
+        const live = r.kind === 'track' ? `<span>Simulated: ${(r.stats.maxV * 3.6).toFixed(0)} km/h · ${r.stats.top.toFixed(0)} m · ${r.stats.length.toFixed(0)} m track</span>` : '';
+        el.innerHTML = `<div class="k">${d.kind}</div><div class="nm">${d.name}</div><div class="bl">${d.blurb}</div><div class="facts">${Object.entries(d.facts).map(([k, v]) => `<span><b>${k}</b> ${v}</span>`).join('')}${live}</div><div class="btns"><button class="btn">Ride now</button><button class="btn alt">Walk there</button></div>`;
+        const [b1, b2] = el.querySelectorAll('button'); b1.onclick = () => { hide('guide'); board(r); }; b2.onclick = () => { hide('guide'); goTo(r); };
+        sec.querySelector('.grid').appendChild(el);
+      }
+      body.appendChild(sec);
+    }
+  }
+  buildGuide();
+
+  // ---- UI helpers
+  const show = (id) => { $(id).classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); };
+  const hide = (id) => $(id).classList.add('hidden');
+  const anyPanel = () => ['guide', 'map', 'help'].some((id) => !$(id).classList.contains('hidden'));
+  let toastT = 0; const toast = (txt) => { const t = $('toast'); t.innerHTML = txt; t.style.opacity = 1; toastT = 3.2; };
+  document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => b.closest('.panel').classList.add('hidden'));
+  const startAudio = () => { audio.start(); };
+  function enterWalk() { state.mode = 'walk'; hide('menu'); $('hud').classList.remove('hidden'); hide('ridehud'); $('cross').classList.remove('hidden'); fly.on = false; if (mobile) $('touch').classList.remove('hidden'); camera.fov = 72; camera.updateProjectionMatrix(); }
+  function goTo(r) {
+    leaveRide(true); player.pos.copy(r.entrance); player.pos.y = 1.7; const d = r.faceTo.clone().sub(r.entrance); player.yaw = Math.atan2(-d.x, -d.z); player.pitch = 0.08; enterWalk(); toast(`${r.name}<br><span style="font-size:.55em">Press <b>E</b> to ride</span>`);
+  }
+  function fadeIn() { const f = $('fade'); f.style.transition = 'none'; f.style.opacity = '1'; void f.offsetWidth; f.style.transition = 'opacity .7s ease'; f.style.opacity = '0'; }
+  function board(r) {
+    fadeIn();
+    startAudio(); if (state.ride) leaveRide(true);
+    hide('menu'); $('hud').classList.remove('hidden'); $('ridehud').classList.remove('hidden'); hide('prompt'); $('cross').classList.add('hidden'); hide('end'); hide('touch');
+    state.mode = 'ride'; state.ride = r; state.photo = null; state.photoTaken = false; state.lookYaw = 0; state.lookPitch = 0; state.camMode = 0; state.rideT = 0; state.screamCd = 0;
+    if (r.kind === 'track') { const sim = r.sim; sim.s = sim.stationS; sim.v = 0; sim.phase = 'load'; sim.wait = 4; sim.departing = true; r.startLaps = sim.laps; }
+    else r.start();
+    r.riding = true;
+    const d = r.def; $('info').querySelector('.card').innerHTML = `<div style="font-size:12px;opacity:.7;text-transform:uppercase;letter-spacing:1px">${d.kind} · ${r.area?.en ?? ''}</div><h3>${d.name}</h3><p style="margin:6px 0 8px;font-size:14px;opacity:.9;line-height:1.4">${d.blurb}</p><div class="facts">${Object.entries(d.facts).map(([k, v]) => `<span><b>${k}</b> ${v}</span>`).join('')}</div>`;
+    $('info').classList.remove('hidden'); $('info').style.opacity = 1; state.infoT = 9;
+    camera.fov = 78; camera.updateProjectionMatrix();
+  }
+  function leaveRide(silent) {
+    const r = state.ride; if (!r) return; r.riding = false; r.releaseSeat(); state.ride = null; hide('end'); hide('info');
+    if (!silent) { fadeIn(); player.pos.copy(r.entrance); player.pos.y = 1.7; const d = r.faceTo.clone().sub(r.entrance); player.yaw = Math.atan2(d.x, d.z) + Math.PI; enterWalk(); }
+    renderer.toneMappingExposure = state.baseExp;
+  }
+  function endRide() {
+    const r = state.ride; if (!r || state.ended) return; state.ended = true;
+    $('endtxt').textContent = r.kind === 'track' ? `${r.name}: ${(r.stats.length).toFixed(0)} m of track, top speed ${(r.stats.maxV * 3.6).toFixed(0)} km/h, ${Math.round(state.rideT)} s.` : `${r.name}: ${Math.round(state.rideT)} seconds.`;
+    if (state.photo) { $('photo').src = state.photo; $('photo').style.display = 'block'; $('bPhoto').href = state.photo; $('bPhoto').style.display = ''; } else { $('photo').style.display = 'none'; $('bPhoto').style.display = 'none'; }
+    $('end').classList.remove('hidden'); state.endT = state.photo ? 14 : 10;
+  }
+  $('bAgain').onclick = () => { const r = state.ride; state.ended = false; board(r); };
+  $('bLeave').onclick = () => { state.ended = false; leaveRide(); };
+  $('bWalk').onclick = () => { startAudio(); enterWalk(); toast('Willkommen! Welcome to the park<br><span style="font-size:.55em">Walk with WASD · G for the ride guide · M for the map</span>'); };
+  $('bGuide').onclick = () => { startAudio(); enterWalk(); show('guide'); };
+  $('bFly').onclick = () => { startAudio(); enterWalk(); toggleFly(); };
+  document.querySelectorAll('#tod button').forEach((b) => b.onclick = () => applyTod(+b.dataset.h));
+  $('tGuide').onclick = () => show('guide'); $('tMap').onclick = () => openMap(); $('tHelp').onclick = () => show('help');
+  $('tTod').onclick = () => applyTod((state.tod + 1) % 3); $('tCam').onclick = () => cycleCam();
+  $('tSound').onclick = () => { startAudio(); audio.setMuted(!audio.muted); $('tSound').textContent = audio.muted ? '🔇' : '🔊'; };
+  $('tFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
+  mini.onclick = () => openMap();
+  function cycleCam() { if (state.mode !== 'ride') return; state.camMode = (state.camMode + 1) % 4; toast(['Front seat', 'Chase camera', 'Trackside camera', 'Drone'][state.camMode]); }
+  function toggleFly() { if (state.mode === 'ride') return; fly.on = !fly.on; if (fly.on) { fly.pos.copy(player.pos).add(new THREE.Vector3(0, 40, 0)); fly.yaw = player.yaw; fly.pitch = -0.35; state.mode = 'fly'; toast('Free flight<br><span style="font-size:.55em">WASD · Space up · Ctrl down · Shift fast · V to land</span>'); } else { player.pos.x = fly.pos.x; player.pos.z = fly.pos.z; if (!inPark(player.pos.x, player.pos.z) || inLake(player.pos.x, player.pos.z, 2)) player.pos.set(ENTRANCE[0], 1.7, ENTRANCE[1] - 20); state.mode = 'walk'; } }
+
+  // ---- input
+  addEventListener('keydown', (e) => {
+    if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) { keys.add(e.code); return; }
+    keys.add(e.code); const k = e.code;
+    if (state.mode === 'menu') { if (k === 'Enter' || k === 'Space') $('bWalk').click(); return; }
+    if (k === 'Escape') { if (anyPanel()) { ['guide', 'map', 'help'].forEach(hide); return; } if (state.mode === 'ride') { state.ended = false; leaveRide(); } return; }
+    if (k === 'KeyG') { anyPanel() ? ['guide', 'map', 'help'].forEach(hide) : show('guide'); }
+    if (k === 'KeyM') { $('map').classList.contains('hidden') ? openMap() : hide('map'); }
+    if (k === 'KeyH') show('help');
+    if (k === 'KeyT') applyTod((state.tod + 1) % 3);
+    if (k === 'KeyN') $('tSound').click();
+    if (k === 'KeyF') $('tFull').click();
+    if (k === 'KeyC') cycleCam();
+    if (k === 'KeyV') toggleFly();
+    if (k === 'KeyR') { if (state.ended && state.ride) $('bAgain').click(); else { state.lookYaw = 0; state.lookPitch = 0; } }
+    if (k === 'KeyE' && state.mode === 'walk' && state.near) board(state.near);
+    if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(k)) e.preventDefault();
+  });
+  addEventListener('keyup', (e) => keys.delete(e.code));
+  addEventListener('blur', () => keys.clear());
+  const look = (dx, dy) => {
+    if (state.mode === 'walk') { player.yaw -= dx * 0.0024; player.pitch = clamp(player.pitch - dy * 0.0024, -1.45, 1.45); }
+    else if (state.mode === 'fly') { fly.yaw -= dx * 0.0024; fly.pitch = clamp(fly.pitch - dy * 0.0024, -1.5, 1.5); }
+    else if (state.mode === 'ride') { state.lookYaw = clamp(state.lookYaw - dx * 0.0024, -2.2, 2.2); state.lookPitch = clamp(state.lookPitch - dy * 0.0024, -1.2, 1.2); }
+  };
+  canvas.addEventListener('click', () => { startAudio(); if (state.mode !== 'menu' && !mobile && !anyPanel()) canvas.requestPointerLock?.(); });
+  addEventListener('mousemove', (e) => { if (document.pointerLockElement === canvas) look(e.movementX, e.movementY); });
+  let drag = null;
+  canvas.addEventListener('pointerdown', (e) => { if (document.pointerLockElement) return; drag = { x: e.clientX, y: e.clientY, id: e.pointerId }; });
+  addEventListener('pointermove', (e) => { if (!drag || e.pointerId !== drag.id) return; look((e.clientX - drag.x) * 1.4, (e.clientY - drag.y) * 1.4); drag.x = e.clientX; drag.y = e.clientY; });
+  addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.id) drag = null; });
+  canvas.addEventListener('dblclick', () => { state.lookYaw = 0; state.lookPitch = 0; });
+  // touch joystick
+  const joy = { x: 0, y: 0, id: null }; const tj = $('touch');
+  tj.addEventListener('pointerdown', (e) => { joy.id = e.pointerId; tj.setPointerCapture(e.pointerId); e.stopPropagation(); });
+  tj.addEventListener('pointermove', (e) => { if (e.pointerId !== joy.id) return; const rc = tj.getBoundingClientRect(); joy.x = clamp((e.clientX - rc.left - 60) / 50, -1, 1); joy.y = clamp((e.clientY - rc.top - 60) / 50, -1, 1); tj.firstChild.style.transform = `translate(${joy.x * 40}px,${joy.y * 40}px)`; e.stopPropagation(); });
+  tj.addEventListener('pointerup', () => { joy.id = null; joy.x = joy.y = 0; tj.firstChild.style.transform = ''; });
+  addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); post?.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+
+  // ---- cameras
+  const camFwd = new THREE.Vector3(); const lookQ = new THREE.Quaternion(); const eul = new THREE.Euler(0, 0, 0, 'YXZ');
+  const tmpF = rides[0].track.frame(); const shake = new THREE.Euler();
+  function rideCamera(r, dt, t) {
+    eul.set(state.lookPitch, state.lookYaw, 0); lookQ.setFromEuler(eul);
+    if (state.camMode === 0 || r.kind !== 'track') {
+      if (state.camMode === 0 || r.id === 'voletarium') { r.seatCamera(camera, lookQ); r.seatRider && (r.seatRider.visible = false);
+        if (r.kind === 'track') { // shake and g-force head movement
+          const v = r.sim.v, rough = r.def.track === 'wood' ? 2.4 : r.def.track === 'mouse' ? 1.5 : 1; const a = Math.min(0.012, v * 0.00025 * rough);
+          shake.set((Math.random() - 0.5) * a, (Math.random() - 0.5) * a, (Math.random() - 0.5) * a * 0.6); camera.quaternion.multiply(new THREE.Quaternion().setFromEuler(shake));
+          const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion); camera.position.addScaledVector(up, clamp(-(r.gf.vert - 1) * 0.035, -0.12, 0.08));
+        }
+        return; }
+      // flats external: orbit
+      const c = new THREE.Vector3(r.pos[0], r.height * 0.6 + 10, r.pos[1]); const a = t * 0.15; camera.position.set(c.x + Math.cos(a) * 70, c.y + 25, c.z + Math.sin(a) * 70); camera.lookAt(c); return;
+    }
+    r.releaseSeat();
+    const car = r.cars[0]; r.track.sample(r.sim.s, tmpF);
+    if (state.camMode === 1) { // chase
+      const back = r.track.frame(); r.track.sample(r.sim.s - 14 - r.carGap * r.cars.length * 0.3, back);
+      const target = back.pos.clone().addScaledVector(back.up, 5).add(new THREE.Vector3(0, 2, 0));
+      camera.position.lerp(target, 1 - Math.exp(-dt * 6)); camera.up.set(0, 1, 0); camera.lookAt(car.position.clone().addScaledVector(tmpF.tan, 6));
+    } else if (state.camMode === 2) { // trackside: fixed camera placed ahead, re-placed when the train passes
+      if (!state.side || car.position.distanceTo(state.side) > 90 || state.sideRide !== r) {
+        const ahead = r.track.frame(); r.track.sample(r.sim.s + 45 + Math.random() * 25, ahead);
+        state.side = ahead.pos.clone().addScaledVector(ahead.right, (Math.random() < 0.5 ? -1 : 1) * (16 + Math.random() * 10)); state.side.y = Math.max(1.7, ahead.pos.y * 0.4 + 1.7); state.sideRide = r;
+      }
+      camera.position.copy(state.side); camera.up.set(0, 1, 0); camera.lookAt(car.position);
+    } else { // drone
+      const a = t * 0.1; const c = car.position; camera.position.lerp(new THREE.Vector3(c.x + Math.cos(a) * 60, c.y + 45, c.z + Math.sin(a) * 60), 1 - Math.exp(-dt * 2)); camera.up.set(0, 1, 0); camera.lookAt(c);
+    }
+  }
+
+  // ---- loop
+  const clock = new THREE.Clock(); let t = 0, fwTimer = 0, menuA = 0, lastArea = null;
+  state.mode = 'menu';
+  const vF = new THREE.Vector3(), vR = new THREE.Vector3();
+  function frame() {
+    requestAnimationFrame(frame);
+    const dt = Math.min(clock.getDelta(), 1 / 20); t += dt;
+    const riding = state.mode === 'ride' ? state.ride : null;
+    for (const r of rides) { r.near = r.cars[0].position.distanceToSquared(camera.position) < 200 * 200; r.update(dt, t, riding === r); }
+    for (const f of flats) f.update(dt, t, riding === f);
+    park.tick(dt, t); fx.update(dt);
+
+    if (state.mode === 'menu') {
+      menuA += dt * 0.04; const c = new THREE.Vector3(40, 0, -40);
+      camera.position.set(c.x + Math.cos(menuA) * 520, 190, c.z + Math.sin(menuA) * 470); camera.up.set(0, 1, 0); camera.lookAt(c.x, 20, c.z);
+    } else if (state.mode === 'walk') {
+      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 9 : 4.2;
+      let mx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x;
+      let mz = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - joy.y;
+      const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
+      vF.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); vR.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
+      const step = vF.clone().multiplyScalar(mz * run * dt).addScaledVector(vR, mx * run * dt);
+      const blocked = (x, z) => { const g = grid.get(x, z); return g === 4 || g === 3 || !inPark(x, z); };
+      if (!blocked(player.pos.x + step.x, player.pos.z)) player.pos.x += step.x;
+      if (!blocked(player.pos.x, player.pos.z + step.z)) player.pos.z += step.z;
+      const bob = len > 0.1 ? Math.sin(t * (run > 5 ? 13 : 9)) * 0.04 : 0;
+      camera.position.set(player.pos.x, 1.7 + bob, player.pos.z);
+      eul.set(player.pitch, player.yaw, 0); camera.quaternion.setFromEuler(eul); camera.up.set(0, 1, 0);
+      // nearest attraction
+      let near = null, nd = 12; for (const r of all) { const d = Math.hypot(r.entrance.x - player.pos.x, r.entrance.z - player.pos.z); if (d < nd) { nd = d; near = r; } }
+      if (near !== state.near) { state.near = near; const pr = $('prompt'); if (near) { pr.querySelector('.pill').innerHTML = `<b style="font-family:Georgia,serif;font-size:19px">${near.name}</b> <span style="opacity:.7">· ${near.def.kind}</span><br>Press <kbd>E</kbd> to ride`; pr.classList.remove('hidden'); pr.onclick = () => board(near); } else hide('prompt'); }
+    } else if (state.mode === 'fly') {
+      const sp = (keys.has('ShiftLeft') ? 90 : 30) * dt; eul.set(fly.pitch, fly.yaw, 0); camera.quaternion.setFromEuler(eul);
+      const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), rr = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+      const mz = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) - joy.y, mx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + joy.x;
+      fly.pos.addScaledVector(f, mz * sp).addScaledVector(rr, mx * sp); fly.pos.y += ((keys.has('Space') ? 1 : 0) - (keys.has('ControlLeft') || keys.has('KeyQ') ? 1 : 0)) * sp; fly.pos.y = clamp(fly.pos.y, 2, 900);
+      camera.position.copy(fly.pos); camera.up.set(0, 1, 0);
+    } else if (riding) {
+      state.rideT += dt; rideCamera(riding, dt, t);
+      if (riding.kind === 'track') {
+        if (riding.sim.laps > riding.startLaps) endRide();
+        const st = riding.sim; const sec = st.secs ? null : null; void sec;
+        const secType = (() => { let cur = st.secs[st.secs.length - 1]; for (const x of st.secs) { if (x.s <= st.s) cur = x; else break; } return cur.type; })();
+        const wet = ['trough', 'river'].includes(riding.def.track) || riding.def.vehicle === 'boat';
+        audio.ride({ v: st.v, lift: secType === 'lift' && !wet, launch: secType === 'launch', brake: secType === 'brake', wood: riding.def.track === 'wood', water: wet && secType !== 'free', dark: riding.inDark }, dt);
+        state.screamCd -= dt; if (riding.gf.vert < 0.35 && st.v > 12 && state.screamCd < 0) { audio.scream(3); state.screamCd = 6; }
+        if (secType === 'launch' && st.v < 3 && state.screamCd < 2) { audio.scream(2); state.screamCd = 6; }
+        riding.onSplash = (v) => { audio.splash(v); post?.flash(Math.min(0.12, v * 0.01)); };
+      } else { audio.ride({ v: riding.v || 0 }, dt); for (const e of riding.sfx?.splice(0) ?? []) { if (e === 'boom') audio.boom(); else audio.scream(2); } if (riding.done()) endRide(); }
+      const darkT = riding.kind === 'track' && riding.inDark && state.camMode === 0 ? 1 : 0; state.dark = damp(state.dark, darkT, 4, dt);
+      renderer.toneMappingExposure = state.baseExp * (1 - state.dark * 0.6);
+      // HUD
+      const v = riding.kind === 'track' ? riding.sim.v : riding.v || 0;
+      $('gSpeed').textContent = Math.round(v * 3.6); $('gHeight').textContent = Math.max(0, Math.round(riding.height)); $('gG').textContent = (riding.kind === 'track' ? riding.gf.vert : riding.g ?? 1).toFixed(1);
+      $('elem').querySelector('.n').textContent = riding.name; $('elem').querySelector('.e').textContent = riding.element || ''; $('prog').firstChild.style.width = `${(riding.progress() * 100).toFixed(1)}%`;
+      if (state.infoT > 0) { state.infoT -= dt; if (state.infoT < 1) $('info').style.opacity = Math.max(0, state.infoT); if (state.infoT <= 0) hide('info'); }
+      if (state.ended) { state.endT -= dt; if (state.endT <= 0) { state.ended = false; leaveRide(); } }
+    }
+    if (!riding) { audio.ride(null, dt); renderer.toneMappingExposure = damp(renderer.toneMappingExposure, state.baseExp, 3, dt); }
+    camera.getWorldDirection(camFwd);
+
+    // area tracking + music
+    const cp = camera.position; let area = null, ad = 1e9; for (const a of AREAS) { const d = Math.hypot(a.c[0] - cp.x, a.c[1] - cp.z); if (d < ad) { ad = d; area = a; } }
+    if (state.mode !== 'menu') {
+      if (riding && riding.area) area = riding.area;
+      if (area !== lastArea) { lastArea = area; $('where').querySelector('.t').innerHTML = `${area.en} <span style="opacity:.6;font-size:.7em">${area.name !== area.en ? area.name : ''}</span>`; const rs = all.filter((r) => r.def.area === area.id).map((r) => r.name); $('where').querySelector('.s').textContent = rs.length ? rs.join(' · ') : 'Shops, food and shows'; }
+      const mv = state.mode === 'walk' ? clamp(1.3 - ad / (area.r * 1.4), 0, 1) * 0.5 : state.mode === 'ride' ? 0.06 : 0.15;
+      audio.music(area.style, audio.muted ? 0 : mv); audio.ambient(state.mode === 'walk' ? 1 : 0.3, dt);
+      drawMini();
+    }
+    if (toastT > 0) { toastT -= dt; if (toastT < 0.8) $('toast').style.opacity = Math.max(0, toastT / 0.8); }
+    // night fireworks over the lake
+    if (state.night) { fwTimer -= dt; if (fwTimer < 0) { fwTimer = 0.6 + Math.random() * 1.6; const p = new THREE.Vector3(LAKE.c[0] + (Math.random() - 0.5) * 120, 90 + Math.random() * 60, LAKE.c[1] + (Math.random() - 0.5) * 120); const c = new THREE.Color().setHSL(Math.random(), 1, 0.6); fx.firework(p, [c.r, c.g, c.b]); if (p.distanceTo(cp) < 700) setTimeout(() => audio.boom(), p.distanceTo(cp) / 0.34); } }
+    fx.mat.size = state.night ? 1.6 : 0.9;
+    // shadows follow the camera
+    const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
+    sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
+    extras.update(dt, camera);
+    // speed sensation on the rides: wider field of view and a radial blur
+    const pov = riding && (state.camMode === 0 || riding.kind !== 'track');
+    const spd = riding ? (riding.kind === 'track' ? riding.sim.v : riding.v || 0) : 0;
+    const sAmt = pov ? clamp((spd - 12) / 28, 0, 1) : 0;
+    const fov = 72 + sAmt * 14 + (pov && riding.kind === 'track' ? clamp((riding.gf.vert - 1) * -2, -3, 4) : 0);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
+    if (riding && !state.photoTaken && state.rideT > 3) {
+      const tr = riding.kind === 'track'; const slow = tr && (riding.def.exciteV ?? 0) >= 99;
+      const moment = tr ? (slow ? riding.progress() > 0.45 : riding.sim.v > riding.stats.maxV * 0.9) : riding.progress() > 0.5;
+      if (moment) takePhoto(riding);
+    }
+    if (post) post.render(dt, sAmt); else renderer.render(scene, camera);
+  }
+  // on-ride photo: a camera in front of the car looking back at the riders, like the real ride photos
+  const photoCam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 3000); const idQ = new THREE.Quaternion();
+  function takePhoto(r) {
+    state.photoTaken = true;
+    r.seatCamera(photoCam, idQ); const fwd = new THREE.Vector3(0, 0, -1).applyQuaternion(photoCam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(photoCam.quaternion);
+    const seat = photoCam.position.clone().addScaledVector(up, -0.25);
+    photoCam.position.copy(seat).addScaledVector(fwd, r.kind === 'track' ? 4.2 : 3.2).addScaledVector(up, 0.6); photoCam.up.copy(up); photoCam.lookAt(seat.clone().addScaledVector(fwd, -1.5));
+    photoCam.aspect = camera.aspect; photoCam.updateProjectionMatrix();
+    r.releaseSeat(); const tm = renderer.toneMappingExposure; renderer.toneMappingExposure = Math.max(tm, state.baseExp);
+    renderer.render(scene, photoCam); renderer.toneMappingExposure = tm;
+    const c = document.createElement('canvas'); c.width = 960; c.height = 540; const g = c.getContext('2d'); const src = renderer.domElement;
+    const sw = src.width, sh = src.height, a = 16 / 9; let cw = sw, ch = sw / a; if (ch > sh) { ch = sh; cw = sh * a; }
+    g.drawImage(src, (sw - cw) / 2, (sh - ch) / 2, cw, ch, 0, 0, 960, 540);
+    g.fillStyle = 'rgba(10,20,50,0.78)'; g.fillRect(0, 470, 960, 70); g.fillStyle = '#ffd23f'; g.font = 'bold 30px Georgia, serif'; g.fillText(r.name, 24, 512);
+    g.fillStyle = '#fff'; g.font = '18px system-ui, sans-serif'; g.textAlign = 'right'; g.fillText(`${r.element || ''}  ·  ${Math.round((r.kind === 'track' ? r.sim.v : r.v || 0) * 3.6)} km/h`, 936, 510); g.textAlign = 'left';
+    state.photo = c.toDataURL('image/jpeg', 0.88);
+    r.seatCamera(photoCam, idQ); // hide the seat rider again for the POV
+    post?.flash(0.25); audio.click?.();
+  }
+  await progress('Ready', 1);
+  $('loading').classList.add('hidden'); $('menu').classList.remove('hidden');
+  if (params.has('ride')) { const r = all.find((x) => x.id === params.get('ride')); if (r) { board(r); if (params.has('cam')) state.camMode = +params.get('cam'); if (params.has('at') && r.sim) { r.sim.s = +params.get('at'); r.sim.phase = 'run'; r.sim.departing = false; r.sim.v = +(params.get('v') ?? 10); hide('info'); } if (params.has('at') && !r.sim) { r.phase = +params.get('at'); hide('info'); } } }
+  else if (params.has('walk')) { enterWalk(); if (params.has('x')) { player.pos.set(+params.get('x'), 1.7, +params.get('z')); player.yaw = +(params.get('yaw') ?? 0) * DEG; } }
+  window.__park = { endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player };
+  frame();
+}
+boot().catch((e) => { console.error(e); $('note').textContent = 'Something went wrong: ' + e.message; });

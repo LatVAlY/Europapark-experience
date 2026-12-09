@@ -1,0 +1,87 @@
+// Post-processing: HDR render with MSAA, ambient occlusion, bloom, then a cinematic grade
+// (colour balance, contrast, vignette, chromatic fringe, film grain and a speed blur for the rides).
+import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
+    uVignette: { value: 0.32 }, uCA: { value: 0.0015 }, uGrain: { value: 0.035 }, uSat: { value: 1.08 }, uContrast: { value: 1.06 },
+    uTint: { value: new THREE.Vector3(1, 1, 1) }, uShadowTint: { value: new THREE.Vector3(0.0, 0.0, 0.0) }, uFlash: { value: 0 },
+  },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float uTime, uSpeed, uVignette, uCA, uGrain, uSat, uContrast, uFlash; uniform vec2 uRes; uniform vec3 uTint, uShadowTint;
+    varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec2 c = vUv - 0.5; float r = length(c);
+      // chromatic fringe grows toward the edges
+      vec2 off = c * (uCA + uSpeed * 0.004) * r * 2.0;
+      vec3 col = vec3(texture2D(tDiffuse, vUv + off).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - off).b);
+      // radial speed blur, strongest at the edges, none in the centre
+      if (uSpeed > 0.001) {
+        vec3 acc = col; float wsum = 1.0; float k = uSpeed * smoothstep(0.08, 0.6, r) * 0.06;
+        for (int i = 1; i <= 8; i++) { float f = float(i) / 8.0; acc += texture2D(tDiffuse, vUv - c * k * f).rgb * (1.0 - f * 0.5); wsum += 1.0 - f * 0.5; }
+        col = acc / wsum;
+      }
+      // grade: split-tone, saturation, contrast around mid-grey
+      float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
+      col += uShadowTint * (1.0 - smoothstep(0.0, 0.45, l));
+      col *= uTint;
+      col = mix(vec3(l), col, uSat);
+      col = (col - 0.5) * uContrast + 0.5;
+      // vignette and grain
+      col *= 1.0 - uVignette * smoothstep(0.25, 0.85, r * (1.0 + uSpeed * 0.25));
+      col += (hash(vUv * uRes + uTime * 61.0) - 0.5) * uGrain;
+      col += uFlash;
+      gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+    }`,
+};
+
+export function createPost(renderer, scene, camera, quality) {
+  if (quality === 'low') return null;
+  const size = renderer.getSize(new THREE.Vector2()); const pr = renderer.getPixelRatio();
+  const rt = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples: 4 });
+  const composer = new EffectComposer(renderer, rt);
+  composer.addPass(new RenderPass(scene, camera));
+  let ao = null;
+  if (quality === 'ultra' || quality === 'high') {
+    ao = new GTAOPass(scene, camera, size.x, size.y);
+    ao.output = GTAOPass.OUTPUT.Default; ao.blendIntensity = 0.85;
+    ao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.4, thickness: 1.5, scale: 1.0, samples: quality === 'ultra' ? 16 : 8, distanceFallOff: 1, screenSpaceRadius: false });
+    ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+    // keep signs (sprites) out of the AO depth and normal passes so they are not darkened
+    const ov = ao.overrideVisibility.bind(ao); ao.overrideVisibility = function () { ov(); this.scene.traverse((o) => { if (o.isSprite) o.visible = false; }); };
+    composer.addPass(ao);
+  }
+  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.55, 0.9);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  const grade = new ShaderPass(GradeShader); composer.addPass(grade);
+  grade.uniforms.uRes.value.set(size.x, size.y);
+  const api = {
+    composer, bloom, grade, ao,
+    setSize(w, h) { composer.setSize(w, h); grade.uniforms.uRes.value.set(w, h); ao?.setSize(w, h); },
+    // per time-of-day look
+    setLook(i) {
+      const G = grade.uniforms;
+      if (i === 0) { bloom.strength = 0.16; bloom.threshold = 1.6; G.uTint.value.set(1.02, 1.0, 0.97); G.uShadowTint.value.set(-0.006, 0.0, 0.018); G.uSat.value = 1.1; G.uContrast.value = 1.07; }
+      if (i === 1) { bloom.strength = 0.4; bloom.threshold = 1.1; G.uTint.value.set(1.06, 0.98, 0.9); G.uShadowTint.value.set(0.0, -0.004, 0.03); G.uSat.value = 1.15; G.uContrast.value = 1.08; }
+      if (i === 2) { bloom.strength = 1.05; bloom.threshold = 0.55; bloom.radius = 0.7; G.uTint.value.set(0.95, 0.98, 1.08); G.uShadowTint.value.set(0.0, 0.006, 0.03); G.uSat.value = 1.12; G.uContrast.value = 1.1; }
+      else bloom.radius = 0.55;
+    },
+    render(dt, speed) {
+      const G = grade.uniforms; G.uTime.value += dt; G.uSpeed.value += (speed - G.uSpeed.value) * Math.min(1, dt * 4);
+      G.uFlash.value *= Math.exp(-dt * 6);
+      composer.render(dt);
+    },
+    flash(a) { grade.uniforms.uFlash.value = Math.max(grade.uniforms.uFlash.value, a); },
+  };
+  return api;
+}

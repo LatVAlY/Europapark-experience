@@ -1,0 +1,89 @@
+# Europa-Park 3D — an unofficial fan tribute
+
+A browser recreation of the whole of Europa-Park (Rust, Germany), built entirely in code with three.js,
+in the spirit of [StarKnightt/rollercoaster](https://github.com/StarKnightt/rollercoaster).
+There are no models, images or audio files: every track, building, texture and sound is generated at load time.
+The build is one self-contained `index.html` (~680 KB) that works offline.
+
+> Unofficial fan-made tribute. Not affiliated with or endorsed by Europa-Park, the Mack family or Mack Rides.
+
+## Run it
+- Open `index.html` in any modern browser, or
+- `npm install && npm run dev` to develop, and `npm run build` to produce `dist/index.html` (also copied to `./index.html`).
+
+## What's inside
+**19 themed areas:** Germany, Italy, Netherlands, England, Ireland, Switzerland, Austria, Scandinavia, Portugal, Spain, Luxembourg,
+Iceland, Greece, Russia, Croatia, France, the Kingdom of the Minimoys, Grimm's Enchanted Forest and Adventure Land. They are arranged around a central lake,
+with themed facades, flags, fountains, landmarks, lamps, benches, trees and a walking crowd. Luxembourg has its gold-and-blue pyramid, the FoodLoop restaurant (dishes loop on a track over the roof) and water-playground jets; Spain has a Moorish arcade. Grimm's Enchanted Forest has a gingerbread house, Rapunzel's tower, a well and giant toadstools; Adventure Land has a treehouse, a lookout tower, a rope bridge and a climbing net.
+
+**30 rideable attractions.** Each has a physics simulation (lifts, LSM launches, brakes, friction and drag),
+live speed, height and G-force gauges, named ride elements and a progress bar:
+
+| Ride | Area | Type |
+|---|---|---|
+| Silver Star | France | 73 m hyper coaster |
+| blue fire Megacoaster | Iceland | Launched coaster through the gas plant |
+| WODAN – Timburcoaster | Iceland | Wooden coaster |
+| Voltron Nevera | Croatia | Multi-launch coaster, 7 inversions |
+| Euro-Mir | Russia | Spinning coaster around mirror towers |
+| Eurosat – CanCan Coaster | France | Dark coaster inside the geodesic sphere |
+| Arthur – The Ride | Minimoys | Suspended dark-ride coaster |
+| Poseidon | Greece | Water coaster |
+| Atlantica SuperSplash | Portugal | Splash coaster |
+| Pegasus | Greece | Family coaster |
+| Matterhorn-Blitz | Switzerland | Wild mouse |
+| Schweizer Bobbahn | Switzerland | Bobsled coaster |
+| Alpenexpress Enzian | Austria | Mine train |
+| Tiroler Wildwasserbahn | Austria | Log flume |
+| Fjord-Rafting | Scandinavia | River rapids with spinning rafts |
+| Piraten in Batavia | Netherlands | Boat dark ride through the burning port |
+| Panoramabahn | Germany | Elevated monorail tour |
+| EP-Express | Germany | Steam park railway |
+| Bellevue | Germany | Ferris wheel |
+| Euro-Tower | France | 75 m observation tower |
+| Voletarium | Germany | Flying theatre: a flight over the whole park |
+| Vindjammer | Scandinavia | Swinging Viking ship with pendulum physics |
+| Fluch der Kassandra | Greece | Madhouse illusion: the room turns, not you |
+| Volo da Vinci | Italy | Pedal-powered sky ride |
+| Castello dei Medici | Italy | Haunted castle dark ride |
+| Feria Swing | Spain | Wave swinger with a tilting crown |
+| Kolumbusjolle | Spain | Boat carousel |
+| Spanish Arena | Spain | Knights' jousting show, watched from the stands |
+| Snorri Touren | Scandinavia | Undersea dark ride: jellyfish, coral reef, sunken treasure and Snorri the octopus |
+| Whale Adventures – Northern Lights | Iceland | Raft ride past spouting whales and target buoys under a northern-lights arch |
+
+Track layouts are stylised approximations built from published statistics (heights, lengths, speeds,
+inversions); they are not surveyed copies.
+
+## Look and feel
+- **Post-processing:** an HDR pipeline with 4× MSAA, ground-truth ambient occlusion and bloom. Lamps, windows and fireworks glow at night. A cinematic grade adds split-toning, vignette, a slight chromatic fringe and film grain.
+- **Speed:** in the front seat, the field of view widens with speed and a radial blur streaks the edges. Splashdowns flash the screen.
+- **Sky:** drifting, self-shadowed clouds that follow you and are tinted for day, golden hour and night, plus a sun lens flare.
+- **On-ride photo:** at each ride's big moment, a camera in front of the car snaps the riders. The photo appears on the end card, ready to save, like the real ride photos.
+- **Nature:** broadleaf trees built from several soft foliage clumps and firs with tiered, star-shaped branches, all swaying in the wind. Trees keep clear of the ride tracks.
+- **Night:** strings of bulbs along the coaster and monorail rails light up at night.
+- **Guests:** jointed figures that swing their arms and legs as they walk the paths and stroll around the plazas. Some children carry balloons.
+
+## Controls
+| | |
+|---|---|
+| Mouse drag / click | Look around |
+| WASD / arrows, Shift | Walk, run |
+| V | Toggle free flight |
+| E | Board the nearest ride |
+| C | Change ride camera (front seat, chase, trackside, drone) |
+| R | Look ahead |
+| Esc | Leave the ride |
+| M / G / H | Park map, ride guide, help |
+| ☀ button | Day, golden hour or night (lit windows and fireworks) |
+
+On touch devices, use the on-screen joystick and drag to look.
+
+URL parameters for testing: `?ride=silverstar&cam=1`, `?walk&x=0&z=420`, `h=0|1|2` (time of day), `q=low|high|ultra` (graphics quality).
+
+## Code layout
+- `src/rides/`: spline track engine (`track.js`), turtle-style layout authoring (`turtle.js`),
+  ride physics (`sim.js`), vehicles, ride definitions with facts (`defs.js`), flat rides and scenery.
+- `src/world/`: park layout, area buildings, ground, lake, crowd and particles.
+- `src/core/`: procedural textures and materials, WebAudio sound design, and mesh baking.
+- `tools/`: headless checks for ride physics (G-forces, speeds) and layout conflicts.

@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Europa-Park 3D — an unofficial fan tribute</title>
+<style>
+  :root { --blue: #1d3a8a; --gold: #ffd23f; --ink: #0f1830; --glass: rgba(12, 20, 44, 0.72); }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1224; font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; color: #fff; user-select: none; -webkit-user-select: none; }
+  #view { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hidden { display: none !important; }
+  button { font: inherit; cursor: pointer; }
+  /* loading */
+  #loading { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 40%, #23407f, #0b1224 70%); }
+  #loading h1 { font-family: Georgia, serif; font-size: clamp(30px, 6vw, 64px); margin: 0 0 6px; letter-spacing: 2px; }
+  .stars { color: var(--gold); letter-spacing: 6px; font-size: 18px; margin-bottom: 18px; }
+  #barwrap { width: min(420px, 80vw); height: 8px; background: rgba(255,255,255,.15); border-radius: 4px; overflow: hidden; }
+  #bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), #ff8a3d); transition: width .2s; }
+  #note { margin-top: 12px; opacity: .8; font-size: 14px; min-height: 1.2em; }
+  /* start menu */
+  #menu { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: linear-gradient(180deg, rgba(8,14,32,.15), rgba(8,14,32,.65)); }
+  .card { background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,.14); border-radius: 18px; padding: 28px 32px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+  #menu .card { width: min(560px, 92vw); text-align: center; }
+  #menu h1 { font-family: Georgia, serif; font-size: clamp(30px, 5.4vw, 52px); margin: 0; }
+  #menu .sub { opacity: .85; margin: 6px 0 20px; line-height: 1.45; }
+  .btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .btn { background: var(--gold); color: var(--ink); border: 0; border-radius: 999px; padding: 12px 22px; font-weight: 700; font-size: 16px; box-shadow: 0 4px 14px rgba(255,210,63,.3); }
+  .btn.alt { background: rgba(255,255,255,.12); color: #fff; box-shadow: none; border: 1px solid rgba(255,255,255,.25); }
+  .btn:hover { filter: brightness(1.08); transform: translateY(-1px); }
+  .row { display: flex; gap: 8px; justify-content: center; align-items: center; margin-top: 16px; flex-wrap: wrap; font-size: 14px; }
+  .seg { display: inline-flex; border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,.25); }
+  .seg button { background: transparent; color: #fff; border: 0; padding: 6px 12px; }
+  .seg button.on { background: rgba(255,210,63,.9); color: var(--ink); font-weight: 700; }
+  .fine { font-size: 12px; opacity: .6; margin-top: 16px; line-height: 1.4; }
+  /* HUD */
+  #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+  #topbar { position: absolute; top: 12px; left: 12px; right: 12px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+  .pill { background: var(--glass); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 8px 14px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  #where b { color: var(--gold); }
+  #where .t { font-family: Georgia, serif; font-size: 20px; }
+  #where .s { font-size: 13px; opacity: .8; }
+  #tools { display: flex; gap: 6px; pointer-events: auto; }
+  .ib { width: 40px; height: 40px; border-radius: 12px; border: 1px solid rgba(255,255,255,.18); background: var(--glass); color: #fff; font-size: 18px; display: grid; place-items: center; }
+  .ib:hover { background: rgba(40,60,110,.85); }
+  #minimap { position: absolute; right: 12px; bottom: 12px; width: 210px; height: 190px; border-radius: 14px; border: 1px solid rgba(255,255,255,.2); pointer-events: auto; cursor: pointer; background: #234; }
+  #prompt { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); text-align: center; pointer-events: auto; }
+  #prompt .pill { padding: 10px 18px; font-size: 16px; }
+  #prompt kbd, .keys kbd { background: var(--gold); color: var(--ink); border-radius: 6px; padding: 1px 7px; font-weight: 800; font-family: inherit; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255,255,255,.7); box-shadow: 0 0 0 2px rgba(0,0,0,.25); }
+  /* ride HUD */
+  #ridehud { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: flex-end; gap: 10px; }
+  .gauge { width: 104px; padding: 8px 10px; text-align: center; }
+  .gauge .v { font-size: 28px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .gauge .u { font-size: 11px; opacity: .75; text-transform: uppercase; letter-spacing: 1px; }
+  #elem { flex: 1; min-width: 0; }
+  #elem .n { font-family: Georgia, serif; font-size: 20px; }
+  #elem .e { color: var(--gold); font-weight: 700; margin-top: 2px; }
+  #prog { height: 5px; background: rgba(255,255,255,.15); border-radius: 3px; margin-top: 8px; overflow: hidden; }
+  #prog i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold), #ff6a3d); }
+  #ridekeys { font-size: 12px; opacity: .75; margin-top: 6px; }
+  /* panels */
+  .panel { position: fixed; z-index: 30; inset: 4vh 4vw; display: flex; flex-direction: column; }
+  .panel .card { padding: 0; display: flex; flex-direction: column; overflow: hidden; height: 100%; }
+  .phead { display: flex; justify-content: space-between; align-items: center; padding: 16px 22px; border-bottom: 1px solid rgba(255,255,255,.12); }
+  .phead h2 { margin: 0; font-family: Georgia, serif; }
+  .pbody { overflow: auto; padding: 16px 22px 24px; }
+  .area { margin-bottom: 18px; }
+  .area h3 { margin: 0 0 8px; font-size: 15px; letter-spacing: 1px; text-transform: uppercase; color: var(--gold); display: flex; align-items: center; gap: 8px; }
+  .flag { width: 22px; height: 14px; border-radius: 2px; display: inline-block; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 12px; }
+  .ride { background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+  .ride .k { font-size: 12px; opacity: .7; text-transform: uppercase; letter-spacing: 1px; }
+  .ride .nm { font-family: Georgia, serif; font-size: 19px; }
+  .ride .bl { font-size: 13px; opacity: .85; line-height: 1.4; }
+  .facts { display: flex; flex-wrap: wrap; gap: 4px; }
+  .facts span { font-size: 11px; background: rgba(255,255,255,.1); border-radius: 6px; padding: 2px 6px; }
+  .ride .btns { justify-content: flex-start; margin-top: 4px; }
+  .ride .btn { padding: 7px 14px; font-size: 14px; }
+  #bigmap { width: 100%; height: 100%; display: block; cursor: crosshair; }
+  #info { position: fixed; z-index: 20; top: 70px; left: 12px; width: min(360px, 90vw); pointer-events: none; transition: opacity .6s; }
+  #info .card { padding: 16px 18px; }
+  #info h3 { margin: 0; font-family: Georgia, serif; font-size: 22px; }
+  #end { position: fixed; z-index: 25; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+  #end .card { pointer-events: auto; text-align: center; }
+  #help .keys { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 14px; }
+  #toast { position: fixed; z-index: 26; top: 18%; left: 50%; transform: translateX(-50%); font-family: Georgia, serif; font-size: clamp(22px, 3.4vw, 38px); text-shadow: 0 2px 14px rgba(0,0,0,.6); pointer-events: none; transition: opacity .8s; opacity: 0; text-align: center; }
+  #touch { position: fixed; z-index: 12; left: 18px; bottom: 18px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.3); touch-action: none; }
+  #touch i { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,210,63,.8); }
+  @media (max-width: 640px) { #minimap { width: 140px; height: 126px; } .gauge { width: 76px; } .gauge .v { font-size: 20px; } #where .t { font-size: 16px; } }
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+
+<div id="loading"><h1>Europa-Park 3D</h1><div class="stars">★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★</div><div id="barwrap"><div id="bar"></div></div><div id="note">Opening the gates…</div></div>
+
+<div id="menu" class="hidden"><div class="card">
+  <div class="stars">★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★</div>
+  <h1>Europa-Park 3D</h1>
+  <p class="sub">Walk through 19 themed areas and ride every attraction from the front seat:<br>Silver Star, Voltron Nevera, blue fire, WODAN, Euro-Mir, Eurosat, Poseidon, Atlantica and many more.</p>
+  <div class="btns">
+    <button class="btn" id="bWalk">Enter the park</button>
+    <button class="btn alt" id="bGuide">Ride guide</button>
+    <button class="btn alt" id="bFly">Free flight</button>
+  </div>
+  <div class="row">Time of day <span class="seg" id="tod"><button data-h="0" class="on">Day</button><button data-h="1">Golden hour</button><button data-h="2">Night</button></span></div>
+  <div class="fine">Click to look around · WASD to walk · E to ride · M map · G guide · H help<br>Unofficial fan-made tribute built entirely in code. Not affiliated with or endorsed by Europa-Park or Mack Rides.</div>
+</div></div>
+
+<div id="hud" class="hidden">
+  <div id="topbar">
+    <div id="where" class="pill"><div class="t">Germany</div><div class="s">Welcome</div></div>
+    <div id="tools">
+      <button class="ib" id="tGuide" title="Ride guide (G)">🎢</button>
+      <button class="ib" id="tMap" title="Park map (M)">🗺</button>
+      <button class="ib" id="tTod" title="Time of day (T)">☀</button>
+      <button class="ib" id="tCam" title="Camera (C)">🎥</button>
+      <button class="ib" id="tSound" title="Sound (N)">🔊</button>
+      <button class="ib" id="tFull" title="Full screen (F)">⛶</button>
+      <button class="ib" id="tHelp" title="Help (H)">?</button>
+    </div>
+  </div>
+  <div id="cross"></div>
+  <div id="prompt" class="hidden"><div class="pill"></div></div>
+  <div id="ridehud" class="hidden">
+    <div class="pill gauge"><div class="v" id="gSpeed">0</div><div class="u">km/h</div></div>
+    <div class="pill gauge"><div class="v" id="gHeight">0</div><div class="u">metres up</div></div>
+    <div class="pill gauge"><div class="v" id="gG">1.0</div><div class="u">g-force</div></div>
+    <div class="pill" id="elem"><div class="n"></div><div class="e"></div><div id="prog"><i></i></div><div id="ridekeys">Drag/mouse to look · <b>C</b> camera · <b>R</b> look ahead · <b>Esc</b> leave</div></div>
+  </div>
+  <canvas id="minimap" width="420" height="380"></canvas>
+</div>
+<div id="touch" class="hidden"><i></i></div>
+<div id="toast"></div>
+<div id="info" class="hidden"><div class="card"></div></div>
+<div id="fade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:60"></div>
+<div id="end" class="hidden"><div class="card"><img id="photo" alt="Your ride photo" style="display:none;width:min(560px,80vw);border-radius:10px;border:4px solid #fff;box-shadow:0 10px 40px rgba(0,0,0,.5);margin:0 auto 12px;transform:rotate(-1.5deg)"><h2 style="margin:0 0 6px;font-family:Georgia,serif">What a ride!</h2><p id="endtxt" style="opacity:.85;margin:0 0 14px"></p><div class="btns"><a class="btn" id="bPhoto" download="ride-photo.jpg" style="display:none;text-decoration:none">Save photo</a><button class="btn" id="bAgain">Ride again (R)</button><button class="btn alt" id="bLeave">Back to the park (Esc)</button></div></div></div>
+
+<div id="guide" class="panel hidden"><div class="card"><div class="phead"><h2>Ride guide</h2><button class="ib" data-close>✕</button></div><div class="pbody" id="guideBody"></div></div></div>
+<div id="map" class="panel hidden"><div class="card"><div class="phead"><h2>Park map <span style="font-size:14px;opacity:.7;font-family:inherit">— click a ride to go there</span></h2><button class="ib" data-close>✕</button></div><canvas id="bigmap"></canvas></div></div>
+<div id="help" class="panel hidden" style="inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw)"><div class="card"><div class="phead"><h2>How to play</h2><button class="ib" data-close>✕</button></div><div class="pbody"><div class="keys">
+  <kbd>Click</kbd><span>capture the mouse to look around (Esc frees it). Or drag.</span>
+  <kbd>W A S D</kbd><span>walk (hold Shift to run)</span>
+  <kbd>E</kbd><span>ride the attraction you are standing at</span>
+  <kbd>G</kbd><span>ride guide — every attraction, with figures; ride or walk there</span>
+  <kbd>M</kbd><span>park map — click to go anywhere</span>
+  <kbd>C</kbd><span>on a ride: front seat, chase, trackside or drone camera</span>
+  <kbd>R</kbd><span>on a ride: look straight ahead again</span>
+  <kbd>Esc</kbd><span>leave the ride</span>
+  <kbd>V</kbd><span>free flight on/off (Space up, Ctrl down)</span>
+  <kbd>T</kbd><span>day · golden hour · night with fireworks</span>
+  <kbd>N</kbd><span>sound on/off · <b>F</b> full screen</span>
+</div></div></div></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

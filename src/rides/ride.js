@@ -1,0 +1,226 @@
+// A track ride: track mesh, supports, station, train, simulation and update.
+import * as THREE from 'three';
+import { Track, sweep, circle, box, DS } from './track.js';
+import { RideSim, tagAt } from './sim.js';
+import { makeCar, animateRiders } from './vehicles.js';
+import { M, col, glow } from '../core/mats.js';
+import { DEG, textSprite, bake, VC_MAT } from '../core/util.js';
+import { fx } from '../world/fx.js';
+import { SCENERY, showBuildings } from './scenery.js';
+
+const V = () => new THREE.Vector3();
+
+export function envRanges(track, kind) {
+  const out = []; let open = null;
+  for (const m of track.marks) { if (!m.env) continue; if (m.env === kind) { if (open == null) open = m.s; } else if (open != null) { out.push([open, m.s]); open = null; } }
+  if (open != null) out.push([open, track.length]);
+  return out;
+}
+const inRanges = (r, s) => r.some(([a, b]) => s >= a && s <= b);
+
+export class Ride {
+  constructor(def, parent) {
+    this.def = def; this.kind = 'track'; this.name = def.name; this.id = def.id;
+    this.group = new THREE.Group(); this.group.name = def.id; parent.add(this.group);
+    // local → world transform of authored points
+    const [ox, oz] = def.origin, rot = (def.rot || 0) * DEG, oy = def.oy || 0;
+    const c = Math.cos(rot), s = Math.sin(rot);
+    const pts = def.layout().map((q) => { const [x, y, z] = q.p; return { ...q, p: [ox + x * c - z * s, y + oy, oz + x * s + z * c] }; });
+    this.track = new Track(pts, { autoBank: def.autoBank ?? 1, bankMax: def.bankMax ?? 78, name: def.name });
+    this.sim = new RideSim(this.track, def);
+    const vs = this.sim.profile(); this.track.autoBank(vs); this.sim.profile();
+    this.stats = { maxV: this.sim.maxV, lap: this.sim.lapTime, length: this.track.length, top: Math.max(...Array.from({ length: this.track.count }, (_, i) => this.track.pos[i * 3 + 1])) };
+    this.splashS = (def.splashAt || []).map((tag) => this.markS(tag));
+    this.darkR = envRanges(this.track, 'dark'); this.tunnelR = envRanges(this.track, 'tunnel'); this.waterR = envRanges(this.track, 'water');
+    this.buildTrack(); this.buildLights(); this.buildSupports(); this.buildStation(); this.buildTrain();
+    this.shows = showBuildings(this);
+    if (typeof def.scenery === 'string') SCENERY[def.scenery](this); else def.scenery?.(this);
+    bake(this.group, { vertexColorKey: VC_MAT });
+    this.t = 0; this.excite = 0; this.gf = { vert: 1, lat: 0, lon: 0 };
+  }
+  get stationFrame() { const f = this.track.frame(); this.track.sample(this.sim.stationS, f); return f; }
+  buildTrack() {
+    const d = this.def, tr = this.track, g = this.group, st = d.track || 'steel';
+    const rail = col(d.railColor ?? 0x9aa1a8, 0.35, 0.7), spineM = col(d.spineColor ?? d.railColor ?? 0x9aa1a8, 0.4, 0.6);
+    const add = (geo, mat, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; g.add(m); return m; };
+    const step = 1.0;
+    if (st === 'steel' || st === 'suspended' || st === 'mouse') {
+      const sy = st === 'suspended' ? 0.45 : -0.45;
+      for (const x of [-0.55, 0.55]) add(sweep(tr, circle(0.075, 7, x, 0), { step }), rail);
+      if (d.boxSpine) add(sweep(tr, box(0.42, 0.55, 0, sy - 0.05), { step }), spineM);
+      else if (st !== 'mouse') add(sweep(tr, circle(0.26, 10, 0, sy), { step }), spineM);
+      else add(sweep(tr, box(0.25, 0.4, 0, -0.35), { step }), spineM);
+      this.ties(rail, 1.4, (m) => m);
+    } else if (st === 'wood') {
+      add(sweep(tr, box(1.7, 0.42, 0, -0.26), { step }), col(0x8b6a44, 0.9));
+      for (const x of [-0.55, 0.55]) add(sweep(tr, box(0.12, 0.06, x, 0), { step }), M.metal);
+      // guard planks
+      for (const x of [-0.95, 0.95]) add(sweep(tr, box(0.06, 0.35, x, -0.15), { step: 2 }), col(0x6e5235, 0.9));
+    } else if (st === 'trough' || st === 'bob') {
+      const prof = st === 'bob' ? Array.from({ length: 13 }, (_, i) => { const a = Math.PI + (i / 12) * Math.PI; return [Math.cos(a) * 1.3, 1.1 + Math.sin(a) * 1.3]; })
+        : ((h) => [[-1.5, h], [-1.45, 0.05], [-1.2, -0.25], [1.2, -0.25], [1.45, 0.05], [1.5, h]])(d.troughH ?? 1.2);
+      const m = add(sweep(tr, prof, { step, closedProfile: false }), st === 'bob' ? col(0xe8eef2, 0.3, 0.1, { side: THREE.DoubleSide }) : (d.troughColor ? col(d.troughColor, 0.85, 0, { side: THREE.DoubleSide }) : M.trough));
+      void m;
+      if (st === 'trough' && d.water !== false) this.waterStrip(0, tr.length, 2.5, -0.1);
+      if (st === 'bob') for (const x of [-0.3, 0.3]) add(sweep(tr, circle(0.05, 5, x, -0.15), { step }), M.metal);
+    } else if (st === 'mono') {
+      add(sweep(tr, box(0.75, 1.1, 0, -0.75), { step: 2 }), col(d.railColor ?? 0xe6e2d8, 0.6));
+    } else if (st === 'rail') {
+      for (const x of [-0.72, 0.72]) add(sweep(tr, box(0.08, 0.14, x, 0.05), { step }), M.metal);
+      add(sweep(tr, box(2.8, 0.15, 0, -0.18), { step: 2 }), col(0x8a8478, 1));
+      this.ties(M.darkWood, 0.8, null, [2.2, 0.1, 0.25], -0.06);
+    } else if (st === 'river') {
+      const w = d.riverWidth ?? 7;
+      add(sweep(tr, [[-w / 2 - 6, -1.6], [-w / 2 - 2, 1.5], [-w / 2, -0.6], [w / 2, -0.6], [w / 2 + 2, 1.5], [w / 2 + 6, -1.6]], { step: 2, closedProfile: false }), this._rockDS ||= Object.assign(M.rock.clone(), { side: THREE.DoubleSide }));
+      this.waterStrip(0, tr.length, w, -0.15, true);
+    }
+    if (this.waterR.length && st !== 'trough') for (const [a, b] of this.waterR) {
+      add(sweep(tr, [[-2.8, 1.3], [-2.6, -0.9], [2.6, -0.9], [2.8, 1.3]], { from: a, to: b, step: 1, closedProfile: false }), M.concrete);
+      this.waterStrip(a, b, 5.2, -0.6);
+    }
+    for (const [a, b] of this.tunnelR) {
+      const arch = Array.from({ length: 11 }, (_, i) => { const t = Math.PI - (i / 10) * Math.PI; return [Math.cos(t) * 3.4, 1.2 + Math.sin(t) * 3.6]; });
+      arch.unshift([-3.4, -1.2]); arch.push([3.4, -1.2]);
+      add(sweep(tr, arch, { from: a, to: b, step: 1.5, closedProfile: false }), d.tunnelMat || col(0x5c554c, 1, 0, { side: THREE.DoubleSide }));
+    }
+  }
+  buildLights() { // rows of bulbs along the rails that switch on at night
+    const d = this.def, st = d.track || 'steel'; if (d.lights === false || ['trough', 'river', 'rail', 'bob'].includes(st)) return;
+    const tr = this.track, gap = 3, n = Math.floor(tr.length / gap) * 2; const f = tr.frame(), m = new THREE.Matrix4(), p = new THREE.Vector3();
+    const c = new THREE.Color(d.lightColor ?? (d.vehicle === 'boat' ? 0x6ad0ff : 0xffe2a8));
+    const mat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: c, emissiveIntensity: 0 });
+    const im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 6, 4), mat, n); let k = 0;
+    const side = st === 'suspended' ? 1.1 : st === 'mono' ? 0.5 : 0.95, dy = st === 'suspended' ? 0.4 : -0.25;
+    for (let s = 0; s < tr.length && k < n; s += gap) { tr.sample(s, f); for (const sx of [-side, side]) { p.copy(f.pos).addScaledVector(f.right, sx).addScaledVector(f.up, dy); m.makeTranslation(p.x, p.y, p.z); im.setMatrixAt(k++, m); } }
+    im.count = k; im.userData.keep = true; im.frustumCulled = false; this.group.add(im); RIDE_LIGHTS.push(mat);
+  }
+  waterStrip(a, b, w, y, river = false) {
+    const geo = sweep(this.track, [[-w / 2, y], [w / 2, y]], { from: a, to: b, step: 1.5, closedProfile: false, uScale: 0.12 });
+    const mat = M.water.clone(); mat.map = M.water.map.clone(); mat.map.needsUpdate = true; mat.map.repeat.set(river ? 1.5 : 0.6, 1); mat.side = THREE.DoubleSide;
+    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; this.group.add(m);
+    (this.flows ||= []).push(mat.map);
+  }
+  ties(mat, spacing, _f, size = [1.25, 0.1, 0.14], yOff = -0.12) {
+    const tr = this.track, n = Math.floor(tr.length / spacing);
+    const geo = new THREE.BoxGeometry(...size); const im = new THREE.InstancedMesh(geo, mat, n);
+    const f = tr.frame(), m = new THREE.Matrix4(), q = new THREE.Quaternion();
+    for (let i = 0; i < n; i++) {
+      tr.sample(i * spacing, f); m.makeBasis(f.right, f.up, f.tan.clone().negate()); q.setFromRotationMatrix(m);
+      m.compose(f.pos.clone().addScaledVector(f.up, yOff), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i, m);
+    }
+    im.castShadow = true; this.group.add(im);
+  }
+  buildSupports() {
+    const d = this.def, tr = this.track; if (d.supports === false) return;
+    const spacing = d.supportSpacing ?? (d.track === 'wood' ? 4 : 9); const st = d.track || 'steel';
+    const mats = []; const f = tr.frame(); const r = d.supportR ?? (st === 'wood' ? 0.12 : 0.35);
+    const pt = V();
+    const noSup = (s) => (!d.darkSupports && inRanges(this.darkR, s)) || inRanges(this.tunnelR, s) || (d.noSupport && d.noSupport(s, tr));
+    for (let s = 0; s < tr.length; s += spacing) {
+      if (noSup(s)) continue;
+      tr.sample(s, f);
+      const susp = st === 'suspended';
+      if (!susp && f.up.y < 0.35) continue;
+      pt.copy(f.pos).addScaledVector(f.up, susp ? 0.7 : (st === 'mono' ? -1.3 : -0.7));
+      if (pt.y < 1.0) continue;
+      const ground = d.groundAt ? d.groundAt(pt.x, pt.z) : 0;
+      if (st === 'wood') {
+        for (const sx of [-1.4, 1.4]) { const b = pt.clone().addScaledVector(f.right, sx); b.y = pt.y - 0.3; mats.push(['post', b, ground]); }
+      } else if (susp) {
+        mats.push(['col', pt.clone().addScaledVector(f.right, 2.2), ground, pt.y + 1.0]);
+        mats.push(['beam', pt.clone(), f.right.clone(), 2.6]);
+      } else mats.push(['col', pt.clone(), ground]);
+    }
+    const colGeo = new THREE.CylinderGeometry(1, 1, 1, st === 'wood' ? 4 : 10);
+    const smat = col(d.supportColor ?? 0xd8d8d0, st === 'wood' ? 0.9 : 0.45, st === 'wood' ? 0 : 0.5);
+    const posts = mats.filter((x) => x[0] !== 'beam');
+    const im = new THREE.InstancedMesh(colGeo, st === 'wood' ? col(0xa8865a, 0.95) : smat, posts.length + mats.filter((x) => x[0] === 'beam').length);
+    const m = new THREE.Matrix4(); let i = 0;
+    for (const x of mats) {
+      if (x[0] === 'beam') { const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), x[2]); m.compose(x[1].clone().addScaledVector(x[2], x[3] / 2 - 0.2), q, new THREE.Vector3(0.18, x[3], 0.18)); im.setMatrixAt(i++, m); continue; }
+      const top = x[3] ?? x[1].y; const h = top - x[2]; const rr = x[0] === 'post' ? r : r * (h > 30 ? 1.6 : h > 15 ? 1.25 : 1);
+      m.compose(new THREE.Vector3(x[1].x, x[2] + h / 2, x[1].z), new THREE.Quaternion(), new THREE.Vector3(rr, h, rr)); im.setMatrixAt(i++, m);
+    }
+    im.count = i; im.castShadow = true; im.receiveShadow = true; this.group.add(im);
+    if (st === 'wood') { // lattice cross bracing between paired posts
+      const pairs = []; for (let k = 0; k + 1 < posts.length; k += 2) pairs.push([posts[k], posts[k + 1]]);
+      const bg = new THREE.BoxGeometry(0.08, 1, 0.12); const bm = new THREE.InstancedMesh(bg, col(0xb08d60, 0.95), pairs.length * 12); let j = 0;
+      for (const [a, b] of pairs) {
+        const top = Math.min(a[1].y, b[1].y); const levels = Math.min(6, Math.floor((top - a[2]) / 3));
+        for (let l = 0; l < levels; l++) {
+          const y0 = a[2] + l * 3, y1 = y0 + 3;
+          for (const [p0, p1] of [[[a[1].x, y0, a[1].z], [b[1].x, y1, b[1].z]], [[b[1].x, y0, b[1].z], [a[1].x, y1, a[1].z]]]) {
+            const A = new THREE.Vector3(...p0), B = new THREE.Vector3(...p1); const dir = B.clone().sub(A); const len = dir.length();
+            m.compose(A.clone().add(B).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()), new THREE.Vector3(1, len, 1));
+            if (j < pairs.length * 12) bm.setMatrixAt(j++, m);
+          }
+        }
+      }
+      bm.count = j; bm.castShadow = true; this.group.add(bm);
+    }
+    // footings
+    const fg = new THREE.BoxGeometry(1.2, 0.4, 1.2); const fm = new THREE.InstancedMesh(fg, M.concrete, posts.length); i = 0;
+    for (const x of posts) { m.makeTranslation(x[1].x, x[2] + 0.15, x[1].z); fm.setMatrixAt(i++, m); }
+    fm.receiveShadow = true; this.group.add(fm);
+  }
+  buildStation() {
+    const d = this.def; if (d.noStation) return;
+    const tr = this.track, st = this.sim.secs.find((x) => x.type === 'station'); if (!st) return;
+    const len = d.stationLen ?? 30; const s0 = this.sim.stationS - len * 0.6;
+    const f = tr.frame(); tr.sample(s0 + len / 2, f);
+    const grp = new THREE.Group(); grp.position.copy(f.pos); const ang = Math.atan2(f.tan.x, -f.tan.z); grp.rotation.y = -ang;
+    const w = d.stationW ?? 12, roofC = d.stationRoof ?? 0x9b2d2d, base = f.pos.y;
+    const plat = new THREE.Mesh(new THREE.BoxGeometry(w, Math.max(0.4, base + 0.2), len), M.paving); plat.position.y = -(base + 0.2) / 2 - 0.25; plat.position.x = 0; grp.add(plat);
+    plat.scale.x = 1; plat.receiveShadow = true;
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 2, 0.4, len + 2), col(roofC, 0.6)); roof.position.y = 5.2; roof.castShadow = true; grp.add(roof);
+    const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.01, (w + 2) / 2 * 1.1, 2.2, 4, 1), col(roofC, 0.6)); ridge.rotation.y = Math.PI / 4; ridge.scale.z = (len + 2) / (w + 2); ridge.position.y = 6.5; grp.add(ridge);
+    for (const x of [-w / 2, w / 2]) for (let z = -len / 2; z <= len / 2; z += len / 4) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 5.4, 8), M.white); p.position.set(x, 2.5, z); p.castShadow = true; grp.add(p); }
+    const sign = textSprite(d.name, { size: 56, scale: 1.6 }); sign.position.set(0, 9, 0); grp.add(sign);
+    this.group.add(grp);
+    if (d.track === 'trough' || d.track === 'river') { /* platform is fine */ }
+  }
+  buildTrain() {
+    const d = this.def; this.cars = [];
+    const n = d.cars ?? 5;
+    for (let i = 0; i < n; i++) {
+      const car = makeCar(d.vehicle || 'hyper', d.carColors ? d.carColors[i % d.carColors.length] : d.carColor ?? 0xc0392b, i, { ...(d.carOpts || {}), liveSeat: d.seatIndex ?? 0 });
+      car.userData.keep = true;
+      this.group.add(car); this.cars.push(car);
+    }
+    this.carGap = d.carGap ?? 2.6; this.sim.trainLen = (n - 1) * this.carGap + 1;
+    this.seatRider = this.cars[0].userData.riders[d.seatIndex ?? 0];
+    this.spin = 0; this.spinV = 0;
+  }
+  update(dt, t, riding) {
+    const sim = this.sim; const was = sim.s;
+    sim.step(dt); this.t = t;
+    const off = this.def.vOffset ?? 0;
+    for (let i = 0; i < this.cars.length; i++) this.track.place(this.cars[i], sim.s - i * this.carGap, off);
+    sim.gforce(this.gf);
+    const ex = (this.gf.vert < 0.45 ? 1 : 0) + (sim.v > (this.def.exciteV ?? 18) ? 0.6 : 0);
+    this.excite += (ex - this.excite) * Math.min(1, dt * 3);
+    if (this.cars[0].userData.spin) { // spinning cars and rafts
+      const k = this.def.spinK ?? 1.2; this.spinV += (-this.gf.lat * k * 2.5 - this.spinV * 0.4) * dt + (this.def.spinNoise ?? 0) * Math.sin(t * 0.7 + sim.s * 0.05) * dt;
+      this.spin += this.spinV * dt; for (const c of this.cars) c.userData.spin.rotation.y = this.spin;
+    }
+    if (riding || this.near) for (const c of this.cars) animateRiders(c, this.excite, t);
+    if (this.flows) for (const tx of this.flows) tx.offset.y -= dt * (this.def.flow ?? 0.25);
+    // splashes
+    for (const ss of this.splashS) if (was < ss && sim.s >= ss) { const f = this.track.frame(); this.track.sample(ss, f); fx.splash(f.pos, sim.v, f.tan); if (riding) this.onSplash?.(sim.v); }
+    this.def.tick?.(this, dt, t);
+    if (this.tickers) for (const f of this.tickers) f(dt, t);
+  }
+  markS(tag) { const m = this.track.marks.find((x) => x.tag === tag); return m ? m.s + 2 : 0; }
+  get element() { return tagAt(this.track, this.sim.s); }
+  get inDark() { return inRanges(this.darkR, this.sim.s) || inRanges(this.tunnelR, this.sim.s); }
+  progress() { return this.sim.distTo(this.sim.stationS) === 0 ? 0 : 1 - this.sim.distTo(this.sim.stationS) / this.track.length; }
+  seatCamera(cam, lookQ) {
+    const rd = this.seatRider; rd.visible = false; rd.updateWorldMatrix(true, false);
+    cam.position.set(0, 0.98, -0.08).applyMatrix4(rd.matrixWorld);
+    cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().extractRotation(rd.matrixWorld)).multiply(lookQ);
+  }
+  releaseSeat() { if (this.seatRider) this.seatRider.visible = true; }
+  get height() { return this.cars[0].position.y; }
+}
+export { DS };
+export const RIDE_LIGHTS = [];
