@@ -13,8 +13,33 @@ export function showBuildings(ride) {
     bb.expandByScalar(6); bb.min.y = 0; bb.max.y = Math.max(bb.max.y + (ride.def.track === 'suspended' ? 3 : 6), 12);
     const size = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
     const mat = col(ride.def.showColor ?? 0x55504a, 0.9, 0, { side: THREE.DoubleSide });
-    const walls = new THREE.Mesh(new THREE.BoxGeometry(size.x, size.y, size.z), mat); walls.position.copy(c); walls.position.y += 0.05; walls.castShadow = true; walls.receiveShadow = true; ride.group.add(walls);
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(size.x + 0.6, 0.8, size.z + 0.6), col(0x2a2a2a, 0.7)); trim.position.set(c.x, bb.max.y, c.z); ride.group.add(trim);
+    // walls with a tunnel portal wherever the track passes through them, instead of one solid box
+    {
+      const H = bb.max.y, hw = (ride.def.riverWidth ?? (ride.def.track === 'trough' ? 3 : 3.6)) / 2 + 1.3, hang = ride.def.track === 'suspended';
+      const inside = (x, y, z) => x > bb.min.x && x < bb.max.x && z > bb.min.z && z < bb.max.z && y < H;
+      const gaps = { x0: [], x1: [], z0: [], z1: [] }; let was = null, px = 0, py = 0, pz = 0, openTop = false;
+      for (let q = 0; q <= tr.length; q += 0.5) {
+        const i = Math.floor((q % tr.length) / tr.ds) * 3, x = tr.pos[i], y = tr.pos[i + 1], z = tr.pos[i + 2]; const ins = inside(x, y, z);
+        if (was !== null && ins !== was) {
+          const mx = (x + px) / 2, my = (y + py) / 2, mz = (z + pz) / 2;
+          const d = [[mx - bb.min.x, 'x0', mz], [bb.max.x - mx, 'x1', mz], [mz - bb.min.z, 'z0', mx], [bb.max.z - mz, 'z1', mx]].sort((u, v) => Math.abs(u[0]) - Math.abs(v[0]))[0];
+          const tl = Math.hypot(x - px, z - pz) || 1, nrm = d[1][0] === 'x' ? Math.abs(x - px) / tl : Math.abs(z - pz) / tl; const wide = Math.min(14, hw / Math.max(0.2, nrm));
+          if (Math.abs(d[0]) >= 2.5 || my > H - 2.2) openTop = true; else gaps[d[1]].push({ w: wide, u: d[2], lo: Math.max(0, my - (hang ? 5 : 1.2)), hi: Math.min(H, my + (hang ? 1.4 : 3.8)) });
+        }
+        was = ins; px = x; py = y; pz = z;
+      }
+      const piece = (u0, u1, y0, y1, key) => { if (u1 - u0 < 0.05 || y1 - y0 < 0.05) return; const alongX = key[0] === 'z'; const w = new THREE.Mesh(new THREE.BoxGeometry(alongX ? u1 - u0 : 0.3, y1 - y0, alongX ? 0.3 : u1 - u0), mat);
+        const fixed = key === 'x0' ? bb.min.x : key === 'x1' ? bb.max.x : key === 'z0' ? bb.min.z : bb.max.z; w.position.set(alongX ? (u0 + u1) / 2 : fixed, (y0 + y1) / 2 + 0.05, alongX ? fixed : (u0 + u1) / 2); w.castShadow = true; w.receiveShadow = true; ride.group.add(w); };
+      for (const key of ['x0', 'x1', 'z0', 'z1']) {
+        const a0 = key[0] === 'z' ? bb.min.x : bb.min.z, a1 = key[0] === 'z' ? bb.max.x : bb.max.z; const gs = gaps[key].sort((u, v) => u.u - v.u); let cur = a0;
+        for (const g of gs) { const g0 = Math.max(cur, g.u - g.w), g1 = Math.min(a1, g.u + g.w); piece(cur, g0, 0, H, key); piece(g0, g1, 0, g.lo, key); piece(g0, g1, g.hi, H, key); cur = Math.max(cur, g1); }
+        piece(cur, a1, 0, H, key);
+      }
+      if (!openTop) { const roof = new THREE.Mesh(new THREE.BoxGeometry(size.x, 0.3, size.z), mat); roof.position.set(c.x, H, c.z); roof.castShadow = true; ride.group.add(roof); }
+      ride._openTop = ride._openTop || openTop;
+      const floor = new THREE.Mesh(new THREE.PlaneGeometry(size.x, size.z), mat); floor.rotation.x = -Math.PI / 2; floor.position.set(c.x, 0.06, c.z); floor.receiveShadow = true; ride.group.add(floor);
+    }
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(size.x + 0.6, 0.8, size.z + 0.6), col(0x2a2a2a, 0.7)); trim.position.set(c.x, bb.max.y, c.z); if (!ride._openTop) ride.group.add(trim);
     // interior glow props
     const r = rng(Math.floor(c.x * 13 + c.z)); const hue = { batavia: 0xff7a2a, arthur: 0x7ad04a, snorri: 0x3ad0ff, castello: 0x9fc8ff }[ride.id] ?? 0x6ab0ff;
     for (let k = 0; k < (ride.id === 'castello' ? 0 : Math.min(40, size.x * size.z / 60)); k++) {
@@ -62,7 +87,13 @@ export const SCENERY = {
     for (const [a, b] of ride.darkR) for (let s = a; s <= b; s += 2) { const i = Math.floor(s / tr.ds) * 3; dark.expandByPoint(new THREE.Vector3(tr.pos[i], tr.pos[i + 1], tr.pos[i + 2])); }
     const c = new THREE.Vector3(); let n = 0; for (const [a, b] of ride.darkR) for (let s = a; s <= b; s += 2) { const i = Math.floor(s / tr.ds) * 3; c.x += tr.pos[i]; c.z += tr.pos[i + 2]; n++; } c.divideScalar(n);
     let R = 0; for (const [a, b] of ride.darkR) for (let s = a; s <= b; s += 2) { const i = Math.floor(s / tr.ds) * 3; R = Math.max(R, Math.hypot(tr.pos[i] - c.x, tr.pos[i + 2] - c.z)); } R += 3.5; void dark;
-    const geo = new THREE.IcosahedronGeometry(R, 3);
+    let geo = new THREE.IcosahedronGeometry(R, 3);
+    { // cut the shell open where the track passes through it, so trains enter and leave through a portal
+      const sc = new THREE.Vector3(c.x, R * 0.5, c.z), near = []; for (let q = 0; q < tr.length; q += 1) { const i = Math.floor(q / tr.ds) * 3; const px = tr.pos[i] - sc.x, py = tr.pos[i + 1] - sc.y, pz = tr.pos[i + 2] - sc.z; if (Math.abs(Math.hypot(px, py, pz) - R) < 4) near.push(px, py + 1, pz); }
+      const src = geo.toNonIndexed().attributes.position.array, keep = [];
+      for (let k = 0; k < src.length; k += 9) { const cx = (src[k] + src[k + 3] + src[k + 6]) / 3, cy = (src[k + 1] + src[k + 4] + src[k + 7]) / 3, cz = (src[k + 2] + src[k + 5] + src[k + 8]) / 3; let hit = false;
+        for (let n = 0; n < near.length && !hit; n += 3) if (Math.hypot(near[n] - cx, near[n + 1] - cy, near[n + 2] - cz) < 4.2) hit = true; if (!hit) for (let j = 0; j < 9; j++) keep.push(src[k + j]); }
+      geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3)); geo.computeVertexNormals(); }
     const sphere = new THREE.Mesh(geo, col(0xc8ccd2, 0.25, 0.9, { flatShading: true, side: THREE.DoubleSide })); sphere.position.set(c.x, R * 0.5, c.z); sphere.castShadow = true; ride.group.add(sphere);
     const frame = new THREE.LineSegments(new THREE.WireframeGeometry(geo), new THREE.LineBasicMaterial({ color: 0x555a60 })); frame.position.copy(sphere.position); frame.scale.setScalar(1.002); ride.group.add(frame);
     // stars and cabaret lights inside
@@ -71,8 +102,8 @@ export const SCENERY = {
     ride.group.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0xfff6d0, size: 0.35 })));
     for (let i = 0; i < 24; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.7, 8, 6), glow([0xff3a7a, 0xffd23f, 0x7ad0ff, 0xb05cff][i % 4], 3)); const a = i / 24 * Math.PI * 2; l.position.set(c.x + Math.cos(a) * R * 0.5, 2 + (i % 5) * 4, c.z + Math.sin(a) * R * 0.5); ride.group.add(l); }
     // Moulin Rouge windmill sails inside
-    const mill = new THREE.Group(); mill.position.set(c.x, 8, c.z); const body = new THREE.Mesh(new THREE.CylinderGeometry(2, 3, 10, 8), col(0xb2224c, 0.6)); mill.add(body);
-    const hub = new THREE.Group(); hub.position.set(0, 4, 2.5); mill.add(hub); for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.8, 8, 0.1), glow(0xff3a5a, 1.5)); b.position.y = 4; const arm = new THREE.Group(); arm.rotation.z = i * Math.PI / 2; arm.add(b); hub.add(arm); }
+    const mill = new THREE.Group(); mill.position.set(c.x, R * 1.5 - 9.5, c.z); const body = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 6, 8), col(0xb2224c, 0.6)); body.position.y = 6.5; mill.add(body); // hangs from the top of the dome, clear of the track
+    const hub = new THREE.Group(); hub.position.set(0, 4, 2.5); mill.add(hub); for (let i = 0; i < 4; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.7, 4.4, 0.1), glow(0xff3a5a, 1.5)); b.position.y = 2.2; const arm = new THREE.Group(); arm.rotation.z = i * Math.PI / 2; arm.add(b); hub.add(arm); }
     hub.userData.keep = true; ride.group.add(mill); ride.tickers = [(dt) => { hub.rotation.z += dt * 0.8; }];
     ride.sphere = { c: sphere.position.clone(), R };
   },
@@ -87,7 +118,7 @@ export const SCENERY = {
       const mo = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), new THREE.MeshBasicMaterial({ color: 0x111122 })); mo.scale.set(0.8, 1.2, 0.4); mo.position.set(0, 1.12, 0.52); gh.add(mo);
       gh.position.set(p.x, 2.2 + r() * 1.5, p.z); gh.rotation.set(0, Math.atan2(f.pos.x - p.x, f.pos.z - p.z), 0); gh.userData.keep = true; gh.userData.y0 = gh.position.y; gh.userData.ph = r() * 6; ride.group.add(gh); ride.ghosts.push(gh);
       const cand = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.5, 6), glow(0xffc46b, 2.5)); cand.position.set(p.x - side * 0.5, 1.2, p.z); ride.group.add(cand);
-      if (r() < 0.4) { const arm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 0.15), col(0xc9a74a, 0.5, 0.6)); const q = f.pos.clone().addScaledVector(f.right, -side * 3.2); arm.position.set(q.x, 2.4, q.z); arm.lookAt(f.pos.x, 2.4, f.pos.z); ride.group.add(arm); }
+      if (r() < 0.4) { const arm = new THREE.Mesh(new THREE.BoxGeometry(1.6, 2.2, 0.15), col(0xc9a74a, 0.5, 0.6)); const q = f.pos.clone().addScaledVector(f.right, -side * 4.6); arm.position.set(q.x, 2.4, q.z); arm.lookAt(f.pos.x, 2.4, f.pos.z); ride.group.add(arm); }
     }
     for (const bb of ride.shows || []) {
       const c = bb.getCenter(new THREE.Vector3()), sz = bb.getSize(new THREE.Vector3());

@@ -451,7 +451,7 @@ async function boot() {
   $('loading').classList.add('hidden'); $('menu').classList.remove('hidden');
   if (params.has('ride')) { const r = all.find((x) => x.id === params.get('ride')); if (r) { board(r); if (params.has('cam')) state.camMode = +params.get('cam'); if (params.has('at') && r.sim) { r.sim.s = +params.get('at'); r.sim.phase = 'run'; r.sim.departing = false; r.sim.v = +(params.get('v') ?? 10); hide('info'); } if (params.has('at') && !r.sim) { r.phase = +params.get('at'); hide('info'); } } }
   else if (params.has('walk')) { enterWalk(); if (params.has('x')) { player.pos.set(+params.get('x'), 1.7, +params.get('z')); player.yaw = +(params.get('yaw') ?? 0) * DEG; } }
-  window.__park = { endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player };
+  window.__park = { THREE, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player };
   frame();
 }
 boot().catch((e) => { console.error(e); $('note').textContent = 'Something went wrong: ' + e.message; });

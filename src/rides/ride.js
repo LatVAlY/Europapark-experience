@@ -116,6 +116,11 @@ export class Ride {
     const mats = []; const f = tr.frame(); const r = d.supportR ?? (st === 'wood' ? 0.12 : 0.35);
     const pt = V();
     const noSup = (s) => (!d.darkSupports && inRanges(this.darkR, s)) || inRanges(this.tunnelR, s) || (d.noSupport && d.noSupport(s, tr));
+    // a support may not stand in the path of another part of the same track: riders passing below it need a clear envelope
+    const env = []; { const g = tr.frame(); for (let q = 0; q < tr.length; q += 1.5) { tr.sample(q, g); env.push(g.pos.x, g.pos.y, g.pos.z); } }
+    const hangT = st === 'suspended';
+    const inPath = (x, z, yTop, s0, rad) => { for (let k = 0; k < env.length; k += 3) { const q = k / 3 * 1.5; let ds = Math.abs(q - s0); ds = Math.min(ds, tr.length - ds); if (ds < 9) continue;
+      const dx = env[k] - x, dz = env[k + 2] - z; if (dx * dx + dz * dz > rad * rad) continue; const lo = env[k + 1] - (hangT ? 5 : 0.9); if (lo < yTop - 0.3) return true; } return false; };
     for (let s = 0; s < tr.length; s += spacing) {
       if (noSup(s)) continue;
       tr.sample(s, f);
@@ -125,11 +130,12 @@ export class Ride {
       if (pt.y < 1.0) continue;
       const ground = d.groundAt ? d.groundAt(pt.x, pt.z) : 0;
       if (st === 'wood') {
-        for (const sx of [-1.4, 1.4]) { const b = pt.clone().addScaledVector(f.right, sx); b.y = pt.y - 0.3; mats.push(['post', b, ground]); }
+        for (const sx of [-1.4, 1.4]) { const b = pt.clone().addScaledVector(f.right, sx); b.y = pt.y - 0.3; if (!inPath(b.x, b.z, b.y, s, 1.5)) mats.push(['post', b, ground]); }
       } else if (susp) {
-        mats.push(['col', pt.clone().addScaledVector(f.right, 2.2), ground, pt.y + 1.0]);
-        mats.push(['beam', pt.clone(), f.right.clone(), 2.6]);
-      } else mats.push(['col', pt.clone(), ground]);
+        let side = 1; const c1 = pt.clone().addScaledVector(f.right, 2.2); if (inPath(c1.x, c1.z, pt.y + 1.0, s, 2.0)) { side = -1; c1.copy(pt).addScaledVector(f.right, -2.2); if (inPath(c1.x, c1.z, pt.y + 1.0, s, 2.0)) continue; }
+        mats.push(['col', c1, ground, pt.y + 1.0]);
+        mats.push(['beam', pt.clone(), f.right.clone().multiplyScalar(side), 2.6]);
+      } else if (!inPath(pt.x, pt.z, pt.y, s, 2.0)) mats.push(['col', pt.clone(), ground]);
     }
     const colGeo = new THREE.CylinderGeometry(1, 1, 1, st === 'wood' ? 4 : 10);
     const smat = col(d.supportColor ?? 0xd8d8d0, st === 'wood' ? 0.9 : 0.45, st === 'wood' ? 0 : 0.5);
@@ -172,9 +178,15 @@ export class Ride {
     const w = d.stationW ?? 12, roofC = d.stationRoof ?? 0x9b2d2d, base = f.pos.y;
     const plat = new THREE.Mesh(new THREE.BoxGeometry(w, Math.max(0.4, base + 0.2), len), M.paving); plat.position.y = -(base + 0.2) / 2 - 0.25; plat.position.x = 0; grp.add(plat);
     plat.scale.x = 1; plat.receiveShadow = true;
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 2, 0.4, len + 2), col(roofC, 0.6)); roof.position.y = 5.2; roof.castShadow = true; grp.add(roof);
-    const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.01, (w + 2) / 2 * 1.1, 2.2, 4, 1), col(roofC, 0.6)); ridge.rotation.y = Math.PI / 4; ridge.scale.z = (len + 2) / (w + 2); ridge.position.y = 6.5; grp.add(ridge);
-    for (const x of [-w / 2, w / 2]) for (let z = -len / 2; z <= len / 2; z += len / 4) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 5.4, 8), M.white); p.position.set(x, 2.5, z); p.castShadow = true; grp.add(p); }
+    // if another part of the layout passes through the station's roof space, leave the roof and its columns off
+    let clear = true; { grp.updateMatrix(); const inv = grp.matrix.clone().invert(), g = tr.frame(), q = V(), mid = s0 + len / 2;
+      for (let x = 0; x < tr.length && clear; x += 1.5) { let ds = Math.abs(x - mid); ds = Math.min(ds, tr.length - ds); if (ds < len / 2 + 5) continue; tr.sample(x, g); q.copy(g.pos).applyMatrix4(inv);
+        if (Math.abs(q.x) < w / 2 + 2.5 && Math.abs(q.z) < len / 2 + 2.5 && q.y > (d.track === 'suspended' ? 1 : -3.5) && q.y < 9.5) clear = false; } }
+    if (clear) {
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 2, 0.4, len + 2), col(roofC, 0.6)); roof.position.y = 5.2; roof.castShadow = true; grp.add(roof);
+      const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.01, (w + 2) / 2 * 1.1, 2.2, 4, 1), col(roofC, 0.6)); ridge.rotation.y = Math.PI / 4; ridge.scale.z = (len + 2) / (w + 2); ridge.position.y = 6.5; grp.add(ridge);
+      for (const x of [-w / 2, w / 2]) for (let z = -len / 2; z <= len / 2; z += len / 4) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 5.4, 8), M.white); p.position.set(x, 2.5, z); p.castShadow = true; grp.add(p); }
+    }
     const sign = textSprite(d.name, { size: 56, scale: 1.6 }); sign.position.set(0, 9, 0); grp.add(sign);
     this.group.add(grp);
     if (d.track === 'trough' || d.track === 'river') { /* platform is fine */ }
