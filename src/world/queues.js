@@ -75,7 +75,7 @@ export function buildEntrances(scene, all, grid) {
         const strip = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 0.1), glow(0xffe2a8, 2.2)); strip.position.set(0, 3.86, 0.1); strip.userData.keep = true; dg.add(strip);
         const sg = textPlane('Eingang · Entrance', 4.6, 0.8, { bg: '#14254a' }); sg.position.set(0, 5.2, 0.3); sg.userData.keep = true; dg.add(sg);
         const can = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.16, 2.2), accent); can.position.set(0, 4.75, 1.1); dg.add(can);
-        scene.add(dg);
+        scene.add(dg); ride.door = dg;
         slab(p.x - d.x * 1.5, p.z - d.z * 1.5, dg.position.x, dg.position.z, 4.5, scene);
         break doorway;
       }
