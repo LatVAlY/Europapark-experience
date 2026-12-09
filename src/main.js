@@ -1,5 +1,7 @@
 // Boot, the frame loop, walking, riding, cameras and interface.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { MeshoptSimplifier } from 'meshoptimizer';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { initMats, M } from './core/mats.js';
 import { NIGHT_MATS } from './world/buildings.js';
@@ -105,6 +107,16 @@ async function boot() {
     r.entrance = p; r.faceTo = face; r.area = areaById[def.area];
   }
   buildEntrances(scene, all, grid);
+  // distance LOD for ride structures: meshoptimizer simplifies each big baked mesh once; far-away rides draw the light version
+  await progress('Optimising ride structures…', 0.93);
+  try { await MeshoptSimplifier.ready; const t0 = performance.now(); let before = 0, after = 0;
+    for (const r of rides) { r.lodMeshes = []; r.lodSphere = new THREE.Box3().setFromObject(r.group).getBoundingSphere(new THREE.Sphere());
+      for (const o of r.group.children) { if (!o.isMesh || o.isInstancedMesh || o.userData.keep || o.geometry.index || o.material.transparent || o.geometry.attributes.position.count < 9000) continue;
+        const g = mergeVertices(o.geometry); const idx = new Uint32Array(g.index.array); const want = Math.floor(idx.length * 0.22 / 3) * 3;
+        const [ni] = MeshoptSimplifier.simplify(idx, g.attributes.position.array, 3, want, 0.0025); if (ni.length > idx.length * 0.7) continue;
+        const lo = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) lo.setAttribute(k, g.attributes[k]); lo.setIndex(new THREE.BufferAttribute(ni, 1)); lo.boundingSphere = o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere); lo.boundingBox = o.geometry.boundingBox;
+        o.userData.hi = o.geometry; o.userData.lo = lo; r.lodMeshes.push(o); before += idx.length / 3; after += ni.length / 3; } }
+    console.log(`ride LOD: ${Math.round(before)} -> ${Math.round(after)} triangles when far, ${Math.round(performance.now() - t0)} ms`); } catch (e) { console.warn('ride LOD skipped', e); for (const r of rides) r.lodMeshes = []; }
   const audio = createAudio();
   weather = createWeather({ scene, sun, hemi, extras, post, audio });
   if (params.has('wx')) { weather.set(+params.get('wx')); const W = WEATHER[weather.state.i]; Object.assign(weather.state, { ov: W.ov, rain: W.rain, storm: W.storm, wet: W.rain > 0 ? 1 : 0 }); $('tWx').textContent = W.icon; }
@@ -372,7 +384,9 @@ async function boot() {
     pollPad(dt, riding);
     if (document.body.dataset.mode !== state.mode) document.body.dataset.mode = state.mode;
     avatar.root.visible = state.mode === 'walk' && state.tp; WX.rain = weather.state.rain; WX.px = state.mode === 'walk' ? player.pos.x : 1e9; WX.pz = player.pos.z;
-    for (const r of rides) { r.near = r.cars[0].position.distanceToSquared(camera.position) < 200 * 200; r.update(dt, t, riding === r); }
+    for (const r of rides) { r.near = r.cars[0].position.distanceToSquared(camera.position) < 200 * 200; r.update(dt, t, riding === r);
+      if (r.lodMeshes?.length) { const far = riding !== r && camera.position.distanceTo(r.lodSphere.center) > r.lodSphere.radius + (r.lodFar ? 140 : 170); // hysteresis so it does not flicker at the boundary
+        if (far !== r.lodFar) { r.lodFar = far; for (const o of r.lodMeshes) o.geometry = far ? o.userData.lo : o.userData.hi; } } }
     for (const f of flats) f.update(dt, t, riding === f);
     park.tick(dt, t); fx.update(dt);
     { const c0 = riding ? (riding.cars?.[0]?.position ?? camera.position) : null; const sp = Math.hypot(player.vel?.x || 0, player.vel?.z || 0);
