@@ -23,7 +23,7 @@ const G = {
   head: (() => { const g = new THREE.SphereGeometry(0.13, 10, 8); g.translate(0, 1.66, 0); return g; })(),
   hair: (() => { const g = new THREE.SphereGeometry(0.14, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55); g.translate(0, 1.68, 0.01); return g; })(),
 };
-function guest(r, kid) {
+export function guest(r, kid) {
   const g = new THREE.Group(); const pick = (a) => a[Math.floor(r() * a.length)];
   const shirt = pick(shirtCols), pant = pick(pantCols);
   g.add(new THREE.Mesh(G.torso, shirt)); g.add(new THREE.Mesh(G.head, pick(skinCols))); g.add(new THREE.Mesh(G.hair, pick(hairCols)));

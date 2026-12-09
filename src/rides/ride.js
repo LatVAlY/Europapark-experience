@@ -7,6 +7,9 @@ import { M, col, glow } from '../core/mats.js';
 import { DEG, textSprite, bake, VC_MAT } from '../core/util.js';
 import { fx } from '../world/fx.js';
 import { SCENERY, showBuildings } from './scenery.js';
+import { guest } from '../world/queues.js';
+import { NIGHT_MATS } from '../world/buildings.js';
+import { rng } from '../core/util.js';
 
 const V = () => new THREE.Vector3();
 
@@ -186,6 +189,34 @@ export class Ride {
       const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 2, 0.4, len + 2), col(roofC, 0.6)); roof.position.y = 5.2; roof.castShadow = true; grp.add(roof);
       const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.01, (w + 2) / 2 * 1.1, 2.2, 4, 1), col(roofC, 0.6)); ridge.rotation.y = Math.PI / 4; ridge.scale.z = (len + 2) / (w + 2); ridge.position.y = 6.5; grp.add(ridge);
       for (const x of [-w / 2, w / 2]) for (let z = -len / 2; z <= len / 2; z += len / 4) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 5.4, 8), M.white); p.position.set(x, 2.5, z); p.castShadow = true; grp.add(p); }
+    }
+    // platform furniture: safety lines, boarding gates with waiting guests, railings, an operator booth, lamps
+    if (d.track !== 'suspended' && d.stationDetail !== false) {
+      const tt = d.track || 'steel', gx = d.stationGate ?? (tt === 'river' ? 3.2 : tt === 'trough' ? 2.3 : tt === 'mono' || tt === 'rail' ? 2.0 : 1.7), fy = -0.25, r = rng((d.name.length * 131 + len * 7) | 0);
+      const S = Ride._stM ||= { yellow: col(0xf2c318, 0.7), steel: col(0xb9c0c8, 0.35, 0.8), dark: col(0x2a2f38, 0.7), bin: col(0x3b6ea5, 0.7), desk: col(0x55504a, 0.8),
+        glass: (() => { const m = col(0x9fd4ff, 0.15, 0.2, { emissive: 0xffe6b0, emissiveIntensity: 0 }); NIGHT_MATS.push(m); return m; })(),
+        lamp: (() => { const m = col(0xfff4d6, 0.4, 0, { emissive: 0xffe2a8, emissiveIntensity: 0 }); NIGHT_MATS.push(m); return m; })() };
+      const bx = (w2, h2, d2, m, x, y, z) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w2, h2, d2), m); o.position.set(x, y, z); o.castShadow = true; grp.add(o); return o; };
+      const postG = Ride._postG ||= new THREE.CylinderGeometry(0.045, 0.045, 1.05, 6);
+      for (const sx of [-1, 1]) {
+        bx(0.28, 0.03, len - 0.6, S.yellow, sx * (gx - 0.45), fy + 0.015, 0);
+        for (let z = -len / 2 + 2, k = 0; z <= len / 2 - 2; z += 2.2, k++) {
+          const p = new THREE.Mesh(postG, S.steel); p.position.set(sx * gx, fy + 0.52, z); grp.add(p);
+          if (k % 2 === 0 && z + 2.2 <= len / 2 - 2) bx(0.05, 0.05, 2.2, S.steel, sx * gx, fy + 0.95, z + 1.1); // fixed rail; the gap after it is the gate
+          else if (z + 2.2 <= len / 2 - 2) { bx(0.04, 0.5, 0.9, S.yellow, sx * gx, fy + 0.6, z + 0.5); // gate leaf
+            if (sx === 1) for (let q = 0; q < 2; q++) if (r() < 0.8) { const gu = guest(r, r() < 0.18); gu.position.set(gx + 0.7 + q * 0.75 + r() * 0.2, fy, z + 1.1 + (r() - 0.5) * 0.9); gu.rotation.y = -Math.PI / 2 + (r() - 0.5) * 0.7; grp.add(gu); } }
+        }
+        // outer railing along the platform edge
+        for (const y of [0.45, 0.95]) bx(0.05, 0.05, len, S.steel, sx * (w / 2 - 0.15), fy + y, 0);
+        for (let z = -len / 2; z <= len / 2; z += 2.5) { const p = new THREE.Mesh(postG, S.steel); p.position.set(sx * (w / 2 - 0.15), fy + 0.52, z); grp.add(p); }
+        // loose-article bins on the exit side
+        if (sx === -1) for (let z = -len / 2 + 4; z < len / 2 - 6; z += 5) bx(0.6, 0.9, 1.6, S.bin, -(w / 2 - 0.9), fy + 0.45, z);
+      }
+      // operator booth at the front of the platform, with a lit window and a control desk
+      { const bxx = -(w / 2 - 1.7), bz = len / 2 - 2.6;
+        bx(2.2, 1.0, 2.4, col(roofC, 0.7), bxx, fy + 0.5, bz); bx(2.0, 1.1, 2.2, S.glass, bxx, fy + 1.55, bz); bx(2.4, 0.18, 2.6, S.dark, bxx, fy + 2.2, bz);
+        bx(0.5, 0.25, 1.4, S.desk, bxx + 0.6, fy + 1.1, bz); const op = guest(r, false); op.position.set(bxx - 0.2, fy, bz); op.rotation.y = Math.PI / 2; grp.add(op); }
+      if (clear) for (let z = -len / 2 + len / 8; z < len / 2; z += len / 4) for (const x of [-w / 4, w / 4]) { bx(0.35, 0.1, 1.8, S.lamp, x, 4.85, z).castShadow = false; bx(0.04, 0.3, 0.04, S.dark, x, 5.05, z); }
     }
     const sign = textSprite(d.name, { size: 56, scale: 1.6 }); sign.position.set(0, 9, 0); grp.add(sign);
     this.group.add(grp);
