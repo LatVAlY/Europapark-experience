@@ -1,6 +1,6 @@
 // Ride vehicles and their riders. Every vehicle is a Group facing -Z with its floor at y=0 on the track's up axis.
 import * as THREE from 'three';
-import { col, M, glow } from '../core/mats.js';
+import { col, M, glow, paint } from '../core/mats.js';
 import { R, pick, bake, VC_MAT } from '../core/util.js';
 
 const shirt = [0xd94f3d, 0x3d7dd9, 0xf2c14e, 0x5bb36a, 0x8e5bd9, 0xffffff, 0x222222, 0xe68a2e, 0x2bb3b3, 0xd94f9b];
@@ -64,7 +64,7 @@ function seatRow(grp, n, z, y, spacing, opts, riders) {
 }
 export function makeCar(style, color, idx = 0, opts = {}) {
   const g = geos(); const grp = new THREE.Group(); const riders = [];
-  const body = col(color, 0.35, 0.3); const trim = col(opts.trim ?? 0xdddddd, 0.3, 0.6);
+  const body = paint(color, 0.3, 1); const trim = col(opts.trim ?? 0xdddddd, 0.25, 0.9);
   const sm = { seatMat: col(opts.seat ?? 0x222222, 0.6), ...opts };
   const box = (w, h, d, m, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); grp.add(b); return b; };
   switch (style) {

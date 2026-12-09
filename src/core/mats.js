@@ -85,5 +85,12 @@ export function col(hex, rough = 0.7, metal = 0, extra = {}) {
   if (!colorCache.has(k)) colorCache.set(k, new THREE.MeshStandardMaterial({ color: hex, roughness: rough, metalness: metal, ...extra }));
   return colorCache.get(k);
 }
+// Painted steel (coaster rails, train bodies, supports): dielectric paint under a clear coat, so it picks up
+// sharp sky reflections instead of reading as flat colour.
+export function paint(hex, rough = 0.45, coat = 0.85) {
+  const k = `paint|${hex}|${rough}|${coat}`;
+  if (!colorCache.has(k)) colorCache.set(k, new THREE.MeshPhysicalMaterial({ color: hex, roughness: rough, metalness: 0, clearcoat: coat, clearcoatRoughness: 0.15, envMapIntensity: 1 }));
+  return colorCache.get(k);
+}
 export function roofMat(hex) { return col(hex, 0.8, 0, { map: tex.roof() }); }
 export function glow(hex, i = 2) { return col(hex, 0.5, 0, { emissive: hex, emissiveIntensity: i }); }

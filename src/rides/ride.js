@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { Track, sweep, circle, box, DS } from './track.js';
 import { RideSim, tagAt } from './sim.js';
 import { makeCar, animateRiders } from './vehicles.js';
-import { M, col, glow } from '../core/mats.js';
+import { M, col, glow, paint } from '../core/mats.js';
 import { DEG, textSprite, bake, VC_MAT } from '../core/util.js';
 import { fx } from '../world/fx.js';
 import { SCENERY, showBuildings } from './scenery.js';
@@ -44,7 +44,7 @@ export class Ride {
   get stationFrame() { const f = this.track.frame(); this.track.sample(this.sim.stationS, f); return f; }
   buildTrack() {
     const d = this.def, tr = this.track, g = this.group, st = d.track || 'steel';
-    const rail = col(d.railColor ?? 0x9aa1a8, 0.35, 0.7), spineM = col(d.spineColor ?? d.railColor ?? 0x9aa1a8, 0.4, 0.6);
+    const rail = paint(d.railColor ?? 0x9aa1a8, 0.4), spineM = paint(d.spineColor ?? d.railColor ?? 0x9aa1a8, 0.45);
     const add = (geo, mat, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; g.add(m); return m; };
     const step = 1.0;
     if (st === 'steel' || st === 'suspended' || st === 'mouse') {
@@ -141,7 +141,7 @@ export class Ride {
       } else if (!inPath(pt.x, pt.z, pt.y, s, 2.0)) mats.push(['col', pt.clone(), ground]);
     }
     const colGeo = new THREE.CylinderGeometry(1, 1, 1, st === 'wood' ? 4 : 10);
-    const smat = col(d.supportColor ?? 0xd8d8d0, st === 'wood' ? 0.9 : 0.45, st === 'wood' ? 0 : 0.5);
+    const smat = st === 'wood' ? col(d.supportColor ?? 0xd8d8d0, 0.9, 0) : paint(d.supportColor ?? 0xd8d8d0, 0.5, 0.5);
     const posts = mats.filter((x) => x[0] !== 'beam');
     const im = new THREE.InstancedMesh(colGeo, st === 'wood' ? col(0xa8865a, 0.95) : smat, posts.length + mats.filter((x) => x[0] === 'beam').length);
     const m = new THREE.Matrix4(); let i = 0;

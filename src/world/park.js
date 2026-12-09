@@ -38,15 +38,32 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   // --- ground: flat park, rolling Black Forest hills outside
   const groundGeo = new THREE.PlaneGeometry(5000, 5000, 200, 200); groundGeo.rotateX(-Math.PI / 2);
   const gp = groundGeo.attributes.position;
+  const gcol = new Float32Array(gp.count * 3);
+  const hillH = (x, z) => { const d = Math.hypot((x - 40) / 1.1, z + 10), k = clamp((d - 700) / 900, 0, 1); let h = k * k * (120 + 260 * (fbm(x / 700, z / 700, 4) + 0.5)) + fbm(x / 90, z / 90, 3) * 3 * k; if (x > 900) h += clamp((x - 900) / 800, 0, 1) * 180; return h; }; // the Black Forest rises in the east
   for (let i = 0; i < gp.count; i++) {
     const x = gp.getX(i), z = gp.getZ(i); const d = Math.hypot((x - 40) / 1.1, z + 10);
-    const k = clamp((d - 700) / 900, 0, 1); let h = k * k * (120 + 260 * (fbm(x / 700, z / 700, 4) + 0.5)) + fbm(x / 90, z / 90, 3) * 3 * k;
-    if (x > 900) h += clamp((x - 900) / 800, 0, 1) * 180; // the Black Forest rises in the east
+    const k = clamp((d - 700) / 900, 0, 1); let h = hillH(x, z);
     if (inLake(x, z, 0)) h = -3;
     gp.setY(i, h);
+    // lawns vary in tone from patch to patch; the hills darken to forest green
+    const v = 1 + fbm(x / 55, z / 55, 3) * 0.22, f = clamp(k * 2.2, 0, 1); gcol[i * 3] = v * (1 - 0.5 * f); gcol[i * 3 + 1] = v * (1 - 0.3 * f); gcol[i * 3 + 2] = v * (1 - 0.42 * f);
   }
+  groundGeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
   groundGeo.computeVertexNormals();
-  const ground = new THREE.Mesh(groundGeo, M.grass); ground.receiveShadow = true; ground.userData.keep = true; park.add(ground);
+  const groundMat = M.grass.clone(); groundMat.vertexColors = true;
+  const ground = new THREE.Mesh(groundGeo, groundMat); ground.receiveShadow = true; ground.userData.keep = true; park.add(ground);
+
+  // --- the Black Forest on the hills: thousands of dark firs in one instanced mesh, denser in patches
+  { const N = quality === 'low' ? 2200 : 5200, r0 = rng(4242); const parts = [];
+    for (let t = 0; t < 3; t++) { const c = new THREE.ConeGeometry(1 - t * 0.24, 1.5 - t * 0.2, 5, 1, true); c.translate(0, 0.9 + t * 0.62, 0); parts.push(c); }
+    const pos = [], nor = [], idx = []; let base = 0; for (const c of parts) { pos.push(...c.attributes.position.array); nor.push(...c.attributes.normal.array); for (const q of c.index.array) idx.push(q + base); base += c.attributes.position.count; }
+    const fg = new THREE.BufferGeometry(); fg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); fg.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); fg.setIndex(idx);
+    const fim = new THREE.InstancedMesh(fg, new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }), N); const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), s4 = new THREE.Vector3(), p4 = new THREE.Vector3(), c4 = new THREE.Color(); let n = 0;
+    for (let tries = 0; n < N && tries < N * 12; tries++) { const a = r0() * Math.PI * 2, d = 760 + r0() * r0() * 1300, x = 40 + Math.cos(a) * d * 1.1, z = -10 + Math.sin(a) * d;
+      if (fbm(x / 160, z / 160, 3) + r0() * 0.5 < 0.05) continue; // clearings and meadows between the stands
+      const h = 16 + r0() * 14; p4.set(x, hillH(x, z) - 1, z); s4.set(h * 0.3, h * 0.42, h * 0.3); q4.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r0() * 6.28); m4.compose(p4, q4, s4); fim.setMatrixAt(n, m4);
+      const g = 0.75 + r0() * 0.5; fim.setColorAt(n, c4.setRGB(0.07 * g, 0.2 * g, 0.12 * g)); n++; }
+    fim.count = n; fim.frustumCulled = false; fim.userData.keep = true; fim.material.userData.noWet = true; park.add(fim); }
 
   // --- the lake
   const shape = new THREE.Shape(); for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2, rr = lakeR(a) + 2; const px = LAKE.c[0] + Math.cos(a) * rr, pz = LAKE.c[1] + Math.sin(a) * rr; i ? shape.lineTo(px, -pz) : shape.moveTo(px, -pz); }
@@ -182,7 +199,7 @@ function instTrees(parent, trees, tickers) {
   const r0 = rng(5);
   const trunkG = new THREE.CylinderGeometry(0.22, 0.42, 1, 7); trunkG.translate(0, 0.5, 0);
   // broadleaf clump: a lumpy, noise-displaced sphere, smooth shaded so it reads as foliage rather than a gem
-  let leafG = mergeVertices(new THREE.IcosahedronGeometry(1, 3)); { const p = leafG.attributes.position; const v = new THREE.Vector3();
+  let leafG = mergeVertices(new THREE.IcosahedronGeometry(1, 1)); { const p = leafG.attributes.position; const v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = 0.82 + 0.18 * Math.sin(v.x * 5.1 + v.y * 3.3) * Math.cos(v.z * 4.7 - v.y * 2.1) + 0.06 * Math.sin(v.x * 11 + v.z * 9); v.multiplyScalar(n); v.y *= v.y < 0 ? 0.6 : 0.95; p.setXYZ(i, v.x, v.y, v.z); }
     leafG.computeVertexNormals(); }
   // fir tier: a cone whose skirt is star-shaped and drooping, like real spruce branches
@@ -223,10 +240,10 @@ function instTrees(parent, trees, tickers) {
 function makeCrowd(parent, pathPts, N) {
   const r = rng(99);
   // jointed guests: torso, head, hair, two legs and two arms that swing as they walk; some kids carry balloons
-  const torsoG = new THREE.CapsuleGeometry(0.2, 0.42, 2, 8); torsoG.scale(1, 1, 0.7); torsoG.translate(0, 1.2, 0);
-  const legG = new THREE.CapsuleGeometry(0.085, 0.72, 2, 6); legG.translate(0, -0.44, 0);
-  const armG = new THREE.CapsuleGeometry(0.06, 0.5, 2, 6); armG.translate(0, -0.3, 0);
-  const headG = new THREE.SphereGeometry(0.13, 10, 8); const hairG = new THREE.SphereGeometry(0.14, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  const torsoG = new THREE.CapsuleGeometry(0.2, 0.42, 1, 6); torsoG.scale(1, 1, 0.7); torsoG.translate(0, 1.2, 0);
+  const legG = new THREE.CapsuleGeometry(0.085, 0.72, 1, 5); legG.translate(0, -0.44, 0);
+  const armG = new THREE.CapsuleGeometry(0.06, 0.5, 1, 4); armG.translate(0, -0.3, 0);
+  const headG = new THREE.SphereGeometry(0.13, 8, 6); const hairG = new THREE.SphereGeometry(0.14, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.55);
   const balloonG = new THREE.SphereGeometry(0.28, 10, 8); balloonG.scale(1, 1.2, 1); const stringG = new THREE.CylinderGeometry(0.005, 0.005, 1.1, 3); stringG.translate(0, 0.55, 0);
   const mk = (g, rough = 0.8) => new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: rough }), N);
   const torso = mk(torsoG), head = mk(headG), hair = mk(hairG, 0.9), legL = mk(legG, 0.9), legR = mk(legG, 0.9), armL = mk(armG), armR = mk(armG);
@@ -250,7 +267,7 @@ function makeCrowd(parent, pathPts, N) {
     balloon.setColorAt(i, c.setHSL(r(), 0.85, 0.55));
     { const a = ag[ag.length - 1]; a.umb = !a.balloon && r() < 0.6; umb.setColorAt(i, r() < 0.35 ? c.setHex(0x1b1b22) : c.setHSL(r(), 0.7, 0.45)); }
   }
-  for (const im of [torso, legL, legR]) im.castShadow = true;
+  torso.castShadow = true; // one shadow caster per guest is enough to ground them
   for (const im of [torso, head, hair, legL, legR, armL, armR, balloon, string]) im.frustumCulled = false;
   parent.add(torso, head, hair, legL, legR, armL, armR, balloon, string);
   const m = new THREE.Matrix4(), base = new THREE.Matrix4(), loc = new THREE.Matrix4(), rot = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
