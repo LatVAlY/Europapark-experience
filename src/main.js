@@ -13,6 +13,7 @@ import { FLAT_RIDES } from './rides/flats.js';
 import { Ride, RIDE_LIGHTS } from './rides/ride.js';
 import { RiderBody, readPad, rumble } from './core/body.js';
 import { buildEntrances } from './world/queues.js';
+import { createWeather, WEATHER } from './world/weather.js';
 import { createGrass } from './world/grass.js';
 import { createPost } from './core/post.js';
 import { createSkyExtras } from './world/sky.js';
@@ -48,6 +49,7 @@ async function boot() {
   scene.fog = new THREE.Fog(0xb8d0e6, 700, 5200);
   const pmrem = new THREE.PMREMGenerator(renderer); let envRT = null;
   const post = createPost(renderer, scene, camera, quality); const extras = createSkyExtras(scene, sun);
+  let weather = null;
   const TOD = [
     { name: 'Day', elev: 50, az: 215, turb: 2.5, ray: 1.0, sunI: 3.4, hemiI: 0.8, exp: 0.7, fog: 0xa9c6e6, night: false },
     { name: 'Golden hour', elev: 6, az: 255, turb: 7, ray: 2.6, sunI: 2.4, hemiI: 0.62, exp: 0.55, fog: 0xe2b38a, night: false },
@@ -70,6 +72,7 @@ async function boot() {
     if (park) { park.group.userData.globes.material.emissiveIntensity = T.night ? 4 : 0.3; if (park.lake.material.uniforms) park.lake.material.uniforms.sunDirection.value.copy(T.night ? new THREE.Vector3(0, 1, 0) : sunDir); }
     if (nightStars) nightStars.visible = T.night;
     post?.setLook(i); extras.setTod(i, sunDir);
+    { const U = extras.clouds.material.uniforms; weather?.setBase({ sun: T.sunI, hemi: T.hemiI, env: scene.environmentIntensity, fog: new THREE.Color(T.fog), cover: U.uCover.value, lit: U.uLit.value.clone(), shade: U.uShade.value.clone(), opacity: U.uOpacity.value, night: !!T.night }); }
     $('tTod').textContent = ['☀', '🌇', '🌙'][i];
     document.querySelectorAll('#tod button').forEach((b) => b.classList.toggle('on', +b.dataset.h === i));
   }
@@ -99,6 +102,8 @@ async function boot() {
   }
   buildEntrances(scene, all, grid);
   const audio = createAudio();
+  weather = createWeather({ scene, sun, hemi, extras, post, audio });
+  if (params.has('wx')) { weather.set(+params.get('wx')); const W = WEATHER[weather.state.i]; Object.assign(weather.state, { ov: W.ov, rain: W.rain, storm: W.storm, wet: W.rain > 0 ? 1 : 0 }); $('tWx').textContent = W.icon; }
 
   // ---- player
   const player = { pos: new THREE.Vector3(ENTRANCE[0], 1.7, ENTRANCE[1] - 20), yaw: 0, pitch: -0.03, vy: 0, jy: 0, vel: new THREE.Vector3() };
@@ -204,6 +209,7 @@ async function boot() {
   document.querySelectorAll('#tod button').forEach((b) => b.onclick = () => applyTod(+b.dataset.h));
   $('tGuide').onclick = () => show('guide'); $('tMap').onclick = () => openMap(); $('tHelp').onclick = () => show('help');
   $('tTod').onclick = () => applyTod((state.tod + 1) % 3); $('tCam').onclick = () => cycleCam();
+  $('tWx').onclick = () => { const W = weather.set(weather.state.i + 1); $('tWx').textContent = W.icon; toast(`${W.icon} ${W.name}`); };
   $('tSound').onclick = () => { startAudio(); audio.setMuted(!audio.muted); $('tSound').textContent = audio.muted ? '🔇' : '🔊'; };
   $('tFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
   mini.onclick = () => openMap();
@@ -221,6 +227,7 @@ async function boot() {
     if (k === 'KeyH') show('help');
     if (k === 'KeyT') applyTod((state.tod + 1) % 3);
     if (k === 'KeyN') $('tSound').click();
+    if (k === 'KeyX') $('tWx').click();
     if (k === 'KeyF') $('tFull').click();
     if (k === 'KeyC') cycleCam();
     if (k === 'KeyV') toggleFly();
@@ -381,7 +388,7 @@ async function boot() {
     // shadows follow the camera
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
     sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
-    extras.update(dt, camera); grass.update(dt, camera);
+    extras.update(dt, camera); grass.update(dt, camera); weather.update(dt, camera, !!(riding && riding.inDark)); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
     // speed sensation on the rides: wider field of view and a radial blur
     const pov = riding && (state.camMode === 0 || riding.kind !== 'track');
     const spd = riding ? (riding.kind === 'track' ? riding.sim.v : riding.v || 0) : 0;

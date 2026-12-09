@@ -28,7 +28,7 @@ export function createAudio() {
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0527; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
     A.noiseBuf = nb;
     const loopNoise = (type, f, q) => { const s = ctx.createBufferSource(); s.buffer = nb; s.loop = true; s.playbackRate.value = 0.5 + Math.random(); const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(comp); s.start(); return { f: fl, g }; };
-    A.wind = loopNoise('bandpass', 600, 0.6); A.roar = loopNoise('lowpass', 180, 0.8); A.crowd = loopNoise('bandpass', 700, 0.4); A.water = loopNoise('lowpass', 900, 0.5);
+    A.wind = loopNoise('bandpass', 600, 0.6); A.roar = loopNoise('lowpass', 180, 0.8); A.crowd = loopNoise('bandpass', 700, 0.4); A.water = loopNoise('lowpass', 900, 0.5); A.rain = loopNoise('highpass', 2200, 0.3); A.rainLow = loopNoise('bandpass', 500, 0.5);
     const osc = ctx.createOscillator(); osc.type = 'sawtooth'; const og = ctx.createGain(); og.gain.value = 0; const of = ctx.createBiquadFilter(); of.type = 'lowpass'; of.frequency.value = 1800; osc.connect(of).connect(og).connect(comp); osc.start(); A.whine = { o: osc, g: og };
     A.musicBus = ctx.createGain(); A.musicBus.gain.value = 0; A.musicBus.connect(comp);
     A.on = true; A.nextNote = ctx.currentTime + 0.1; A.step = 0;
@@ -50,6 +50,9 @@ export function createAudio() {
     }
   };
   A.chirp = () => { if (!A.on) return; const c = A.ctx, t = c.currentTime; for (let i = 0; i < 2 + Math.random() * 4; i++) { const o = c.createOscillator(); o.type = 'sine'; const g = c.createGain(); const f = 2800 + Math.random() * 2200; const tt = t + i * 0.11; o.frequency.setValueAtTime(f, tt); o.frequency.exponentialRampToValueAtTime(f * 1.4, tt + 0.07); o.connect(g).connect(A.out); env(g, tt, 0.01, 0.025, 0.08); o.start(tt); o.stop(tt + 0.12); } };
+  A.setRain = (v) => { if (!A.on || !A.rain) return; const t = A.ctx.currentTime; A.rain.g.gain.setTargetAtTime(v * 0.22, t, 0.5); A.rainLow.g.gain.setTargetAtTime(v * 0.18, t, 0.5); };
+  // thunder: a sharp crack, then a long rolling rumble, arriving after the flash
+  A.thunder = (delay = 1) => { if (!A.on) return; setTimeout(() => { A.burst(0.5, 2500, 0.25, 'highpass'); A.burst(1.1, 90, 4.5); setTimeout(() => A.burst(0.7, 60, 5), 400); setTimeout(() => A.burst(0.4, 140, 3), 1300); }, delay * 1000); };
   A.boom = () => { A.burst(0.9, 120, 2.5); A.burst(0.3, 2000, 0.6, 'highpass'); };
   const note = (midi, t, dur, inst, vol) => {
     const c = A.ctx, f = 440 * Math.pow(2, (midi - 69) / 12); const g = c.createGain(); g.connect(A.musicBus);
