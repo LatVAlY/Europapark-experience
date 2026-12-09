@@ -62,6 +62,9 @@ inversions); they are not surveyed copies.
 - **On-ride photo:** at each ride's big moment, a camera in front of the car snaps the riders. The photo appears on the end card, ready to save, like the real ride photos.
 - **Simulator physics:** in the front seat your head is a mass on springs inside the car, driven by the real G-forces from the ride physics. It leans out in curves, sinks in valleys, floats in airtime and pitches under launches and brakes, overshooting and settling like a real neck. Steel tracks hum and wooden tracks knock at every rail joint, harder with speed. Above about 3 G the colour drains and the view tunnels in (grey-out). A gamepad rumbles with the track.
 - **Walking:** you speed up and slow down instead of stopping dead, can jump (Space) and dip slightly on landing.
+- **Third person:** you play a jointed, animated character seen over the shoulder (P switches to first person). It walks, runs with a forward lean and pumping arms, jumps and crouches on landing, with footstep sounds; the camera pulls in instead of clipping through buildings.
+- **Rainy-day crowd:** when it rains, most guests open umbrellas and hurry along.
+- **Phones and tablets:** a dedicated touch layout: a larger walking stick, drag-to-look, on-screen buttons (View, Run, Fly, Jump; Centre, Camera, Leave on rides; Up, Down, Land in flight), tap a ride's name to board, a compact top bar and minimap, and safe-area padding for notches. Works in portrait and landscape.
 - **Weather:** clear, overcast, rain and thunderstorm, blended smoothly (X or the toolbar button). Overcast dims the sun, thickens the clouds and pulls the fog in. Rain falls as wind-blown streaks around you and stops inside dark rides; surfaces get wet (darker and glossier) and dry again afterwards. Storms bring lightning that lights the park, with thunder after a delay.
 - **Ride entrances:** every attraction has a stone gate with its name, a wait-time board (longest for the big coasters), a switchback queue of steel railings with guests waiting in it, and a paved walkway to the nearest promenade.
 - **Grass:** individual blades on the lawns around you, swaying in the wind, never on paths, plazas or queues. Tree trunks are solid, so you walk around them.
@@ -75,6 +78,7 @@ inversions); they are not surveyed copies.
 | Mouse drag / click | Look around |
 | WASD / arrows, Shift | Walk, run |
 | Space | Jump |
+| P | Third person / first person |
 | X | Change weather (clear, overcast, rain, thunderstorm) |
 | Gamepad | Left stick move, right stick look, A board / jump / ride again, B leave, X fly, Y camera, RT run, LB guide, Back map |
 | V | Toggle free flight |

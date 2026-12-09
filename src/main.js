@@ -6,7 +6,7 @@ import { NIGHT_MATS } from './world/buildings.js';
 import { clamp, damp, DEG, lerp } from './core/util.js';
 import { createAudio } from './core/audio.js';
 import { fx } from './world/fx.js';
-import { buildPark, grid, inPark, inLake } from './world/park.js';
+import { buildPark, grid, inPark, inLake, WX } from './world/park.js';
 import { AREAS, areaById, ENTRANCE, PATHS, LAKE } from './world/layout.js';
 import { TRACK_RIDES } from './rides/defs.js';
 import { FLAT_RIDES } from './rides/flats.js';
@@ -14,6 +14,7 @@ import { Ride, RIDE_LIGHTS } from './rides/ride.js';
 import { RiderBody, readPad, rumble } from './core/body.js';
 import { buildEntrances } from './world/queues.js';
 import { createWeather, WEATHER } from './world/weather.js';
+import { createAvatar } from './world/avatar.js';
 import { createGrass } from './world/grass.js';
 import { createPost } from './core/post.js';
 import { createSkyExtras } from './world/sky.js';
@@ -29,7 +30,7 @@ async function boot() {
   await progress('Opening the gates…', 0.02);
   const canvas = $('view');
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, quality === 'low' ? 1.25 : 2));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : quality === 'low' ? 1.25 : 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.6;
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -107,6 +108,7 @@ async function boot() {
 
   // ---- player
   const player = { pos: new THREE.Vector3(ENTRANCE[0], 1.7, ENTRANCE[1] - 20), yaw: 0, pitch: -0.03, vy: 0, jy: 0, vel: new THREE.Vector3() };
+  const avatar = createAvatar(); scene.add(avatar.root); avatar.root.visible = false; state.tp = !params.has('fp'); state.camD = 4.2;
   const body = new RiderBody(); const gp = { x: 0, y: 0, lx: 0, ly: 0, run: false, prev: [] };
   const keys = new Set();
   const fly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: -0.4 };
@@ -175,7 +177,7 @@ async function boot() {
   const startAudio = () => { audio.start(); };
   function enterWalk() { state.mode = 'walk'; hide('menu'); $('hud').classList.remove('hidden'); hide('ridehud'); $('cross').classList.remove('hidden'); fly.on = false; if (mobile) $('touch').classList.remove('hidden'); camera.fov = 72; camera.updateProjectionMatrix(); }
   function goTo(r) {
-    leaveRide(true); player.pos.copy(r.entrance); player.pos.y = 1.7; const d = r.faceTo.clone().sub(r.entrance); player.yaw = Math.atan2(-d.x, -d.z); player.pitch = 0.08; enterWalk(); toast(`${r.name}<br><span style="font-size:.55em">Press <b>E</b> to ride</span>`);
+    leaveRide(true); player.pos.copy(r.entrance); player.pos.y = 1.7; const d = r.faceTo.clone().sub(r.entrance); player.yaw = Math.atan2(-d.x, -d.z); player.pitch = 0.08; enterWalk(); toast(`${r.name}<br><span style="font-size:.55em">${mobile ? 'Tap the name below to ride' : 'Press <b>E</b> to ride'}</span>`);
   }
   function fadeIn() { const f = $('fade'); f.style.transition = 'none'; f.style.opacity = '1'; void f.offsetWidth; f.style.transition = 'opacity .7s ease'; f.style.opacity = '0'; }
   function board(r) {
@@ -228,6 +230,7 @@ async function boot() {
     if (k === 'KeyT') applyTod((state.tod + 1) % 3);
     if (k === 'KeyN') $('tSound').click();
     if (k === 'KeyX') $('tWx').click();
+    if (k === 'KeyP') { state.tp = !state.tp; toast(state.tp ? 'Third person' : 'First person'); }
     if (k === 'KeyF') $('tFull').click();
     if (k === 'KeyC') cycleCam();
     if (k === 'KeyV') toggleFly();
@@ -250,11 +253,22 @@ async function boot() {
   addEventListener('pointermove', (e) => { if (!drag || e.pointerId !== drag.id) return; look((e.clientX - drag.x) * 1.4, (e.clientY - drag.y) * 1.4); drag.x = e.clientX; drag.y = e.clientY; });
   addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.id) drag = null; });
   canvas.addEventListener('dblclick', () => { state.lookYaw = 0; state.lookPitch = 0; });
+  // touch buttons: taps send the matching key, hold buttons keep it down while pressed (Run is a toggle)
+  if (mobile) document.body.classList.add('touch');
+  document.querySelectorAll('#tbtns button').forEach((b) => {
+    const k = b.dataset.k, h = b.dataset.hold;
+    b.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); startAudio();
+      if (k) { dispatchEvent(new KeyboardEvent('keydown', { code: k })); dispatchEvent(new KeyboardEvent('keyup', { code: k })); }
+      else if (h === 'run') { gp.runT = !gp.runT; b.classList.toggle('on', gp.runT); }
+      else if (h) { keys.add(h); b.classList.add('on'); } });
+    const up = (e) => { e.stopPropagation(); if (h && h !== 'run') { keys.delete(h); b.classList.remove('on'); } };
+    b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up); b.addEventListener('pointerleave', up);
+  });
   // touch joystick
   const joy = { x: 0, y: 0, id: null }; const tj = $('touch');
   tj.addEventListener('pointerdown', (e) => { joy.id = e.pointerId; tj.setPointerCapture(e.pointerId); e.stopPropagation(); });
   tj.addEventListener('pointermove', (e) => { if (e.pointerId !== joy.id) return; const rc = tj.getBoundingClientRect(); joy.x = clamp((e.clientX - rc.left - 60) / 50, -1, 1); joy.y = clamp((e.clientY - rc.top - 60) / 50, -1, 1); tj.firstChild.style.transform = `translate(${joy.x * 40}px,${joy.y * 40}px)`; e.stopPropagation(); });
-  tj.addEventListener('pointerup', () => { joy.id = null; joy.x = joy.y = 0; tj.firstChild.style.transform = ''; });
+  for (const ev of ['pointerup', 'pointercancel']) tj.addEventListener(ev, () => { joy.id = null; joy.x = joy.y = 0; tj.firstChild.style.transform = ''; });
   addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); post?.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
 
   // ---- cameras
@@ -315,6 +329,8 @@ async function boot() {
     const dt = Math.min(clock.getDelta(), 1 / 20); t += dt;
     const riding = state.mode === 'ride' ? state.ride : null;
     pollPad(dt, riding);
+    if (document.body.dataset.mode !== state.mode) document.body.dataset.mode = state.mode;
+    avatar.root.visible = state.mode === 'walk' && state.tp; WX.rain = weather.state.rain;
     for (const r of rides) { r.near = r.cars[0].position.distanceToSquared(camera.position) < 200 * 200; r.update(dt, t, riding === r); }
     for (const f of flats) f.update(dt, t, riding === f);
     park.tick(dt, t); fx.update(dt);
@@ -323,7 +339,7 @@ async function boot() {
       menuA += dt * 0.04; const c = new THREE.Vector3(40, 0, -40);
       camera.position.set(c.x + Math.cos(menuA) * 520, 190, c.z + Math.sin(menuA) * 470); camera.up.set(0, 1, 0); camera.lookAt(c.x, 20, c.z);
     } else if (state.mode === 'walk') {
-      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gp.run ? 9 : 4.2;
+      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gp.run || gp.runT ? 9 : 4.2;
       let mx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x + gp.x;
       let mz = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - joy.y - gp.y;
       const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
@@ -337,11 +353,21 @@ async function boot() {
       if (!blocked(player.pos.x + step.x, player.pos.z)) player.pos.x += step.x;
       if (!blocked(player.pos.x, player.pos.z + step.z)) player.pos.z += step.z;
       const bob = len > 0.1 ? Math.sin(t * (run > 5 ? 13 : 9)) * 0.04 : 0;
-      camera.position.set(player.pos.x, 1.7 + (player.jy > 0 ? 0 : bob) + player.jy - Math.sin((state.land || 0) / 0.12 * Math.PI) * 0.12, player.pos.z);
       eul.set(player.pitch, player.yaw, 0); camera.quaternion.setFromEuler(eul); camera.up.set(0, 1, 0);
+      if (state.tp) { // third person: the character turns toward where it is going, the camera orbits behind the right shoulder
+        const sp = player.vel.length();
+        if (sp > 0.3) { const th = Math.atan2(player.vel.x, player.vel.z); let dA = th - avatar.root.rotation.y; dA = Math.atan2(Math.sin(dA), Math.cos(dA)); avatar.root.rotation.y += dA * Math.min(1, dt * 10); }
+        avatar.root.position.set(player.pos.x, player.jy, player.pos.z);
+        if (avatar.update(dt, t, sp, player.jy > 0, state.land > 0.1)) audio.click(sp > 5 ? 0.07 : 0.04, 240 + Math.random() * 80);
+        const fw = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), rt = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+        const tgt = new THREE.Vector3(player.pos.x, 1.62 + player.jy, player.pos.z).addScaledVector(rt, 0.5);
+        let dFree = 4.4; for (let dd = 0.8; dd <= 4.4; dd += 0.3) { const px = tgt.x - fw.x * dd, pz = tgt.z - fw.z * dd, py = tgt.y - fw.y * dd; const gv = grid.get(px, pz); if ((gv === 4 && py < 9) || py < 0.3) { dFree = Math.max(0.8, dd - 0.4); break; } }
+        state.camD += (dFree - state.camD) * Math.min(1, dt * (dFree < state.camD ? 20 : 4));
+        camera.position.copy(tgt).addScaledVector(fw, -state.camD); camera.position.y = Math.max(0.35, camera.position.y);
+      } else camera.position.set(player.pos.x, 1.7 + (player.jy > 0 ? 0 : bob) + player.jy - Math.sin((state.land || 0) / 0.12 * Math.PI) * 0.12, player.pos.z);
       // nearest attraction
       let near = null, nd = 12; for (const r of all) { const d = Math.hypot(r.entrance.x - player.pos.x, r.entrance.z - player.pos.z); if (d < nd) { nd = d; near = r; } }
-      if (near !== state.near) { state.near = near; const pr = $('prompt'); if (near) { pr.querySelector('.pill').innerHTML = `<b style="font-family:Georgia,serif;font-size:19px">${near.name}</b> <span style="opacity:.7">· ${near.def.kind}</span><br>Press <kbd>E</kbd> to ride`; pr.classList.remove('hidden'); pr.onclick = () => board(near); } else hide('prompt'); }
+      if (near !== state.near) { state.near = near; const pr = $('prompt'); if (near) { pr.querySelector('.pill').innerHTML = `<b style="font-family:Georgia,serif;font-size:19px">${near.name}</b> <span style="opacity:.7">· ${near.def.kind}</span><br>${mobile ? '<b style="color:#ffd23f">Tap here to ride</b>' : 'Press <kbd>E</kbd> to ride'}`; pr.classList.remove('hidden'); pr.onclick = () => board(near); } else hide('prompt'); }
     } else if (state.mode === 'fly') {
       const sp = (keys.has('ShiftLeft') ? 90 : 30) * dt; eul.set(fly.pitch, fly.yaw, 0); camera.quaternion.setFromEuler(eul);
       const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), rr = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);

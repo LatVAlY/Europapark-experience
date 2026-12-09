@@ -17,6 +17,7 @@ export class Grid {
   free(x, z, r) { for (let dz = -r; dz <= r; dz += this.cell) for (let dx = -r; dx <= r; dx += this.cell) { if (dx * dx + dz * dz > r * r) continue; if (this.get(x + dx, z + dz)) return false; } return true; }
 }
 export const grid = new Grid();
+export const WX = { rain: 0 }; // set by the weather each frame; the crowd opens umbrellas and hurries in rain
 
 export function inPark(x, z) { const nx = (x - 40) / 620, nz = (z + 20) / 530; return nx * nx + nz * nz < 1; }
 export function lakeR(a) { return LAKE.r * (1 + 0.18 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5 + 2)); }
@@ -230,6 +231,9 @@ function makeCrowd(parent, pathPts, N) {
   const mk = (g, rough = 0.8) => new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: rough }), N);
   const torso = mk(torsoG), head = mk(headG), hair = mk(hairG, 0.9), legL = mk(legG, 0.9), legR = mk(legG, 0.9), armL = mk(armG), armR = mk(armG);
   const balloon = mk(balloonG, 0.25), string = new THREE.InstancedMesh(stringG, new THREE.MeshBasicMaterial({ color: 0xeeeeee }), N);
+  const umbG = new THREE.ConeGeometry(0.62, 0.24, 10, 1, true); const umbS = new THREE.CylinderGeometry(0.012, 0.012, 0.85, 4); umbS.translate(0, -0.45, 0);
+  const umb = new THREE.InstancedMesh(umbG, new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide }), N), umbStick = new THREE.InstancedMesh(umbS, new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.4 }), N);
+  umb.frustumCulled = umbStick.frustumCulled = false; umb.castShadow = true; parent.add(umb, umbStick);
   const shirts = [0xd94f3d, 0x3d7dd9, 0xf2c14e, 0x5bb36a, 0x8e5bd9, 0xffffff, 0x222222, 0xe68a2e, 0x2bb3b3, 0xd94f9b, 0x7f8c8d, 0x34495e, 0xc9e2f5, 0x9b2d30];
   const skins = [0xf0c8a8, 0xe0ac86, 0xc68a5e, 0x8d5a3a, 0x5e3a24], hairs = [0x2a1a10, 0x4a3020, 0x8a6a3a, 0xd8b878, 0x111111, 0x9a9a9a, 0xa0482a];
   const pants = [0x223355, 0x2a2a2a, 0x5a4a3a, 0x6688aa, 0xd8c8a8, 0x3a5a3a];
@@ -244,6 +248,7 @@ function makeCrowd(parent, pathPts, N) {
     torso.setColorAt(i, c.setHex(sh)); armL.setColorAt(i, c.setHex(r() < 0.6 ? sh : sk)); armR.setColorAt(i, c); head.setColorAt(i, c.setHex(sk));
     legL.setColorAt(i, c.setHex(pa)); legR.setColorAt(i, c); hair.setColorAt(i, c.setHex(hairs[Math.floor(r() * hairs.length)]));
     balloon.setColorAt(i, c.setHSL(r(), 0.85, 0.55));
+    { const a = ag[ag.length - 1]; a.umb = !a.balloon && r() < 0.6; umb.setColorAt(i, r() < 0.35 ? c.setHex(0x1b1b22) : c.setHSL(r(), 0.7, 0.45)); }
   }
   for (const im of [torso, legL, legR]) im.castShadow = true;
   for (const im of [torso, head, hair, legL, legR, armL, armR, balloon, string]) im.frustumCulled = false;
@@ -253,6 +258,7 @@ function makeCrowd(parent, pathPts, N) {
   return {
     agents: ag,
     update(dt, t) {
+      const wet = WX.rain > 0.25 ? 1 : 0;
       for (let i = 0; i < N; i++) {
         const a = ag[i]; let dx, dz;
         if (a.plaza) { // stroll between random spots around the plaza, stopping now and then
@@ -263,7 +269,7 @@ function makeCrowd(parent, pathPts, N) {
           pos.set(a.x, 0, a.z); dx = Math.sin(a.hd); dz = Math.cos(a.hd); a.dir = 1;
         } else {
           const pts = pathPts[a.p];
-          if (a.pause > 0) a.pause -= dt; else { a.t += a.dir * a.v * dt / 2; if (r() < 0.0005) a.pause = 2 + r() * 6; }
+          if (a.pause > 0) a.pause -= dt * (1 + wet * 3); else { a.t += a.dir * a.v * (1 + wet * 0.35) * dt / 2; if (r() < 0.0005) a.pause = 2 + r() * 6; }
           if (a.t >= pts.length - 1) { a.t = pts.length - 1.001; a.dir = -1; } if (a.t < 0) { a.t = 0; a.dir = 1; }
           const k = Math.floor(a.t), f = a.t - k; const p0 = pts[k], p1 = pts[Math.min(pts.length - 1, k + 1)];
           dx = p1.x - p0.x; dz = p1.z - p0.z; const l = Math.hypot(dx, dz) || 1;
@@ -276,11 +282,12 @@ function makeCrowd(parent, pathPts, N) {
         pos.y = bob; base.compose(pos, q, sc); torso.setMatrixAt(i, base);
         loc.makeTranslation(0, 1.66, 0); m.multiplyMatrices(base, loc); head.setMatrixAt(i, m); loc.makeTranslation(0, 1.69, -0.01); m.multiplyMatrices(base, loc); hair.setMatrixAt(i, m);
         limb(legL, i, -0.1, 0.9, sw); limb(legR, i, 0.1, 0.9, -sw);
-        limb(armL, i, -0.26, 1.44, -sw * 0.8); limb(armR, i, 0.26, 1.44, a.balloon ? -0.9 : sw * 0.8);
+        limb(armL, i, -0.26, 1.44, -sw * 0.8); const up2 = wet && a.umb; limb(armR, i, 0.26, 1.44, a.balloon ? -0.9 : up2 ? -1.5 : sw * 0.8);
+        if (up2) { loc.makeTranslation(0.2, 2.2, 0.28); m.multiplyMatrices(base, loc); umb.setMatrixAt(i, m); umbStick.setMatrixAt(i, m); } else { umb.setMatrixAt(i, zero); umbStick.setMatrixAt(i, zero); }
         if (a.balloon) { loc.makeTranslation(0.3, 1.0, -0.42); m.multiplyMatrices(base, loc); string.setMatrixAt(i, m); loc.makeTranslation(0.3 + Math.sin(t + a.ph) * 0.05, 2.35, -0.42); m.multiplyMatrices(base, loc); balloon.setMatrixAt(i, m); }
         else { balloon.setMatrixAt(i, zero); string.setMatrixAt(i, zero); }
       }
-      for (const im of [torso, head, hair, legL, legR, armL, armR, balloon, string]) im.instanceMatrix.needsUpdate = true;
+      for (const im of [torso, head, hair, legL, legR, armL, armR, balloon, string, umb, umbStick]) im.instanceMatrix.needsUpdate = true;
     },
   };
 }

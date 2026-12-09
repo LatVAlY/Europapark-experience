@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Europa-Park 3D — an unofficial fan tribute</title>
 <style>
   :root { --blue: #1d3a8a; --gold: #ffd23f; --ink: #0f1830; --glass: rgba(12, 20, 44, 0.72); }
@@ -87,6 +87,44 @@
   #toast { position: fixed; z-index: 26; top: 18%; left: 50%; transform: translateX(-50%); font-family: Georgia, serif; font-size: clamp(22px, 3.4vw, 38px); text-shadow: 0 2px 14px rgba(0,0,0,.6); pointer-events: none; transition: opacity .8s; opacity: 0; text-align: center; }
   #touch { position: fixed; z-index: 12; left: 18px; bottom: 18px; width: 120px; height: 120px; border-radius: 50%; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.3); touch-action: none; }
   #touch i { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: rgba(255,210,63,.8); }
+
+  /* ---- phones and tablets: bigger touch targets, nothing overlapping, safe areas respected */
+  #tbtns { position: fixed; z-index: 12; right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); display: none; grid-template-columns: repeat(2, 62px); gap: 10px; touch-action: none; }
+  #tbtns button { width: 62px; height: 62px; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(16,26,52,.62); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: .3px; display: grid; place-items: center; line-height: 1.1; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  #tbtns button span { font-size: 21px; display: block; }
+  #tbtns button.on, #tbtns button:active { background: var(--gold); color: var(--ink); }
+  #tbtns button.wide { grid-column: span 2; width: 134px; border-radius: 31px; }
+  body.touch #tbtns { display: grid; }
+  body.touch #tbtns button { display: none; }
+  body.touch[data-mode="walk"] #tbtns .w, body.touch[data-mode="ride"] #tbtns .r, body.touch[data-mode="fly"] #tbtns .f { display: grid; }
+  body.touch[data-mode="menu"] #tbtns { display: none; }
+  body.touch #touch { left: calc(18px + env(safe-area-inset-left, 0px)); bottom: calc(22px + env(safe-area-inset-bottom, 0px)); width: 132px; height: 132px; }
+  body.touch #touch i { left: 44px; top: 44px; width: 44px; height: 44px; }
+  body.touch #ridekeys, body.touch #cross { display: none; }
+  body.touch #topbar { top: calc(8px + env(safe-area-inset-top, 0px)); left: calc(8px + env(safe-area-inset-left, 0px)); right: calc(8px + env(safe-area-inset-right, 0px)); }
+  body.touch #minimap { top: calc(60px + env(safe-area-inset-top, 0px)); bottom: auto; right: calc(8px + env(safe-area-inset-right, 0px)); width: 118px; height: 107px; opacity: .92; }
+  body.touch #prompt { bottom: calc(170px + env(safe-area-inset-bottom, 0px)); width: max-content; max-width: 86vw; }
+  body.touch #prompt .pill { border-color: var(--gold); box-shadow: 0 0 0 2px rgba(255,210,63,.35); }
+  body.touch #ridehud { left: calc(8px + env(safe-area-inset-left, 0px)); right: calc(160px + env(safe-area-inset-right, 0px)); bottom: calc(10px + env(safe-area-inset-bottom, 0px)); flex-wrap: wrap; gap: 6px; }
+  body.touch .gauge { width: 70px; padding: 5px 6px; } body.touch .gauge .v { font-size: 19px; } body.touch .gauge .u { font-size: 9px; letter-spacing: .3px; }
+  body.touch #elem { flex: 1 1 100%; order: -1; padding: 6px 10px; } body.touch #elem .n { font-size: 15px; } body.touch #elem .e { font-size: 13px; }
+  body.touch #where .t { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } body.touch #where .s { display: none; }
+  body.touch #where { padding: 6px 10px; max-width: 46vw; min-width: 0; }
+  body.touch #tools { gap: 4px; } body.touch .ib { width: 36px; height: 36px; font-size: 16px; border-radius: 10px; }
+  body.touch #tFull, body.touch #tHelp { display: none; }
+  body.touch { overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  body.touch .kb { display: none; } body.touch .tc { display: inline !important; }
+  body.touch #menu .card { max-height: 92dvh; overflow: auto; }
+  body.touch .panel { inset: calc(8px + env(safe-area-inset-top, 0px)) 8px calc(8px + env(safe-area-inset-bottom, 0px)); }
+  body.touch .grid { grid-template-columns: 1fr; }
+  @media (max-height: 520px) { body.touch #prompt { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); } body.touch #toast { top: 12%; font-size: 20px; } }
+  @media (max-width: 560px) { /* portrait phones: place name on its own row, tools below it */
+    body.touch #topbar { flex-direction: column; gap: 6px; } body.touch #where { max-width: 92vw; } body.touch #tools { align-self: flex-start; }
+    body.touch #minimap { top: calc(96px + env(safe-area-inset-top, 0px)); }
+    body.touch #ridehud { right: calc(8px + env(safe-area-inset-right, 0px)); bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+    body.touch[data-mode="ride"] #tbtns { grid-template-columns: repeat(4, 62px); right: 50%; transform: translateX(50%); }
+    body.touch #toast { top: 26%; width: 90vw; }
+  }
   @media (max-width: 640px) { #minimap { width: 140px; height: 126px; } .gauge { width: 76px; } .gauge .v { font-size: 20px; } #where .t { font-size: 16px; } }
 </style>
 </head>
@@ -105,7 +143,7 @@
     <button class="btn alt" id="bFly">Free flight</button>
   </div>
   <div class="row">Time of day <span class="seg" id="tod"><button data-h="0" class="on">Day</button><button data-h="1">Golden hour</button><button data-h="2">Night</button></span></div>
-  <div class="fine">Click to look around · WASD to walk · E to ride · M map · G guide · H help<br>Unofficial fan-made tribute built entirely in code. Not affiliated with or endorsed by Europa-Park or Mack Rides.</div>
+  <div class="fine"><span class="kb">Click to look around · WASD to walk · E to ride · M map · G guide · H help</span><span class="tc" style="display:none">Left stick to walk · drag anywhere to look · tap a ride’s name to board · best in landscape</span><br>Unofficial fan-made tribute built entirely in code. Not affiliated with or endorsed by Europa-Park or Mack Rides.</div>
 </div></div>
 
 <div id="hud" class="hidden">
@@ -133,6 +171,18 @@
   <canvas id="minimap" width="420" height="380"></canvas>
 </div>
 <div id="touch" class="hidden"><i></i></div>
+<div id="tbtns">
+  <button class="w" data-k="KeyP"><div><span>👤</span>View</div></button>
+  <button class="w" data-hold="run"><div><span>🏃</span>Run</div></button>
+  <button class="w" data-k="KeyV"><div><span>🕊</span>Fly</div></button>
+  <button class="w" data-k="Space"><div><span>⤴</span>Jump</div></button>
+  <button class="r" data-k="KeyR"><div><span>◎</span>Centre</div></button>
+  <button class="r" data-k="KeyC"><div><span>🎥</span>Camera</div></button>
+  <button class="r" data-k="Escape"><div><span>✕</span>Leave</div></button>
+  <button class="f" data-hold="Space"><div><span>▲</span>Up</div></button>
+  <button class="f" data-hold="KeyQ"><div><span>▼</span>Down</div></button>
+  <button class="f wide" data-k="KeyV"><div>Land here</div></button>
+</div>
 <div id="toast"></div>
 <div id="info" class="hidden"><div class="card"></div></div>
 <div id="fade" style="position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;z-index:60"></div>
@@ -152,6 +202,7 @@
   <kbd>V</kbd><span>free flight on/off (Space up, Ctrl down)</span>
   <kbd>T</kbd><span>day · golden hour · night with fireworks</span>
   <kbd>X</kbd><span>weather: clear · overcast · rain · thunderstorm</span>
+  <kbd>P</kbd><span>third person · first person</span>
   <kbd>N</kbd><span>sound on/off · <b>F</b> full screen</span>
 </div></div></div></div>
 <script type="module" src="./main.js"></script>
