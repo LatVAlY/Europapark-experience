@@ -221,7 +221,7 @@ async function boot() {
     renderer.toneMappingExposure = state.baseExp;
   }
   function endRide() {
-    const r = state.ride; if (!r || state.ended) return; state.ended = true;
+    const r = state.ride; if (!r || state.ended) return; state.ended = true; hide('info'); $('toast').style.opacity = 0;
     $('endtxt').textContent = r.kind === 'track' ? `${r.name}: ${(r.stats.length).toFixed(0)} m of track, top speed ${(r.stats.maxV * 3.6).toFixed(0)} km/h, ${Math.round(state.rideT)} s.` : `${r.name}: ${Math.round(state.rideT)} seconds.`;
     { const first = !pass.rides[r.id]; const e = pass.rides[r.id] || (pass.rides[r.id] = { n: 0, maxV: 0, maxG: 0 }); e.n++; e.maxV = Math.max(e.maxV, Math.round(state.pkV || 0)); e.maxG = Math.max(e.maxG, +(state.pkG || 1).toFixed(1)); savePass(); const n = passCount();
       $('endtxt').innerHTML = $('endtxt').textContent + `<br><span style="opacity:.85">Peak ${(state.pkG || 1).toFixed(1)} G · lightest ${(state.loG ?? 1).toFixed(1)} G · your top speed ${Math.round(state.pkV || 0)} km/h</span><br><b style="color:#ffd23f">${first ? 'New stamp! ' : ''}Passport: ${n} of ${all.length} attractions${n === all.length ? ' — the whole park!' : ''}</b>`; buildGuide(); }
