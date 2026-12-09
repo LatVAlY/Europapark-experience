@@ -409,7 +409,83 @@ export class JoustArena extends Flat {
   get element() { const u = this.u ?? 0; return this.phase < 0.06 ? 'Welcome to the tournament!' : u < 0.15 ? 'The knights take their places' : u < 0.7 ? 'Charge!' : this.fall >= 0 ? 'Unhorsed — a clean hit!' : 'A lance shattered!'; }
 }
 
+
+// Bumper cars you steer yourself: throttle and steering from the stick or WASD, simple disc-on-disc collisions with the
+// other drivers and the rubber kerb. The other cars wander, and every so often one of them comes hunting for you.
+export class BumperCars extends Flat {
+  constructor(def, parent) {
+    super(def, parent); const g = this.group; g.rotation.y = def.face ?? 0; const W = 26, D = 17, H = 3.4; this.W = W; this.D = D; this.drive = true;
+    const floor = new THREE.Mesh(new THREE.BoxGeometry(W + 2, 0.3, D + 2), col(0x2b2f36, 0.35, 0.6)); floor.position.y = 0.15; floor.receiveShadow = true; g.add(floor);
+    const kerbM = col(0xd9342b, 0.6), postM = col(0xe8e8ee, 0.4, 0.6), roofM = col(0x1d3a7a, 0.6);
+    for (const [w, d, x, z] of [[W + 2, 0.6, 0, D / 2 + 0.7], [W + 2, 0.6, 0, -D / 2 - 0.7], [0.6, D + 2, W / 2 + 0.7, 0], [0.6, D + 2, -W / 2 - 0.7, 0]]) { const k = new THREE.Mesh(new THREE.BoxGeometry(w, 0.7, d), kerbM); k.position.set(x, 0.6, z); g.add(k); }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) for (const f of [1, 0.33]) { const pst = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, H, 8), postM); pst.position.set(sx * (W / 2 + 0.7) * f, H / 2 + 0.3, sz * (D / 2 + 0.7)); pst.castShadow = true; g.add(pst); }
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(W + 4, 0.35, D + 4), roofM); roof.position.y = H + 0.5; roof.castShadow = true; g.add(roof);
+    const mesh = new THREE.Mesh(new THREE.BoxGeometry(W + 1, 0.05, D + 1), col(0x8a8f98, 0.3, 0.9)); mesh.position.y = H + 0.28; g.add(mesh);
+    const fascia = new THREE.Mesh(new THREE.BoxGeometry(W + 4.2, 0.9, 0.2), col(0xf2c14e, 0.5)); fascia.position.set(0, H + 1.0, D / 2 + 2.05); g.add(fascia);
+    for (let i = 0; i < 14; i++) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), glow([0xff3a7a, 0xffd23f, 0x7ad0ff, 0x7dff8a][i % 4], 2.5)); l.position.set(-W / 2 + (i + 0.5) * W / 14, H + 0.2, (i % 2 ? 1 : -1) * D * 0.25); l.userData.keep = true; g.add(l); }
+    bake(g, { vertexColorKey: VC_MAT });
+    const sign = textSprite(def.name, { size: 56, scale: 1.4 }); sign.position.set(0, H + 2.6, D / 2 + 2.2); g.add(sign);
+    const colors = [0xd9342b, 0x2b6cb0, 0xf2c14e, 0x27ae60, 0x8e44ad, 0xe67e22, 0x2bb3b3, 0xd94f9b, 0xffffff, 0x333a48];
+    this.karts = []; const rubber = col(0x15161a, 0.9), chrome = col(0xdfe3ea, 0.2, 1);
+    for (let i = 0; i < 10; i++) {
+      const c = new THREE.Group(); const bodyM = col(colors[i], 0.3, 0.5);
+      const hull = new THREE.Mesh(new THREE.CylinderGeometry(0.78, 0.86, 0.5, 18), bodyM); hull.scale.z = 1.3; hull.position.y = 0.5; c.add(hull);
+      const bump = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.13, 8, 24), rubber); bump.rotation.x = Math.PI / 2; bump.scale.y = 1.3; bump.position.y = 0.36; c.add(bump);
+      const hood = new THREE.Mesh(new THREE.SphereGeometry(0.7, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), bodyM); hood.scale.set(1, 0.45, 0.75); hood.position.set(0, 0.74, -0.52); c.add(hood);
+      const back = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.7, 0.14), col(0x1c1c22, 0.7)); back.position.set(0, 1.0, 0.72); back.rotation.x = -0.12; c.add(back);
+      const col2 = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.5, 6), chrome); col2.position.set(0, 0.98, -0.18); col2.rotation.x = -0.6; c.add(col2);
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.03, 6, 14), rubber); wheel.position.set(0, 1.18, -0.04); wheel.rotation.x = -0.6; c.add(wheel);
+      for (const sx of [-1, 1]) { const hl = new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), glow(0xfff2c8, 2)); hl.position.set(sx * 0.42, 0.72, -1.02); c.add(hl); }
+      const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, H - 0.9, 5), chrome); pole.position.set(0, (H - 0.9) / 2 + 1.1, 0.78); c.add(pole);
+      const rd = rider(); rd.position.set(0, 0.5, 0.3); c.add(rd); c.userData.rider = rd; if (i === 0) rd.userData.keep = true;
+      bake(c, { vertexColorKey: VC_MAT }); c.userData.keep = true; g.add(c);
+      const col_ = i % 5, row = Math.floor(i / 5);
+      this.karts.push({ g: c, x: -W / 2 + 3 + col_ * (W - 6) / 4, z: row ? D / 2 - 2.2 : -D / 2 + 2.2, hd: row ? 0 : Math.PI, vx: 0, vz: 0, sp: 0, tx: 0, tz: 0, tt: 0, hunt: 0, jolt: 0 });
+    }
+    this.seatR = this.karts[0].g.userData.rider; this.g = 1; this.bumps = 0; this.input = { x: 0, y: 0 }; this.sfx = []; this.kick = 0; this.place();
+  }
+  place() { for (const c of this.karts) { c.g.position.set(c.x, 0.32, c.z); c.g.rotation.y = c.hd; c.g.rotation.z = c.jolt * 0.12; } }
+  update(dt, t, riding) {
+    const D = this.def.duration; if (riding) this.phase += dt / D; dt = Math.min(dt, 0.05);
+    const live = riding ? this.phase > 0.03 && this.phase < 0.96 : (t % 70) < 55; const W2 = this.W / 2 - 0.95, D2 = this.D / 2 - 1.2;
+    for (const [i, c] of this.karts.entries()) {
+      let thr = 0, steer = 0;
+      if (i === 0 && riding) { thr = live ? clamp(this.input.y, -0.6, 1) : 0; steer = -this.input.x; }
+      else if (live) { c.tt -= dt; const me = this.karts[0];
+        if (c.tt < 0) { c.tt = 2 + Math.random() * 4; c.hunt = riding && Math.random() < 0.45 ? 1 : 0; c.tx = (Math.random() * 2 - 1) * W2; c.tz = (Math.random() * 2 - 1) * D2; }
+        const gx = (c.hunt ? me.x : c.tx) - c.x, gz = (c.hunt ? me.z : c.tz) - c.z; let da = Math.atan2(-gx, -gz) - c.hd; da = Math.atan2(Math.sin(da), Math.cos(da));
+        steer = clamp(da * 1.6, -1, 1); thr = Math.abs(da) > 2.2 ? 0.4 : 0.85; }
+      c.sp += (thr * 7.5 - c.sp) * Math.min(1, dt * 1.6); c.hd += steer * dt * 2.3 * clamp(Math.abs(c.sp) / 2.5, 0.25, 1) * Math.sign(c.sp || 1);
+      // knocks decay; the motor drives along the heading
+      c.vx *= Math.exp(-dt * 2.2); c.vz *= Math.exp(-dt * 2.2); c.x += (-Math.sin(c.hd) * c.sp + c.vx) * dt; c.z += (-Math.cos(c.hd) * c.sp + c.vz) * dt; c.jolt *= Math.exp(-dt * 6);
+      const hitWall = (n) => { if (Math.abs(c.sp) > 1.5) this.bump(c, i, Math.abs(c.sp), n); c.sp *= -0.35; };
+      if (c.x > W2) { c.x = W2; c.vx = -Math.abs(c.vx) * 0.5; hitWall(1); } if (c.x < -W2) { c.x = -W2; c.vx = Math.abs(c.vx) * 0.5; hitWall(-1); }
+      if (c.z > D2) { c.z = D2; c.vz = -Math.abs(c.vz) * 0.5; hitWall(1); } if (c.z < -D2) { c.z = -D2; c.vz = Math.abs(c.vz) * 0.5; hitWall(-1); }
+    }
+    for (let i = 0; i < this.karts.length; i++) for (let j = i + 1; j < this.karts.length; j++) {
+      const a = this.karts[i], b = this.karts[j]; const dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz); if (d > 1.9 || d < 1e-4) continue;
+      const nx = dx / d, nz = dz / d, pen = (1.9 - d) / 2; a.x -= nx * pen; a.z -= nz * pen; b.x += nx * pen; b.z += nz * pen;
+      const avx = -Math.sin(a.hd) * a.sp + a.vx, avz = -Math.cos(a.hd) * a.sp + a.vz, bvx = -Math.sin(b.hd) * b.sp + b.vx, bvz = -Math.cos(b.hd) * b.sp + b.vz; const rel = (avx - bvx) * nx + (avz - bvz) * nz; if (rel <= 0) continue;
+      const J = rel * 0.9; a.vx -= nx * J; a.vz -= nz * J; b.vx += nx * J; b.vz += nz * J; a.sp *= 0.45; b.sp *= 0.45;
+      if (rel > 1.2) { this.bump(a, i, rel, 1); this.bump(b, j, rel, -1); if ((i === 0 || j === 0) && riding) this.bumps++; }
+    }
+    this.place(); const me = this.karts[0]; this.kick *= Math.exp(-dt * 5); this.v = Math.abs(me.sp); this.g = 1 + this.kick; this.h = 1;
+  }
+  bump(c, i, force, sign) { c.jolt = sign * clamp(force / 6, 0.2, 1); if (i === 0 && this.riding) { this.kick = clamp(force / 5, 0.2, 1.4); this.sfx.push('bump'); } }
+  start() { this.phase = 0; this.bumps = 0; }
+  done() { return this.phase >= 1; }
+  seatCamera(cam, lookQ) {
+    const c = this.karts[0]; this.seatR.visible = false; c.g.updateWorldMatrix(true, false);
+    cam.position.set(0, 1.28, 0.42 - this.kick * 0.12).applyMatrix4(c.g.matrixWorld);
+    cam.quaternion.setFromRotationMatrix(c.g.matrixWorld).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.1)).multiply(lookQ);
+  }
+  releaseSeat() { this.seatR.visible = true; }
+  get element() { return this.phase < 0.03 ? 'Power on — steer with the stick or WASD' : this.phase > 0.96 ? 'Power off — back to the kerb' : `Bumps: ${this.bumps} — go and get them!`; }
+}
+
 export const FLAT_RIDES = [
+  { id: 'autodrom', name: 'Autodrom', cls: BumperCars, area: 'russia', pos: [330, -112], radius: 16, face: 0, duration: 75, kind: 'Bumper cars — you drive',
+    facts: { Type: 'Bumper cars', Cars: '10', Control: 'you steer and accelerate yourself' }, blurb: 'Take the wheel: accelerate, steer and crash into the other drivers under the lights. Every hit you land is counted.' },
   { id: 'bellevue', name: 'Bellevue', cls: FerrisWheel, area: 'germany', pos: [120, 150], radius: 28, face: 0.9, duration: 150, kind: 'Ferris wheel',
     facts: { Height: '~55 m', Gondolas: '28', Speed: 'one gentle revolution' }, blurb: 'A slow turn on the big wheel — from the top you can see the whole park, the lake and the Black Forest.' },
   { id: 'eurotower', name: 'Euro-Tower', cls: EuroTower, area: 'france', pos: [240, 0], radius: 9, duration: 120, kind: 'Observation tower',

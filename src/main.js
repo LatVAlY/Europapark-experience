@@ -226,7 +226,7 @@ async function boot() {
   function board(r) {
     fadeIn();
     startAudio(); if (state.ride) leaveRide(true);
-    hide('menu'); $('hud').classList.remove('hidden'); $('ridehud').classList.remove('hidden'); hide('prompt'); $('cross').classList.add('hidden'); hide('end'); hide('touch');
+    hide('menu'); $('hud').classList.remove('hidden'); $('ridehud').classList.remove('hidden'); hide('prompt'); $('cross').classList.add('hidden'); hide('end'); hide('touch'); if (mobile && r.drive) $('touch').classList.remove('hidden');
     state.mode = 'ride'; state.ride = r; state.photo = null; state.photoTaken = false; state.lookYaw = 0; state.lookPitch = 0; state.camMode = 0; state.rideT = 0; state.screamCd = 0; body.reset(); state.pkV = 0; state.pkG = 1; state.loG = 1;
     if (r.kind === 'track') { const sim = r.sim; sim.s = sim.stationS; sim.v = 0; sim.phase = 'load'; sim.wait = 4; sim.departing = true; r.startLaps = sim.laps; }
     else r.start();
@@ -471,7 +471,9 @@ async function boot() {
         state.screamCd -= dt; if (riding.gf.vert < 0.35 && st.v > 12 && state.screamCd < 0) { audio.scream(3); state.screamCd = 6; }
         if (secType === 'launch' && st.v < 3 && state.screamCd < 2) { audio.scream(2); state.screamCd = 6; }
         riding.onSplash = (v) => { audio.splash(v); post?.flash(Math.min(0.12, v * 0.01)); };
-      } else { audio.ride({ v: riding.v || 0 }, dt); for (const e of riding.sfx?.splice(0) ?? []) { if (e === 'boom') audio.boom(); else audio.scream(2); } if (riding.done()) endRide(); }
+      } else { audio.ride({ v: riding.v || 0 }, dt);
+        if (riding.drive) { riding.input.x = clamp((keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x + gp.x, -1, 1); riding.input.y = clamp((keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - joy.y - gp.y, -1, 1); }
+        for (const e of riding.sfx?.splice(0) ?? []) { if (e === 'boom') audio.boom(); else if (e === 'bump') { audio.burst(0.7, 160, 0.35); audio.burst(0.25, 1400, 0.12, 'bandpass'); if (Math.random() < 0.4) audio.scream(1); } else audio.scream(2); } if (riding.done()) endRide(); }
       const darkT = riding.kind === 'track' && riding.inDark && state.camMode === 0 ? 1 : 0; state.dark = damp(state.dark, darkT, 4, dt);
       renderer.toneMappingExposure = state.baseExp * (1 - state.dark * 0.6);
       // HUD
