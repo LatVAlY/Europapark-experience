@@ -7,6 +7,8 @@ The build is one self-contained `index.html` (~680 KB) that works offline.
 
 > Unofficial fan-made tribute. Not affiliated with or endorsed by Europa-Park, the Mack family or Mack Rides.
 
+Created by [@abdellatrache](https://x.com/abdellatrache).
+
 ## Run it
 - Open `index.html` in any modern browser, or
 - `npm install && npm run dev` to develop, and `npm run build` to produce `dist/index.html` (also copied to `./index.html`).

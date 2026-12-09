@@ -33,6 +33,7 @@
   .seg { display: inline-flex; border-radius: 999px; overflow: hidden; border: 1px solid rgba(255,255,255,.25); }
   .seg button { background: transparent; color: #fff; border: 0; padding: 6px 12px; }
   .seg button.on { background: rgba(255,210,63,.9); color: var(--ink); font-weight: 700; }
+  .credit { margin-top: 8px; font-size: 13px; opacity: 1; } .credit a { color: var(--gold); text-decoration: none; font-weight: 600; } .credit a:hover { text-decoration: underline; }
   .fine { font-size: 12px; opacity: .6; margin-top: 16px; line-height: 1.4; }
   /* HUD */
   #hud { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
@@ -150,7 +151,7 @@
 <body>
 <canvas id="view"></canvas>
 
-<div id="loading"><h1>Europa-Park 3D</h1><div class="stars">★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★</div><div id="barwrap"><div id="bar"></div></div><div id="note">Opening the gates…</div></div>
+<div id="loading"><h1>Europa-Park 3D</h1><div class="stars">★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★</div><div id="barwrap"><div id="bar"></div></div><div id="note">Opening the gates…</div><div class="credit" style="position:absolute;bottom:calc(18px + env(safe-area-inset-bottom,0px));left:0;right:0;opacity:.75">Created by <a href="https://x.com/abdellatrache" target="_blank" rel="noopener">@abdellatrache</a></div></div>
 
 <div id="menu" class="hidden"><div class="card">
   <div class="stars">★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★</div>
@@ -164,7 +165,7 @@
     <button class="btn alt" id="bFly">Free flight</button>
   </div>
   <div class="row">Time of day <span class="seg" id="tod"><button data-h="0" class="on">Day</button><button data-h="1">Golden hour</button><button data-h="2">Night</button></span></div>
-  <div class="fine"><span class="kb">Click to look around · WASD to walk · E to ride · M map · G guide · H help</span><span class="tc" style="display:none">Left stick to walk · drag anywhere to look · tap a ride’s name to board · best in landscape</span><br>Unofficial fan-made tribute built entirely in code. Not affiliated with or endorsed by Europa-Park or Mack Rides.</div>
+  <div class="fine"><span class="kb">Click to look around · WASD to walk · E to ride · M map · G guide · H help</span><span class="tc" style="display:none">Left stick to walk · drag anywhere to look · tap a ride’s name to board · best in landscape</span><br>Unofficial fan-made tribute built entirely in code. Not affiliated with or endorsed by Europa-Park or Mack Rides.<div class="credit">Created by <a href="https://x.com/abdellatrache" target="_blank" rel="noopener">@abdellatrache</a> on X</div></div>
 </div></div>
 
 <div id="chat" class="hidden"><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="Say something… (Enter)" autocomplete="off"></div>
