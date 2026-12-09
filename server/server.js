@@ -27,13 +27,14 @@ const PAD_CODES = new Set(['KeyE', 'Space', 'Escape', 'KeyC', 'KeyV', 'ControlLe
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0);
 const send = (ws, o) => { if (ws.readyState === 1) ws.send(JSON.stringify(o)); };
+const tellCount = () => { const n = [...players.values()].filter((p) => p.joined).length; const s = JSON.stringify({ t: 'n', n }); for (const c of wss.clients) if (c.readyState === 1) c.send(s); };
 const broadcast = (o, except) => { const s = JSON.stringify(o); for (const p of players.values()) if (p.ws !== except && p.joined && p.ws.readyState === 1) p.ws.send(s); };
 
 wss.on('connection', (ws) => {
   if (players.size >= MAX_PLAYERS) { send(ws, { t: 'full' }); ws.close(); return; }
   const id = nextId++;
   const me = { ws, n: 'Guest', c: 0, p: [0, 0, 150, 0, 0, 0], ride: '', joined: false, chatT: 0, msgN: 0, msgT: Date.now() };
-  players.set(id, me); ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
+  players.set(id, me); send(ws, { t: 'n', n: [...players.values()].filter((p) => p.joined).length }); ws.isAlive = true; ws.on('pong', () => { ws.isAlive = true; });
 
   ws.on('message', (raw) => {
     const now = Date.now();
@@ -44,7 +45,7 @@ wss.on('connection', (ws) => {
     if (m.t === 'hi' && !me.joined) {
       me.n = clean(m.n, 16) || `Guest ${id}`; me.c = num(m.c, 0, 0xffffff) | 0; me.joined = true;
       send(ws, { t: 'w', id, ps: [...players].filter(([i, p]) => i !== id && p.joined).map(([i, p]) => ({ id: i, n: p.n, c: p.c, p: p.p, ride: p.ride })) });
-      broadcast({ t: 'j', id, n: me.n, c: me.c }, ws);
+      broadcast({ t: 'j', id, n: me.n, c: me.c }, ws); tellCount();
     } else if (m.t === 'pad' && !me.joined && !me.padOf) { // a phone pairing as controller for a running game
       const host = players.get(codes.get(clean(m.code, 4)));
       if (host?.joined) { me.padOf = host; send(ws, { t: 'padok', n: host.n }); send(host.ws, { t: 'padon' }); } else send(ws, { t: 'padno' });
@@ -64,7 +65,7 @@ wss.on('connection', (ws) => {
       const text = clean(m.m, 120); if (text) broadcast({ t: 'c', id, n: me.n, m: text });
     }
   });
-  ws.on('close', () => { players.delete(id); if (me.code) codes.delete(me.code); if (me.joined) broadcast({ t: 'l', id }); });
+  ws.on('close', () => { players.delete(id); if (me.code) codes.delete(me.code); if (me.joined) { broadcast({ t: 'l', id }); tellCount(); } });
   ws.on('error', () => {});
 });
 

@@ -15,17 +15,27 @@ function nameTag(name) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true })); s.scale.set(2.2, 0.41, 1); s.position.y = 2.15; s.renderOrder = 5; return s;
 }
 
+function bubble(text) { // speech bubble over a visitor's head for a few seconds
+  const c = document.createElement('canvas'); c.width = 768; c.height = 128; const g = c.getContext('2d');
+  g.font = '500 40px system-ui, sans-serif'; let t = text; while (g.measureText(t).width > 700 && t.length > 4) t = t.slice(0, -2); if (t !== text) t += '…';
+  const w = g.measureText(t).width + 56; g.fillStyle = 'rgba(255,255,255,.95)'; g.beginPath(); g.roundRect(384 - w / 2, 10, w, 84, 30); g.fill();
+  g.beginPath(); g.moveTo(366, 92); g.lineTo(384, 122); g.lineTo(402, 92); g.fill();
+  g.fillStyle = '#141a28'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 384, 53);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true })); s.scale.set(3.6, 0.6, 1); s.position.y = 2.7; s.renderOrder = 6; return s;
+}
+
 export function createNet({ scene, onChat, onStatus, onCode, onKey }) {
   const pad = { x: 0, y: 0, dx: 0, dy: 0, run: false, t: -1e9, on: false }; // input from a paired phone controller
   const others = new Map(); // id -> { av, n, tgt, yaw, speed, mode, ride }
-  let ws = null, myId = 0, name = 'Guest', color = COLORS[0], sendT = 0, retry = 0, wanted = false, last = '';
+  let ws = null, myId = 0, name = 'Guest', color = COLORS[0], sendT = 0, retry = 0, wanted = true, joinWanted = false, last = '', total = 0;
   const url = (() => {
     const q = new URLSearchParams(location.search).get('server'); if (q) return q;
     if (SERVER) return SERVER;
     if (location.protocol === 'http:' || location.protocol === 'https:') return `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
     return '';
   })();
-  const status = () => onStatus?.({ online: !!myId, count: myId ? others.size + 1 : 0 });
+  const status = () => onStatus?.({ online: !!myId, connected: !!ws && ws.readyState === 1, count: myId ? others.size + 1 : total, names: myId ? [name, ...[...others.values()].map((o) => o.n)] : [] });
   const drop = (id) => { const o = others.get(id); if (!o) return; scene.remove(o.av.root); o.tag.material.map.dispose(); o.tag.material.dispose(); others.delete(id); };
   const add = (id, n, c, p, ride) => {
     drop(id); const av = createAvatar(c); const tag = nameTag(n); av.root.add(tag); av.root.userData.keep = true; scene.add(av.root);
@@ -35,14 +45,15 @@ export function createNet({ scene, onChat, onStatus, onCode, onKey }) {
   function connect() {
     if (!url || !wanted) return;
     try { ws = new WebSocket(url); } catch { return; }
-    ws.onopen = () => { retry = 0; ws.send(JSON.stringify({ t: 'hi', n: name, c: color })); };
+    ws.onopen = () => { retry = 0; if (joinWanted) ws.send(JSON.stringify({ t: 'hi', n: name, c: color })); };
     ws.onmessage = (e) => {
       let m; try { m = JSON.parse(e.data); } catch { return; }
       if (m.t === 'w') { myId = m.id; for (const p of m.ps) add(p.id, p.n, p.c, p.p, p.ride); status(); onChat?.('', others.size ? `You joined. ${others.size} other ${others.size === 1 ? 'visitor is' : 'visitors are'} in the park.` : 'You joined. You are the first one here: share the link to meet friends.'); }
       else if (m.t === 'j') { add(m.id, m.n, m.c); status(); onChat?.('', `${m.n} entered the park`); }
       else if (m.t === 'l') { const o = others.get(m.id); if (o) onChat?.('', `${o.n} left the park`); drop(m.id); status(); }
       else if (m.t === 's') { for (const a of m.ps) { const o = others.get(a[0]); if (!o) continue; o.tgt.set(a[1], a[2], a[3]); o.yaw = a[4]; o.speed = a[5]; o.mode = a[6]; o.ride = a[7]; } }
-      else if (m.t === 'c') { onChat?.(m.n, m.m, m.id === myId); }
+      else if (m.t === 'c') { onChat?.(m.n, m.m, m.id === myId); const o = others.get(m.id); if (o) { if (o.say) { o.av.root.remove(o.say); o.say.material.map.dispose(); o.say.material.dispose(); } o.say = bubble(m.m); o.sayT = 6; o.av.root.add(o.say); } }
+      else if (m.t === 'n') { total = m.n; status(); }
       else if (m.t === 'code') onCode?.(m.code);
       else if (m.t === 'padon') { pad.on = true; onChat?.('', 'Phone controller connected'); onCode?.(null); }
       else if (m.t === 'in') { pad.x = m.x; pad.y = m.y; pad.dx += m.dx; pad.dy += m.dy; pad.run = m.run; pad.t = performance.now(); for (const [c, d] of m.k || []) onKey?.(c, d); }
@@ -51,11 +62,12 @@ export function createNet({ scene, onChat, onStatus, onCode, onKey }) {
     ws.onclose = () => { const was = !!myId; myId = 0; for (const id of [...others.keys()]) drop(id); status(); ws = null; if (was) onChat?.('', 'Connection lost, reconnecting…'); if (wanted && retry < 8) setTimeout(connect, Math.min(15000, 1500 * 2 ** retry++)); };
     ws.onerror = () => {};
   }
+  connect(); // connect straight away so the start screen can show how many people are in the park
   return {
     others, colors: COLORS, pad,
     host() { if (ws && myId) ws.send(JSON.stringify({ t: 'host' })); return !!(ws && myId); },
     get online() { return !!myId; },
-    join(n, c) { name = n || 'Guest'; color = c ?? COLORS[Math.floor(Math.random() * COLORS.length)]; wanted = true; if (!ws) connect(); },
+    join(n, c) { name = n || 'Guest'; color = c ?? COLORS[Math.floor(Math.random() * COLORS.length)]; wanted = true; joinWanted = true; if (!ws) connect(); else if (ws.readyState === 1 && !myId) ws.send(JSON.stringify({ t: 'hi', n: name, c: color })); },
     chat(text) { if (ws && myId && text.trim()) ws.send(JSON.stringify({ t: 'c', m: text.slice(0, 120) })); return !!(ws && myId); },
     // me: { x, y, z, yaw, speed, mode (0 walk, 1 ride, 2 fly), ride }
     update(dt, t, me) {
@@ -72,6 +84,7 @@ export function createNet({ scene, onChat, onStatus, onCode, onKey }) {
         // on a ride the character sits in the car; walking uses the normal gait; flying hovers with legs tucked
         o.av.update(dt, t, o.mode === 0 ? o.speed : 0, o.mode !== 0, false);
         o.av.root.children[0].position.y = o.mode === 1 ? -0.55 : 0;
+        if (o.say && (o.sayT -= dt) <= 0) { r.remove(o.say); o.say.material.map.dispose(); o.say.material.dispose(); o.say = null; } else if (o.say) o.say.material.opacity = Math.min(1, o.sayT);
       }
     },
   };
