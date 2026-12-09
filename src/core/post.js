@@ -12,11 +12,11 @@ const GradeShader = {
   uniforms: {
     tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
     uVignette: { value: 0.32 }, uCA: { value: 0.0015 }, uGrain: { value: 0.035 }, uSat: { value: 1.08 }, uContrast: { value: 1.06 },
-    uTint: { value: new THREE.Vector3(1, 1, 1) }, uShadowTint: { value: new THREE.Vector3(0.0, 0.0, 0.0) }, uFlash: { value: 0 },
+    uTint: { value: new THREE.Vector3(1, 1, 1) }, uShadowTint: { value: new THREE.Vector3(0.0, 0.0, 0.0) }, uFlash: { value: 0 }, uGLoc: { value: 0 },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime, uSpeed, uVignette, uCA, uGrain, uSat, uContrast, uFlash; uniform vec2 uRes; uniform vec3 uTint, uShadowTint;
+    uniform sampler2D tDiffuse; uniform float uTime, uSpeed, uVignette, uCA, uGrain, uSat, uContrast, uFlash, uGLoc; uniform vec2 uRes; uniform vec3 uTint, uShadowTint;
     varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
@@ -36,6 +36,9 @@ const GradeShader = {
       col *= uTint;
       col = mix(vec3(l), col, uSat);
       col = (col - 0.5) * uContrast + 0.5;
+      // high-G grey-out: colour drains and the view tunnels in
+      col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))) * 0.85, uGLoc * 0.8);
+      col *= 1.0 - uGLoc * smoothstep(0.12, 0.62, r);
       // vignette and grain
       col *= 1.0 - uVignette * smoothstep(0.25, 0.85, r * (1.0 + uSpeed * 0.25));
       col += (hash(vUv * uRes + uTime * 61.0) - 0.5) * uGrain;
@@ -81,6 +84,7 @@ export function createPost(renderer, scene, camera, quality) {
       G.uFlash.value *= Math.exp(-dt * 6);
       composer.render(dt);
     },
+    setG(g, dt) { const G = grade.uniforms.uGLoc; const tgt = Math.min(0.85, Math.max(0, (g - 3.1) / 2.2)); G.value += (tgt - G.value) * Math.min(1, dt * (tgt > G.value ? 1.2 : 3)); },
     flash(a) { grade.uniforms.uFlash.value = Math.max(grade.uniforms.uFlash.value, a); },
   };
   return api;

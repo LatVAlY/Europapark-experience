@@ -60,6 +60,8 @@ inversions); they are not surveyed copies.
 - **Speed:** in the front seat, the field of view widens with speed and a radial blur streaks the edges. Splashdowns flash the screen.
 - **Sky:** drifting, self-shadowed clouds that follow you and are tinted for day, golden hour and night, plus a sun lens flare.
 - **On-ride photo:** at each ride's big moment, a camera in front of the car snaps the riders. The photo appears on the end card, ready to save, like the real ride photos.
+- **Simulator physics:** in the front seat your head is a mass on springs inside the car, driven by the real G-forces from the ride physics. It leans out in curves, sinks in valleys, floats in airtime and pitches under launches and brakes, overshooting and settling like a real neck. Steel tracks hum and wooden tracks knock at every rail joint, harder with speed. Above about 3 G the colour drains and the view tunnels in (grey-out). A gamepad rumbles with the track.
+- **Walking:** you speed up and slow down instead of stopping dead, can jump (Space) and dip slightly on landing.
 - **Nature:** broadleaf trees built from several soft foliage clumps and firs with tiered, star-shaped branches, all swaying in the wind. Trees keep clear of the ride tracks.
 - **Night:** strings of bulbs along the coaster and monorail rails light up at night.
 - **Guests:** jointed figures that swing their arms and legs as they walk the paths and stroll around the plazas. Some children carry balloons.
@@ -69,6 +71,8 @@ inversions); they are not surveyed copies.
 |---|---|
 | Mouse drag / click | Look around |
 | WASD / arrows, Shift | Walk, run |
+| Space | Jump |
+| Gamepad | Left stick move, right stick look, A board / jump / ride again, B leave, X fly, Y camera, RT run, LB guide, Back map |
 | V | Toggle free flight |
 | E | Board the nearest ride |
 | C | Change ride camera (front seat, chase, trackside, drone) |

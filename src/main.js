@@ -11,6 +11,7 @@ import { AREAS, areaById, ENTRANCE, PATHS, LAKE } from './world/layout.js';
 import { TRACK_RIDES } from './rides/defs.js';
 import { FLAT_RIDES } from './rides/flats.js';
 import { Ride, RIDE_LIGHTS } from './rides/ride.js';
+import { RiderBody, readPad, rumble } from './core/body.js';
 import { createPost } from './core/post.js';
 import { createSkyExtras } from './world/sky.js';
 
@@ -97,7 +98,8 @@ async function boot() {
   const audio = createAudio();
 
   // ---- player
-  const player = { pos: new THREE.Vector3(ENTRANCE[0], 1.7, ENTRANCE[1] - 20), yaw: 0, pitch: -0.03, vy: 0 };
+  const player = { pos: new THREE.Vector3(ENTRANCE[0], 1.7, ENTRANCE[1] - 20), yaw: 0, pitch: -0.03, vy: 0, jy: 0, vel: new THREE.Vector3() };
+  const body = new RiderBody(); const gp = { x: 0, y: 0, lx: 0, ly: 0, run: false, prev: [] };
   const keys = new Set();
   const fly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: -0.4 };
 
@@ -172,7 +174,7 @@ async function boot() {
     fadeIn();
     startAudio(); if (state.ride) leaveRide(true);
     hide('menu'); $('hud').classList.remove('hidden'); $('ridehud').classList.remove('hidden'); hide('prompt'); $('cross').classList.add('hidden'); hide('end'); hide('touch');
-    state.mode = 'ride'; state.ride = r; state.photo = null; state.photoTaken = false; state.lookYaw = 0; state.lookPitch = 0; state.camMode = 0; state.rideT = 0; state.screamCd = 0;
+    state.mode = 'ride'; state.ride = r; state.photo = null; state.photoTaken = false; state.lookYaw = 0; state.lookPitch = 0; state.camMode = 0; state.rideT = 0; state.screamCd = 0; body.reset();
     if (r.kind === 'track') { const sim = r.sim; sim.s = sim.stationS; sim.v = 0; sim.phase = 'load'; sim.wait = 4; sim.departing = true; r.startLaps = sim.laps; }
     else r.start();
     r.riding = true;
@@ -221,6 +223,7 @@ async function boot() {
     if (k === 'KeyV') toggleFly();
     if (k === 'KeyR') { if (state.ended && state.ride) $('bAgain').click(); else { state.lookYaw = 0; state.lookPitch = 0; } }
     if (k === 'KeyE' && state.mode === 'walk' && state.near) board(state.near);
+    if (k === 'Space' && state.mode === 'walk' && player.jy === 0) { player.vy = 4.2; player.jy = 0.001; }
     if (['Space', 'ArrowUp', 'ArrowDown', 'Tab'].includes(k)) e.preventDefault();
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
@@ -251,11 +254,8 @@ async function boot() {
     eul.set(state.lookPitch, state.lookYaw, 0); lookQ.setFromEuler(eul);
     if (state.camMode === 0 || r.kind !== 'track') {
       if (state.camMode === 0 || r.id === 'voletarium') { r.seatCamera(camera, lookQ); r.seatRider && (r.seatRider.visible = false);
-        if (r.kind === 'track') { // shake and g-force head movement
-          const v = r.sim.v, rough = r.def.track === 'wood' ? 2.4 : r.def.track === 'mouse' ? 1.5 : 1; const a = Math.min(0.012, v * 0.00025 * rough);
-          shake.set((Math.random() - 0.5) * a, (Math.random() - 0.5) * a, (Math.random() - 0.5) * a * 0.6); camera.quaternion.multiply(new THREE.Quaternion().setFromEuler(shake));
-          const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion); camera.position.addScaledVector(up, clamp(-(r.gf.vert - 1) * 0.035, -0.12, 0.08));
-        }
+        if (r.kind === 'track') { body.update(dt, r.gf, r.sim.v, r.sim.s, r.def.track || 'steel'); body.apply(camera); }
+        else if (r.g != null) { body.update(dt, { vert: r.g, lat: 0, lon: 0 }, r.v || 0, 0, 'flat'); body.apply(camera); }
         return; }
       // flats external: orbit
       const c = new THREE.Vector3(r.pos[0], r.height * 0.6 + 10, r.pos[1]); const a = t * 0.15; camera.position.set(c.x + Math.cos(a) * 70, c.y + 25, c.z + Math.sin(a) * 70); camera.lookAt(c); return;
@@ -277,6 +277,25 @@ async function boot() {
     }
   }
 
+  // ---- gamepad: left stick moves, right stick looks, A board / again, B leave, X fly, Y camera, LB guide, Back map, RT run
+  const PAD_KEYS = { 1: 'Escape', 2: 'KeyV', 3: 'KeyC', 4: 'KeyG', 8: 'KeyM', 12: 'KeyT', 13: 'KeyN' };
+  const dz = (a) => (Math.abs(a) < 0.15 ? 0 : (a - Math.sign(a) * 0.15) / 0.85);
+  function pollPad(dt, riding) {
+    const p = readPad(); if (!p) { gp.x = gp.y = 0; return; }
+    gp.x = dz(p.axes[0] || 0); gp.y = dz(p.axes[1] || 0); const lx = dz(p.axes[2] || 0), ly = dz(p.axes[3] || 0); gp.run = !!p.buttons[7]?.pressed || !!p.buttons[10]?.pressed;
+    if (state.mode === 'walk') { player.yaw -= lx * 2.6 * dt; player.pitch = clamp(player.pitch - ly * 2 * dt, -1.45, 1.45); }
+    else if (state.mode === 'fly') { fly.yaw -= lx * 2 * dt; fly.pitch = clamp(fly.pitch - ly * 1.6 * dt, -1.5, 1.5); }
+    else if (state.mode === 'ride') { state.lookYaw = clamp(state.lookYaw - lx * 2.4 * dt, -2.2, 2.2); state.lookPitch = clamp(state.lookPitch - ly * 2 * dt, -1.2, 1.2); }
+    p.buttons.forEach((b, i) => {
+      const was = gp.prev[i]; gp.prev[i] = b.pressed; if (!b.pressed || was) return;
+      let code = PAD_KEYS[i];
+      if (i === 0) code = state.mode === 'menu' ? 'Enter' : state.ended ? 'KeyR' : state.mode === 'walk' && player.jy === 0 && !state.near ? 'Space' : 'KeyE';
+      if (i === 9) code = state.mode === 'menu' ? 'Enter' : 'KeyH';
+      if (code) { dispatchEvent(new KeyboardEvent('keydown', { code })); dispatchEvent(new KeyboardEvent('keyup', { code })); }
+    });
+    if (riding && state.camMode === 0) rumble(p, body.rumble * 0.8, body.rumble, 60);
+  }
+
   // ---- loop
   const clock = new THREE.Clock(); let t = 0, fwTimer = 0, menuA = 0, lastArea = null;
   state.mode = 'menu';
@@ -285,6 +304,7 @@ async function boot() {
     requestAnimationFrame(frame);
     const dt = Math.min(clock.getDelta(), 1 / 20); t += dt;
     const riding = state.mode === 'ride' ? state.ride : null;
+    pollPad(dt, riding);
     for (const r of rides) { r.near = r.cars[0].position.distanceToSquared(camera.position) < 200 * 200; r.update(dt, t, riding === r); }
     for (const f of flats) f.update(dt, t, riding === f);
     park.tick(dt, t); fx.update(dt);
@@ -293,17 +313,21 @@ async function boot() {
       menuA += dt * 0.04; const c = new THREE.Vector3(40, 0, -40);
       camera.position.set(c.x + Math.cos(menuA) * 520, 190, c.z + Math.sin(menuA) * 470); camera.up.set(0, 1, 0); camera.lookAt(c.x, 20, c.z);
     } else if (state.mode === 'walk') {
-      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 9 : 4.2;
-      let mx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x;
-      let mz = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - joy.y;
+      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gp.run ? 9 : 4.2;
+      let mx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x + gp.x;
+      let mz = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - joy.y - gp.y;
       const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
       vF.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); vR.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
-      const step = vF.clone().multiplyScalar(mz * run * dt).addScaledVector(vR, mx * run * dt);
+      // walking has momentum: accelerate toward the wanted velocity, with less grip in the air
+      const want = vF.clone().multiplyScalar(mz * run).addScaledVector(vR, mx * run);
+      player.vel.lerp(want, 1 - Math.exp(-dt * (player.jy > 0 ? 1.5 : 10))); const step = player.vel.clone().multiplyScalar(dt);
+      if (player.jy > 0 || player.vy > 0) { player.vy -= 9.81 * dt; player.jy += player.vy * dt; if (player.jy <= 0) { player.jy = 0; if (player.vy < -3) state.land = 0.12; player.vy = 0; } }
+      state.land = Math.max(0, (state.land || 0) - dt);
       const blocked = (x, z) => { const g = grid.get(x, z); return g === 4 || g === 3 || !inPark(x, z); };
       if (!blocked(player.pos.x + step.x, player.pos.z)) player.pos.x += step.x;
       if (!blocked(player.pos.x, player.pos.z + step.z)) player.pos.z += step.z;
       const bob = len > 0.1 ? Math.sin(t * (run > 5 ? 13 : 9)) * 0.04 : 0;
-      camera.position.set(player.pos.x, 1.7 + bob, player.pos.z);
+      camera.position.set(player.pos.x, 1.7 + (player.jy > 0 ? 0 : bob) + player.jy - Math.sin((state.land || 0) / 0.12 * Math.PI) * 0.12, player.pos.z);
       eul.set(player.pitch, player.yaw, 0); camera.quaternion.setFromEuler(eul); camera.up.set(0, 1, 0);
       // nearest attraction
       let near = null, nd = 12; for (const r of all) { const d = Math.hypot(r.entrance.x - player.pos.x, r.entrance.z - player.pos.z); if (d < nd) { nd = d; near = r; } }
@@ -311,7 +335,7 @@ async function boot() {
     } else if (state.mode === 'fly') {
       const sp = (keys.has('ShiftLeft') ? 90 : 30) * dt; eul.set(fly.pitch, fly.yaw, 0); camera.quaternion.setFromEuler(eul);
       const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), rr = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-      const mz = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) - joy.y, mx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + joy.x;
+      const mz = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) - joy.y - gp.y, mx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + joy.x + gp.x;
       fly.pos.addScaledVector(f, mz * sp).addScaledVector(rr, mx * sp); fly.pos.y += ((keys.has('Space') ? 1 : 0) - (keys.has('ControlLeft') || keys.has('KeyQ') ? 1 : 0)) * sp; fly.pos.y = clamp(fly.pos.y, 2, 900);
       camera.position.copy(fly.pos); camera.up.set(0, 1, 0);
     } else if (riding) {
@@ -366,7 +390,7 @@ async function boot() {
       const moment = tr ? (slow ? riding.progress() > 0.45 : riding.sim.v > riding.stats.maxV * 0.9) : riding.progress() > 0.5;
       if (moment) takePhoto(riding);
     }
-    if (post) post.render(dt, sAmt); else renderer.render(scene, camera);
+    if (post) { post.setG(riding && state.camMode === 0 ? (riding.kind === 'track' ? riding.gf.vert : riding.g ?? 1) : 1, dt); post.render(dt, sAmt); } else renderer.render(scene, camera);
   }
   // on-ride photo: a camera in front of the car looking back at the riders, like the real ride photos
   const photoCam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 3000); const idQ = new THREE.Quaternion();
