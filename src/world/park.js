@@ -210,10 +210,15 @@ function instTrees(parent, trees, tickers) {
   const leafM = windMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), 0.035, TREE_WIND);
   const firM = windMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, side: THREE.DoubleSide }), 0.02, TREE_WIND);
   const m = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
-  const all = [...trees.decid.map((t) => [0, ...t]), ...trees.conifer.map((t) => [1, ...t])];
+  // trees are grouped into 170 m map cells, each its own instanced batch, so whole cells outside the view
+  // (or outside the sun's shadow area) are skipped instead of drawing every tree in the park every frame
+  const cells = new Map();
+  for (const t of [...trees.decid.map((t) => [0, ...t]), ...trees.conifer.map((t) => [1, ...t])]) { const k = `${Math.floor(t[1] / 170)},${Math.floor(t[2] / 170)}`; (cells.get(k) || cells.set(k, []).get(k)).push(t); }
+  for (const all of cells.values()) {
+  const nD = all.filter((t) => t[0] === 0).length, nF = all.length - nD;
   const trunks = new THREE.InstancedMesh(trunkG, M.bark, all.length);
-  const leaves = new THREE.InstancedMesh(leafG, leafM, trees.decid.length * 5);
-  const cones = new THREE.InstancedMesh(tierG, firM, trees.conifer.length * 4);
+  const leaves = new THREE.InstancedMesh(leafG, leafM, Math.max(1, nD * 5));
+  const cones = new THREE.InstancedMesh(tierG, firM, Math.max(1, nF * 4));
   let li = 0, ci = 0;
   all.forEach(([type, x, z, s, v], i) => {
     const rr = rng(Math.floor(x * 13 + z * 7));
@@ -233,7 +238,8 @@ function instTrees(parent, trees, tickers) {
     }
   });
   leaves.count = li; cones.count = ci;
-  for (const im of [trunks, leaves, cones]) { im.castShadow = true; im.receiveShadow = true; parent.add(im); }
+  for (const im of [trunks, leaves, cones]) { if (!im.count) continue; im.castShadow = true; im.receiveShadow = true; im.userData.keep = true; im.computeBoundingSphere(); im.boundingSphere.radius += 3; parent.add(im); }
+  }
   tickers?.push((dt) => { TREE_WIND.value += dt; });
 }
 
