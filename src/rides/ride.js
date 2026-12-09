@@ -186,6 +186,7 @@ export class Ride {
       for (let x = 0; x < tr.length && clear; x += 1.5) { let ds = Math.abs(x - mid); ds = Math.min(ds, tr.length - ds); if (ds < len / 2 + 5) continue; tr.sample(x, g); q.copy(g.pos).applyMatrix4(inv);
         if (Math.abs(q.x) < w / 2 + 2.5 && Math.abs(q.z) < len / 2 + 2.5 && q.y > (d.track === 'suspended' ? 1 : -3.5) && q.y < 9.5) clear = false; } }
     if (clear) {
+      this.roofInv = grp.matrix.clone().invert(); this.roofDim = [w / 2 + 1, len / 2 + 1];
       const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 2, 0.4, len + 2), col(roofC, 0.6)); roof.position.y = 5.2; roof.castShadow = true; grp.add(roof);
       const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.01, (w + 2) / 2 * 1.1, 2.2, 4, 1), col(roofC, 0.6)); ridge.rotation.y = Math.PI / 4; ridge.scale.z = (len + 2) / (w + 2); ridge.position.y = 6.5; grp.add(ridge);
       for (const x of [-w / 2, w / 2]) for (let z = -len / 2; z <= len / 2; z += len / 4) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 5.4, 8), M.white); p.position.set(x, 2.5, z); p.castShadow = true; grp.add(p); }

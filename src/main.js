@@ -124,6 +124,13 @@ async function boot() {
   // ---- player
   const player = { pos: new THREE.Vector3(ENTRANCE[0], 1.7, ENTRANCE[1] - 20), yaw: 0, pitch: -0.03, vy: 0, jy: 0, vel: new THREE.Vector3() };
   const avatar = createAvatar(); scene.add(avatar.root); avatar.root.visible = false; state.tp = !params.has('fp'); state.camD = 4.2;
+  // is this point under a roof? show buildings, the Eurosat dome and roofed stations keep the rain out
+  const shV = new THREE.Vector3();
+  const sheltered = (p) => { for (const r of all) {
+    if (r.showBoxes) for (const b of r.showBoxes) if (p.x > b.min.x && p.x < b.max.x && p.z > b.min.z && p.z < b.max.z && p.y < b.max.y) return true;
+    if (r.dome && p.distanceToSquared(r.dome.c) < r.dome.R * r.dome.R) return true;
+    if (r.roofInv) { shV.copy(p).applyMatrix4(r.roofInv); if (Math.abs(shV.x) < r.roofDim[0] && Math.abs(shV.z) < r.roofDim[1] && shV.y > -3 && shV.y < 5.2) return true; }
+  } return false; };
   // wind streaks rushing past the front seat at speed
   const streak = (() => { const N = 70, pos = new Float32Array(N * 6), seed = []; for (let i = 0; i < N; i++) { const a = Math.random() * 6.283, rr = 1.6 + Math.random() * 3.4; seed.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.7 + 0.3, -Math.random() * 34]); }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -487,7 +494,7 @@ async function boot() {
     // shadows follow the camera
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
     sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
-    extras.update(dt, camera); grass.update(dt, camera); weather.update(dt, camera, !!(riding && riding.inDark)); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
+    extras.update(dt, camera); grass.update(dt, camera); weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.id === 'kassandra'))); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
     // speed sensation on the rides: wider field of view and a radial blur
     const pov = riding && (state.camMode === 0 || riding.kind !== 'track');
     const spd = riding ? (riding.kind === 'track' ? riding.sim.v : riding.v || 0) : 0;

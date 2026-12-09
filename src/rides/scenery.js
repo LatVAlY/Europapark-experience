@@ -95,6 +95,7 @@ export const SCENERY = {
       for (let k = 0; k < src.length; k += 9) { const cx = (src[k] + src[k + 3] + src[k + 6]) / 3, cy = (src[k + 1] + src[k + 4] + src[k + 7]) / 3, cz = (src[k + 2] + src[k + 5] + src[k + 8]) / 3; let hit = false;
         for (let n = 0; n < near.length && !hit; n += 3) if (Math.hypot(near[n] - cx, near[n + 1] - cy, near[n + 2] - cz) < 4.2) hit = true; if (!hit) for (let j = 0; j < 9; j++) keep.push(src[k + j]); }
       geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3)); geo.computeVertexNormals(); }
+    ride.dome = { c: new THREE.Vector3(c.x, R * 0.5, c.z), R };
     const sphere = new THREE.Mesh(geo, col(0xc8ccd2, 0.25, 0.9, { flatShading: true, side: THREE.DoubleSide })); sphere.position.set(c.x, R * 0.5, c.z); sphere.castShadow = true; ride.group.add(sphere);
     const frame = new THREE.LineSegments(new THREE.WireframeGeometry(geo), new THREE.LineBasicMaterial({ color: 0x555a60 })); frame.position.copy(sphere.position); frame.scale.setScalar(1.002); ride.group.add(frame);
     // stars and cabaret lights inside
