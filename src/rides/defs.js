@@ -72,9 +72,9 @@ export const TRACK_RIDES = [
       t.tag('Airtime!').hill(5, { angle: 22, rc: 18, rv: 24 }).drop(14, { angle: 40, rt: 18, rb: 26 });
       t.tag('Through the structure').turn(-150, 18, { dy: 5 });
       t.tag('Double down').drop(8, { angle: 35, rt: 14, rb: 22 }).line(4).drop(3, { angle: 25, rt: 14, rb: 18 });
-      t.tag('Banked S-curve').turn(-90, 20, { dy: 4 }).turn(110, 17, { dy: -3 });
-      t.tag('Ejector airtime').hill(6, { angle: 26, rc: 13, rv: 20 }).hill(4, { angle: 22, rc: 12, rv: 18 });
-      t.tag('Helix finale').turn(-240, 15, { dy: -2, e: 'linear' });
+      t.tag('Banked S-curve').turn(-90, 20, { dy: 2 }).straight(4).turn(110, 17, { dy: -3 });
+      t.straight(7).tag('Ejector airtime').hill(6, { angle: 26, rc: 13, rv: 20 }).hill(5, { angle: 22, rc: 13, rv: 18 });
+      t.tag('Helix finale').turn(-260, 15, { dy: -0.5, e: 'linear' });
       t.straight(8).sec('brake', { speed: 5 }).tag('Brake run').straight(24);
       t.sec('powered', { speed: 3 });
       return t.home({ approach: 18 });
@@ -93,22 +93,22 @@ export const TRACK_RIDES = [
       t.sec('free').env('open').tag('Top hat').climb(30.5, { angle: 88, rb: 16, rt: 8 }).line(3).drop(26.5, { angle: 88, rt: 8, rb: 24 });
       t.line(6).tag('Climb to the dive').climb(20, { angle: 40, rb: 28, rt: 18 });
       t.tag('Dive loop').diveLoop(9, { dir: 1, side: 5 });
-      t.line(10).turn(25, 30).turn(-25, 30);
+      t.line(10).turn(-15, 30).turn(15, 30);
       t.sec('launch', { speed: 25, accel: 9 }).tag('Launch 2').straight(30);
-      t.sec('free').tag('Vertical loop').loop({ rb: 20, rt: 8, offset: 4 });
+      t.sec('free').tag('Vertical loop').loop({ rb: 20, rt: 8, offset: -4 });
       t.line(6).tag('Zero-g roll').climb(6, { angle: 18, rb: 30, rt: 30 }).roll(30, { turns: 1, hr: 1.3 }).drop(6, { angle: 18, rt: 30, rb: 30 });
-      t.turn(-180, 20, { dy: 1 });
+      t.turn(-180, 17, { dy: 1 });
       t.sec('launch', { speed: 24, accel: 9 }).tag('Launch 3').straight(30);
       t.sec('free').tag('Immelmann').immelmann(12, { dir: -1, side: -4 });
       t.line(6).drop(19, { angle: 45, rt: 14, rb: 28 });
       t.tag('Corkscrew').roll(30, { turns: 1, hr: 3.2, dir: 1 });
-      t.line(6).turn(-180, 20);
+      t.line(6).turn(-180, 17.5);
       t.sec('launch', { speed: 22, accel: 8 }).tag('Launch 4').straight(26);
       t.sec('free').tag('Heartline roll').roll(28, { turns: 1, hr: 1.3 });
       t.line(6).tag('Inline twist').roll(24, { turns: 1, hr: 1.3, dir: -1 });
-      t.hill(8, { angle: 25, rc: 18, rv: 24 }).turn(-180, 20, { dy: 3, e: 'hill' });
+      t.hill(8, { angle: 25, rc: 18, rv: 24 }).turn(-180, 25, { dy: -8 });
       t.sec('brake', { speed: 5 }).tag('Brake run').straight(30);
-      t.sec('powered', { speed: 3 });
+      t.sec('powered', { speed: 3 }).straight(97, { dy: -4 }).turn(180, 13);
       return t.home({ approach: 18 });
     },
   },
@@ -125,10 +125,10 @@ export const TRACK_RIDES = [
       t.sec('lift', { speed: 3.5, hold: true }).tag('Lift up the mirror tower — 28 m').lift(27, 35, 12);
       t.sec('free').tag('Spiral down the towers').line(6).helix(1.25, 14, -10, -1);
       t.tag('Swoop between towers').drop(9, { angle: 30, rt: 16, rb: 22 }).turn(160, 18, { dy: 2 }).hill(4, { angle: 20, rc: 14, rv: 18 });
-      t.tag('Second spiral').helix(1.0, 12, -5, 1);
-      t.tag('Low fly-by').straight(20).turn(-140, 16, { dy: 1 });
+      t.tag('Second spiral').helix(1.0, 12, -4.5, 1);
+      t.tag('Low fly-by').straight(20).turn(-140, 18, { dy: -4 });
       t.sec('brake', { speed: 4 }).straight(22);
-      t.sec('powered', { speed: 3 });
+      t.sec('powered', { speed: 3 }).turn(-150, 10);
       return t.home({ approach: 20 });
     },
     scenery: 'mirrorTowers',
@@ -144,11 +144,11 @@ export const TRACK_RIDES = [
       t.sec('station', { speed: 2, stop: 12 }).tag('Station — Place du Tertre').straight(26);
       t.env('dark').sec('lift', { speed: 3, hold: true }).tag('Spiral lift into the dome').helix(1.5, 12, 24, 1);
       t.sec('free').tag('Under the stars of Paris').turn(-200, 6, { dy: -3 });
-      t.tag('Moulin Rouge').helix(1.0, 7, -8, 1);
-      t.sec('brake', { speed: 11, decel: 4 }).straight(4).sec('free').tag('CanCan!').drop(4, { angle: 25, rt: 9, rb: 12 }).turn(-180, 8, { dy: -2 });
-      t.tag('Final spiral').helix(0.75, 9, -5, -1);
-      t.sec('brake', { speed: 4 }).straight(16);
-      t.env('open').sec('powered', { speed: 3 });
+      t.tag('Moulin Rouge').helix(1.0, 7, -4.5, 1);
+      t.sec('brake', { speed: 10, decel: 4 }).straight(4).sec('free').tag('CanCan!').drop(4, { angle: 25, rt: 9, rb: 12 }).turn(-180, 8, { dy: -1.5 });
+      t.tag('Final spiral').turn(-90, 9, { dy: -0.5 }).turn(-180, 9, { dy: -6 });
+      t.sec('brake', { speed: 4 }).straight(16, { dy: -2.5 });
+      t.env('open').sec('powered', { speed: 3 }).turn(-70, 19.8).straight(41, { dy: -2 }).turn(-180, 4);
       return t.home({ approach: 14 });
     },
     scenery: 'sphere',
@@ -166,7 +166,7 @@ export const TRACK_RIDES = [
       t.sec('lift', { speed: 3, hold: true }).tag('Up the stalk').lift(14, 25, 10);
       t.sec('free').env('open').tag('Into the garden').line(6).drop(8, { angle: 35, rt: 12, rb: 16 }).turn(-140, 14, { dy: -1 }).hill(3, { angle: 18, rc: 12, rv: 14 });
       t.tag('Swoop past the flowers').turn(120, 12, { dy: -3 }).drop(2, { angle: 15, rt: 10, rb: 10 }).turn(-160, 11);
-      t.sec('powered', { speed: 3.5 }).env('dark').tag('Back underground').straight(12).turn(-90, 10).straight(10);
+      t.sec('powered', { speed: 3.5 }).env('dark').tag('Back underground').straight(12).turn(-90, 10).straight(24).turn(120, 12).straight(70).turn(-180, 7.35);
       return t.home({ approach: 16 });
     },
   },
@@ -186,10 +186,10 @@ export const TRACK_RIDES = [
       t.env('water').tag('Splashdown 1').sec('splash', { speed: 5, decel: 12 }).straight(30);
       t.sec('powered', { speed: 3.5 }).tag('Through the temple').turn(-120, 18).straight(20).env('open');
       t.sec('lift', { speed: 4, hold: true }).tag('Lift 2').lift(16, 30, 12);
-      t.sec('free').turn(-150, 12, { dy: -2 }).tag('Drop 2').drop(13.5, { angle: 40, rt: 12, rb: 22 });
+      t.sec('free').turn(-130, 12, { dy: -2 }).tag('Drop 2').drop(13.5, { angle: 40, rt: 12, rb: 22 });
       t.env('water').tag('Splashdown 2').sec('splash', { speed: 5, decel: 12 }).straight(30);
-      t.sec('powered', { speed: 3 }).tag('Back to harbour').turn(-100, 16);
-      return t.home({ approach: 18 });
+      t.sec('powered', { speed: 3 }).tag('Back to harbour').straight(100, { dy: -1.4 }).turn(-90, 10).straight(40.8).turn(-90, 10);
+      return t.home({ approach: 12 });
     },
   },
   {
@@ -261,11 +261,11 @@ export const TRACK_RIDES = [
       t.sec('lift', { speed: 3.5, hold: true }).tag('Lift').lift(18, 25, 12);
       t.sec('free').tag('Start of the run').straight(8, { dy: -0.5 }).turn(-160, 12, { dy: -3 });
       t.tag('Kreisel').helix(1.0, 10, -5, 1);
-      t.tag('S-bends').turn(-90, 14, { dy: -1.5 }).turn(120, 12, { dy: -2 }).turn(-130, 11, { dy: -2 });
-      t.sec('brake', { speed: 11, decel: 4 }).straight(3).sec('free').tag('Horseshoe').turn(180, 12, { dy: -1.5 });
-      t.sec('brake', { speed: 4 }).straight(16);
+      t.tag('S-bends').turn(-90, 14, { dy: -1.5 }).turn(120, 12, { dy: -2 }).turn(-50, 11, { dy: -1 }).turn(-35, 13, { dy: -1 }).turn(70, 13, { dy: -1.5 }).turn(-35, 13, { dy: -1 }).straight(10, { dy: -0.3 });
+      t.sec('brake', { speed: 10, decel: 4 }).straight(15, { dy: -0.2 }).sec('free').tag('Horseshoe').turn(-180, 7.6, { dy: -1 });
+      t.sec('brake', { speed: 4 }).straight(6);
       t.sec('powered', { speed: 2.5 });
-      return t.home({ approach: 14 });
+      return t.home({ approach: 8 });
     },
   },
   {
@@ -277,11 +277,11 @@ export const TRACK_RIDES = [
     layout() {
       const t = new Turtle(0, 1.5, 0, 0);
       t.sec('station', { speed: 2, stop: 10 }).tag('Tyrolean station').straight(22);
-      t.sec('boost', { speed: 9 }).tag('Into the mountain').turn(-90, 14, { dy: 4 }).env('tunnel').straight(30, { dy: 2 });
+      t.sec('boost', { speed: 9 }).tag('Into the mountain').turn(-90, 14, { dy: 4 }).env('tunnel').straight(50, { dy: 2 });
       t.tag('Enzian distillery').turn(-160, 12).env('open');
-      t.sec('free').tag('Alpine swoops').drop(5, { angle: 22, rt: 14, rb: 16 }).turn(120, 13, { dy: 1 }).hill(3, { angle: 16, rc: 12, rv: 14 });
-      t.sec('boost', { speed: 10 }).turn(-170, 12, { dy: 1 }).env('tunnel').straight(24, { dy: -2 }).env('open');
-      t.sec('free').turn(130, 14, { dy: -1 });
+      t.sec('free').tag('Alpine swoops').drop(5, { angle: 22, rt: 14, rb: 16 }).straight(20).turn(120, 13, { dy: 1 }).hill(3, { angle: 16, rc: 12, rv: 14 }).straight(15);
+      t.sec('boost', { speed: 10 }).turn(-170, 12, { dy: 1 }).env('tunnel').straight(33.15, { dy: -2 }).env('open');
+      t.sec('free').turn(30, 14).turn(-90, 12, { dy: -1 });
       t.sec('brake', { speed: 4 }).straight(14);
       t.sec('powered', { speed: 3 });
       return t.home({ approach: 14 });
@@ -296,15 +296,15 @@ export const TRACK_RIDES = [
     layout() {
       const t = new Turtle(0, 1.0, 0, 0);
       t.sec('station', { speed: 1.5, stop: 10 }).tag('Saw mill landing').straight(22);
-      t.sec('powered', { speed: 2.6 }).tag('Drifting through the forest').turn(80, 16).straight(16).turn(-110, 12);
+      t.sec('powered', { speed: 2.6 }).tag('Drifting through the forest').straight(6).turn(90, 10).straight(8).turn(-180, 8).straight(24).turn(-90, 8);
       t.sec('lift', { speed: 2.4, hold: true }).tag('Conveyor lift').lift(8, 25, 8);
-      t.sec('powered', { speed: 2.6 }).tag('High channel').turn(-170, 10).straight(14);
+      t.sec('powered', { speed: 2.6 }).tag('High channel').straight(20).turn(180, 7).straight(4);
       t.sec('free').tag('Second drop').drop(6.5, { angle: 30, rt: 8, rb: 12 });
-      t.sec('splash', { speed: 2.6, decel: 8 }).straight(6).sec('powered', { speed: 2.6 }).turn(120, 14);
+      t.sec('splash', { speed: 2.6, decel: 8 }).straight(6).sec('powered', { speed: 2.6 }).straight(2);
       t.sec('lift', { speed: 2.4, hold: true }).tag('Up to the big one').lift(14, 25, 8);
-      t.sec('powered', { speed: 2.4 }).straight(10).turn(160, 8);
+      t.sec('powered', { speed: 2.4 }).straight(4).turn(-180, 7);
       t.sec('free').tag('Big drop').drop(13.5, { angle: 42, rt: 8, rb: 16 });
-      t.sec('splash', { speed: 2.8, decel: 10 }).straight(8).sec('powered', { speed: 2.6 }).turn(-120, 16);
+      t.sec('splash', { speed: 2.8, decel: 10 }).straight(8).sec('powered', { speed: 2.6 }).straight(57, { dy: -2 }).turn(-90, 10).straight(22).turn(-90, 10);
       return t.home({ approach: 16 });
     },
   },
@@ -337,8 +337,8 @@ export const TRACK_RIDES = [
       t.sec('station', { speed: 1.2, stop: 10 }).tag('Leonardo’s workshop').straight(18);
       t.sec('powered', { speed: 1.6 }).tag('Take off — pedal!').straight(10, { dy: 2 }).turn(90, 9).straight(14);
       t.tag('Over the piazza').turn(-100, 8, { dy: 1 }).straight(10).turn(-80, 8);
-      t.tag('Past the bell tower').straight(16, { dy: -1 }).turn(-90, 9).straight(8);
-      t.tag('Gliding home').turn(180, 7, { dy: -2 }).straight(6);
+      t.tag('Past the bell tower').straight(26, { dy: -1 }).turn(-90, 9).straight(8);
+      t.tag('Gliding home').straight(62, { dy: -2 }).turn(-180, 6.85);
       return t.home({ approach: 14 });
     },
   },
@@ -353,9 +353,9 @@ export const TRACK_RIDES = [
       t.sec('station', { speed: 1.0, stop: 10 }).tag('The castle gate').straight(14);
       t.env('dark').sec('powered', { speed: 1.4 }).tag('The great hall').straight(8).turn(90, 5).straight(8);
       t.tag('The portrait gallery').turn(-90, 5).straight(10).turn(-90, 5);
-      t.tag('Down into the crypt').straight(6).turn(180, 4).straight(6);
-      t.tag('The phantom banquet').turn(90, 5).straight(8).turn(90, 5);
-      t.tag('Out of the curse').straight(4).env('open');
+      t.tag('Down into the crypt').straight(18).turn(-90, 5).straight(6);
+      t.tag('The phantom banquet').turn(90, 5).turn(-90, 5).straight(4);
+      t.tag('Out of the curse').straight(2).env('open').straight(32).turn(-90, 5).straight(10).turn(-90, 5);
       return t.home({ approach: 10 });
     },
     scenery: 'ghosts',
@@ -369,11 +369,11 @@ export const TRACK_RIDES = [
     layout() {
       const t = new Turtle(0, 0.5, 0, 0);
       t.sec('station', { speed: 1.0, stop: 10 }).tag('Snorri’s harbour').straight(12);
-      t.env('dark').sec('powered', { speed: 1.3 }).tag('Diving down').turn(90, 4).straight(8).turn(-90, 4);
-      t.tag('The jellyfish garden').straight(10).turn(-90, 4).straight(4).turn(-90, 4);
-      t.tag('Coral reef').straight(10).turn(90, 4).straight(4).turn(90, 4);
-      t.tag('Sunken treasure').straight(8).env('open');
-      return t.home({ approach: 10 });
+      t.env('dark').sec('powered', { speed: 1.3 }).tag('Diving down').turn(-90, 4).straight(10).turn(90, 4);
+      t.tag('The jellyfish garden').straight(14).turn(90, 4).straight(6).turn(90, 4);
+      t.tag('Coral reef').straight(10).turn(-90, 4).straight(4).turn(90, 4);
+      t.tag('Sunken treasure').straight(10).env('open').straight(12.5).turn(180, 4);
+      return t.home({ approach: 6 });
     },
     scenery: 'underwater',
   },
@@ -406,10 +406,10 @@ export const TRACK_RIDES = [
       t.sec('powered', { speed: 2.2 }).tag('The burning warehouses').turn(-150, 9).straight(18).turn(150, 9);
       t.tag('Pirate treasure').straight(16).turn(-90, 10);
       t.sec('free').tag('Second drop').drop(1.7, { angle: 20, rt: 6, rb: 6 }).sec('splash', { speed: 2.4, decel: 6 }).straight(4);
-      t.sec('powered', { speed: 2.2 }).turn(-160, 10);
+      t.sec('powered', { speed: 2.2 }).turn(-90, 10).straight(44).env('open').straight(6).turn(-90, 10);
       t.sec('lift', { speed: 2, hold: true }).tag('Back to the harbour').straight(16, { dy: 3.4, e: 'linear' });
-      t.sec('powered', { speed: 2.2 }).env('open');
-      return t.home({ approach: 16 });
+      t.sec('powered', { speed: 2.2 }).straight(95).turn(-180, 7.9);
+      return t.home({ approach: 10 });
     },
     scenery: 'batavia',
   },
