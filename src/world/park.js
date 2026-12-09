@@ -17,7 +17,7 @@ export class Grid {
   free(x, z, r) { for (let dz = -r; dz <= r; dz += this.cell) for (let dx = -r; dx <= r; dx += this.cell) { if (dx * dx + dz * dz > r * r) continue; if (this.get(x + dx, z + dz)) return false; } return true; }
 }
 export const grid = new Grid();
-export const WX = { rain: 0, px: 1e9, pz: 0 }; // set by the weather each frame; the crowd opens umbrellas and hurries in rain
+export const WX = { rain: 0, px: 1e9, pz: 0, cx: 0, cz: 0 }; // set by the weather each frame; the crowd opens umbrellas and hurries in rain
 
 export function inPark(x, z) { const nx = (x - 40) / 620, nz = (z + 20) / 530; return nx * nx + nz * nz < 1; }
 export function lakeR(a) { return LAKE.r * (1 + 0.18 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5 + 2)); }
@@ -172,7 +172,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   park.userData.globes = globeM;
 
   // --- crowd
-  const crowd = makeCrowd(park, pathPts, quality === 'low' ? 450 : quality === 'medium' ? 900 : 1600);
+  const crowd = makeCrowd(park, pathPts, quality === 'low' ? 450 : quality === 'medium' ? 900 : 1600, quality);
   tickers.push((dt, t) => crowd.update(dt, t));
 
   // --- parking & distant villages (Rust) for the horizon
@@ -243,7 +243,7 @@ function instTrees(parent, trees, tickers) {
   tickers?.push((dt) => { TREE_WIND.value += dt; });
 }
 
-function makeCrowd(parent, pathPts, N) {
+function makeCrowd(parent, pathPts, N, QUALITY) {
   const r = rng(99);
   // jointed guests: torso, head, hair, two legs and two arms that swing as they walk; some kids carry balloons
   const torsoG = new THREE.CapsuleGeometry(0.2, 0.42, 1, 6); torsoG.scale(1, 1, 0.7); torsoG.translate(0, 1.2, 0);
@@ -268,11 +268,21 @@ function makeCrowd(parent, pathPts, N) {
     ag.push({ p, t: r() * (pts.length - 1), dir: r() < 0.5 ? 1 : -1, off: (r() - 0.5) * 7, v: (kid ? 1.4 : 1.1) + r() * 0.5, s: kid ? 0.62 : 0.9 + r() * 0.2, ph: r() * 9, pause: 0, balloon: kid && r() < 0.45,
       plaza, x: plaza ? plaza.c[0] + (r() - 0.5) * 30 : 0, z: plaza ? plaza.c[1] + (r() - 0.5) * 30 : 0, tx: 0, tz: 0, hd: 0 });
     if (plaza) { const a = ag[ag.length - 1]; a.tx = a.x; a.tz = a.z; }
-    torso.setColorAt(i, c.setHex(sh)); armL.setColorAt(i, c.setHex(r() < 0.6 ? sh : sk)); armR.setColorAt(i, c); head.setColorAt(i, c.setHex(sk));
-    legL.setColorAt(i, c.setHex(pa)); legR.setColorAt(i, c); hair.setColorAt(i, c.setHex(hairs[Math.floor(r() * hairs.length)]));
-    balloon.setColorAt(i, c.setHSL(r(), 0.85, 0.55));
-    { const a = ag[ag.length - 1]; a.umb = !a.balloon && r() < 0.6; umb.setColorAt(i, r() < 0.35 ? c.setHex(0x1b1b22) : c.setHSL(r(), 0.7, 0.45)); }
+    { const a = ag[ag.length - 1]; const K = (cc) => [cc.r, cc.g, cc.b];
+      a.cSh = K(c.setHex(sh)); a.cArm = K(c.setHex(r() < 0.6 ? sh : sk)); a.cSk = K(c.setHex(sk)); a.cPa = K(c.setHex(pa)); a.cHair = K(c.setHex(hairs[Math.floor(r() * hairs.length)])); a.cBal = K(c.setHSL(r(), 0.85, 0.55));
+      a.umb = !a.balloon && r() < 0.6; a.cUmb = K(r() < 0.35 ? c.setHex(0x1b1b22) : c.setHSL(r(), 0.7, 0.45)); }
   }
+  // far guests: one 24-triangle body and a 12-triangle head each, instead of seven jointed capsules
+  const farBodyG = (() => { const a = new THREE.BoxGeometry(0.44, 0.66, 0.28).translate(0, 1.2, 0).toNonIndexed(), b = new THREE.BoxGeometry(0.34, 0.9, 0.24).translate(0, 0.45, 0).toNonIndexed();
+    const g = new THREE.BufferGeometry(); const cat = (k) => { const A = a.attributes[k].array, B = b.attributes[k].array, o = new Float32Array(A.length + B.length); o.set(A); o.set(B, A.length); return o; };
+    g.setAttribute('position', new THREE.BufferAttribute(cat('position'), 3)); g.setAttribute('normal', new THREE.BufferAttribute(cat('normal'), 3));
+    const n = a.attributes.position.count, vc = new Float32Array(n * 6); vc.fill(1, 0, n * 3); vc.fill(0.3, n * 3); g.setAttribute('color', new THREE.BufferAttribute(vc, 3)); return g; })();
+  const farBody = new THREE.InstancedMesh(farBodyG, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), N), farHead = mk(new THREE.BoxGeometry(0.24, 0.27, 0.24).translate(0, 1.67, 0));
+  farBody.frustumCulled = farHead.frustumCulled = false; parent.add(farBody, farHead);
+  const ALL = [torso, head, hair, legL, legR, armL, armR, balloon, string, umb, umbStick, farBody, farHead];
+  for (const im of ALL) { im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
+  const setC = (im, i, k) => { const A = im.instanceColor.array; A[i * 3] = k[0]; A[i * 3 + 1] = k[1]; A[i * 3 + 2] = k[2]; };
+  const NEAR2 = (QUALITY === 'ultra' ? 130 : QUALITY === 'high' ? 85 : 55) ** 2, GONE2 = 520 ** 2;
   torso.castShadow = true; // one shadow caster per guest is enough to ground them
   for (const im of [torso, head, hair, legL, legR, armL, armR, balloon, string]) im.frustumCulled = false;
   parent.add(torso, head, hair, legL, legR, armL, armR, balloon, string);
@@ -282,8 +292,9 @@ function makeCrowd(parent, pathPts, N) {
     agents: ag,
     update(dt, t) {
       const wet = WX.rain > 0.25 ? 1 : 0;
-      for (let i = 0; i < N; i++) {
-        const a = ag[i]; let dx, dz;
+      let i = 0, fi = 0;
+      for (let ai = 0; ai < N; ai++) {
+        const a = ag[ai]; let dx, dz;
         if (a.plaza) { // stroll between random spots around the plaza, stopping now and then
           const ex = a.tx - a.x, ez = a.tz - a.z, el = Math.hypot(ex, ez);
           if (a.pause > 0) a.pause -= dt;
@@ -305,15 +316,19 @@ function makeCrowd(parent, pathPts, N) {
         const walking = a.pause <= 0; const ph = t * 6.5 * a.v + a.ph; const sw = walking ? Math.sin(ph) * 0.55 : 0;
         const bob = walking ? Math.abs(Math.cos(ph)) * 0.045 : 0;
         q.setFromAxisAngle(up, Math.atan2(dx * a.dir, dz * a.dir)); sc.set(a.s, a.s, a.s);
-        pos.y = bob; base.compose(pos, q, sc); torso.setMatrixAt(i, base);
+        pos.y = bob; base.compose(pos, q, sc);
+        { const cx = pos.x - WX.cx, cz = pos.z - WX.cz, d2 = cx * cx + cz * cz;
+          if (d2 > NEAR2) { if (d2 < GONE2) { farBody.setMatrixAt(fi, base); farHead.setMatrixAt(fi, base); setC(farBody, fi, a.cSh); setC(farHead, fi, a.cSk); fi++; } continue; } }
+        torso.setMatrixAt(i, base); setC(torso, i, a.cSh); setC(head, i, a.cSk); setC(hair, i, a.cHair); setC(legL, i, a.cPa); setC(legR, i, a.cPa); setC(armL, i, a.cArm); setC(armR, i, a.cArm); setC(balloon, i, a.cBal); setC(umb, i, a.cUmb);
         loc.makeTranslation(0, 1.66, 0); m.multiplyMatrices(base, loc); head.setMatrixAt(i, m); loc.makeTranslation(0, 1.69, -0.01); m.multiplyMatrices(base, loc); hair.setMatrixAt(i, m);
         limb(legL, i, -0.1, 0.9, sw); limb(legR, i, 0.1, 0.9, -sw);
         limb(armL, i, -0.26, 1.44, -sw * 0.8); const up2 = wet && a.umb; limb(armR, i, 0.26, 1.44, a.balloon ? -0.9 : up2 ? -1.5 : sw * 0.8);
         if (up2) { loc.makeTranslation(0.2, 2.2, 0.28); m.multiplyMatrices(base, loc); umb.setMatrixAt(i, m); umbStick.setMatrixAt(i, m); } else { umb.setMatrixAt(i, zero); umbStick.setMatrixAt(i, zero); }
         if (a.balloon) { loc.makeTranslation(0.3, 1.0, -0.42); m.multiplyMatrices(base, loc); string.setMatrixAt(i, m); loc.makeTranslation(0.3 + Math.sin(t + a.ph) * 0.05, 2.35, -0.42); m.multiplyMatrices(base, loc); balloon.setMatrixAt(i, m); }
         else { balloon.setMatrixAt(i, zero); string.setMatrixAt(i, zero); }
+        i++;
       }
-      for (const im of [torso, head, hair, legL, legR, armL, armR, balloon, string, umb, umbStick]) im.instanceMatrix.needsUpdate = true;
+      for (const im of ALL) { const far = im === farBody || im === farHead; im.count = far ? fi : i; im.visible = im.count > 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
     },
   };
 }

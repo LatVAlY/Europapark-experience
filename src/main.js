@@ -402,7 +402,7 @@ async function boot() {
     const riding = state.mode === 'ride' ? state.ride : null;
     pollPad(dt, riding);
     if (document.body.dataset.mode !== state.mode) document.body.dataset.mode = state.mode;
-    avatar.root.visible = state.mode === 'walk' && state.tp; WX.rain = weather.state.rain; WX.px = state.mode === 'walk' ? player.pos.x : 1e9; WX.pz = player.pos.z;
+    avatar.root.visible = state.mode === 'walk' && state.tp; WX.rain = weather.state.rain; WX.cx = camera.position.x; WX.cz = camera.position.z; WX.px = state.mode === 'walk' ? player.pos.x : 1e9; WX.pz = player.pos.z;
     for (const r of rides) { r.near = r.cars[0].position.distanceToSquared(camera.position) < 200 * 200; r.update(dt, t, riding === r);
       if (r.lodMeshes?.length) { const far = riding !== r && camera.position.distanceTo(r.lodSphere.center) > r.lodSphere.radius + (r.lodFar ? 140 : 170); // hysteresis so it does not flicker at the boundary
         if (far !== r.lodFar) { r.lodFar = far; for (const o of r.lodMeshes) o.geometry = far ? o.userData.lo : o.userData.hi; } } }
