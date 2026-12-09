@@ -24,7 +24,7 @@ import { createSkyExtras } from './world/sky.js';
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const mobile = matchMedia('(pointer: coarse)').matches;
-const quality = params.get('q') || (mobile ? 'low' : 'high');
+const quality = params.get('q') || (mobile ? 'medium' : 'high'); // phones: bloom, grading and grass but no ambient occlusion; steps down by itself if slow
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const progress = async (label, f) => { $('note').textContent = label; $('bar').style.width = `${Math.round(f * 100)}%`; await nextFrame(); };
 
@@ -44,14 +44,15 @@ async function boot() {
   const sky = new Sky(); sky.scale.setScalar(20000); scene.add(sky);
   const sunDir = new THREE.Vector3();
   const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true;
-  const S = quality === 'low' ? 1024 : quality === 'high' ? 4096 : 2048; sun.shadow.mapSize.set(S, S);
+  const S = quality === 'low' ? 1024 : quality === 'high' ? 4096 : 2048; // medium and ultra: 2048 sun.shadow.mapSize.set(S, S);
   const sc = sun.shadow.camera; sc.left = -150; sc.right = 150; sc.top = 150; sc.bottom = -150; sc.near = 1; sc.far = 1200; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a6b3a, 0.7); scene.add(hemi);
   const moon = new THREE.DirectionalLight(0x8fa8ff, 0); moon.position.set(-300, 400, 200); scene.add(moon);
   scene.fog = new THREE.Fog(0xb8d0e6, 700, 5200);
   const pmrem = new THREE.PMREMGenerator(renderer); let envRT = null;
-  const post = createPost(renderer, scene, camera, quality); const extras = createSkyExtras(scene, sun);
+  const hdrOk = renderer.capabilities.isWebGL2 && !!renderer.getContext().getExtension('EXT_color_buffer_float');
+  const post = hdrOk ? createPost(renderer, scene, camera, quality) : null; const extras = createSkyExtras(scene, sun);
   let weather = null;
   const TOD = [
     { name: 'Day', elev: 50, az: 215, turb: 2.5, ray: 1.0, sunI: 3.4, hemiI: 0.8, exp: 0.7, fog: 0xa9c6e6, night: false },
@@ -366,7 +367,7 @@ async function boot() {
   const vF = new THREE.Vector3(), vR = new THREE.Vector3();
   function frame() {
     requestAnimationFrame(frame);
-    const dt = Math.min(clock.getDelta(), 1 / 20); t += dt;
+    const rawDt = clock.getDelta(), dt = Math.min(rawDt, 1 / 20); t += dt;
     const riding = state.mode === 'ride' ? state.ride : null;
     pollPad(dt, riding);
     if (document.body.dataset.mode !== state.mode) document.body.dataset.mode = state.mode;
@@ -471,7 +472,14 @@ async function boot() {
       const moment = tr ? (slow ? riding.progress() > 0.45 : riding.sim.v > riding.stats.maxV * 0.9) : riding.progress() > 0.5;
       if (moment) takePhoto(riding);
     }
-    if (post) { post.setG(riding && state.camMode === 0 ? (riding.kind === 'track' ? riding.gf.vert : riding.g ?? 1) : 1, dt); post.render(dt, sAmt); } else renderer.render(scene, camera);
+    // adaptive quality: if the device cannot hold ~22 fps, drop the cinematic pass first, then the grass
+    if (!params.has('q') && !navigator.webdriver && state.mode !== 'menu' && !document.hidden) { state.fpsT = (state.fpsT || 0) + rawDt; state.fpsN = (state.fpsN || 0) + 1;
+      if (state.fpsT > 4) { const avg = state.fpsT / state.fpsN; state.fpsT = state.fpsN = 0;
+        if (avg > 1 / 22 && (state.qStep || 0) < 2) { state.qStep = (state.qStep || 0) + 1;
+          if (state.qStep === 1 && post) { state.noPost = true; renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25)); renderer.setSize(innerWidth, innerHeight); }
+          else { state.qStep = 2; state.noPost = true; if (grass.mesh) grass.mesh.visible = false; renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); }
+          toast('<span style="font-size:.6em">Graphics lowered for smoother play</span>'); } } }
+    if (post && !state.noPost) { post.setG(riding && state.camMode === 0 ? (riding.kind === 'track' ? riding.gf.vert : riding.g ?? 1) : 1, dt); post.render(dt, sAmt); } else renderer.render(scene, camera);
   }
   // on-ride photo: a camera in front of the car looking back at the riders, like the real ride photos
   const photoCam = new THREE.PerspectiveCamera(50, 16 / 9, 0.1, 3000); const idQ = new THREE.Quaternion();

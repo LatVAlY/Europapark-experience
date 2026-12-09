@@ -8,7 +8,7 @@ const hash = (x, z, k) => { const s = Math.sin(x * 127.1 + z * 311.7 + k * 74.7)
 
 export function createGrass(scene, quality) {
   if (quality === 'low') return { update() {} };
-  const R = quality === 'ultra' ? 46 : 36, PER = quality === 'ultra' ? 12 : 9, N = Math.ceil(Math.PI * R * R * PER);
+  const R = quality === 'ultra' ? 46 : quality === 'medium' ? 24 : 36, PER = quality === 'ultra' ? 12 : quality === 'medium' ? 7 : 9, N = Math.ceil(Math.PI * R * R * PER);
   // one blade: 4 segments, tapering to a point, bent slightly forward; colour darkens to the root
   const seg = 4, pos = [], colr = [], idx = [];
   for (let i = 0; i <= seg; i++) { const f = i / seg, w = 0.04 * (1 - f * 0.92), y = f, z = f * f * 0.18;

@@ -155,7 +155,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   park.userData.globes = globeM;
 
   // --- crowd
-  const crowd = makeCrowd(park, pathPts, quality === 'low' ? 450 : 1600);
+  const crowd = makeCrowd(park, pathPts, quality === 'low' ? 450 : quality === 'medium' ? 900 : 1600);
   tickers.push((dt, t) => crowd.update(dt, t));
 
   // --- parking & distant villages (Rust) for the horizon
