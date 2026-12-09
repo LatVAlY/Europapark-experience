@@ -62,6 +62,8 @@ inversions); they are not surveyed copies.
 - **On-ride photo:** at each ride's big moment, a camera in front of the car snaps the riders. The photo appears on the end card, ready to save, like the real ride photos.
 - **Simulator physics:** in the front seat your head is a mass on springs inside the car, driven by the real G-forces from the ride physics. It leans out in curves, sinks in valleys, floats in airtime and pitches under launches and brakes, overshooting and settling like a real neck. Steel tracks hum and wooden tracks knock at every rail joint, harder with speed. Above about 3 G the colour drains and the view tunnels in (grey-out). A gamepad rumbles with the track.
 - **Walking:** you speed up and slow down instead of stopping dead, can jump (Space) and dip slightly on landing.
+- **Ride entrances:** every attraction has a stone gate with its name, a wait-time board (longest for the big coasters), a switchback queue of steel railings with guests waiting in it, and a paved walkway to the nearest promenade.
+- **Grass:** individual blades on the lawns around you, swaying in the wind, never on paths, plazas or queues. Tree trunks are solid, so you walk around them.
 - **Nature:** broadleaf trees built from several soft foliage clumps and firs with tiered, star-shaped branches, all swaying in the wind. Trees keep clear of the ride tracks.
 - **Night:** strings of bulbs along the coaster and monorail rails light up at night.
 - **Guests:** jointed figures that swing their arms and legs as they walk the paths and stroll around the plazas. Some children carry balloons.

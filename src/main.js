@@ -12,6 +12,8 @@ import { TRACK_RIDES } from './rides/defs.js';
 import { FLAT_RIDES } from './rides/flats.js';
 import { Ride, RIDE_LIGHTS } from './rides/ride.js';
 import { RiderBody, readPad, rumble } from './core/body.js';
+import { buildEntrances } from './world/queues.js';
+import { createGrass } from './world/grass.js';
 import { createPost } from './core/post.js';
 import { createSkyExtras } from './world/sky.js';
 
@@ -83,6 +85,7 @@ async function boot() {
   const flats = FLAT_RIDES.map((d) => new d.cls(d, scene));
   await progress('Planting trees and opening the shops…', 0.7);
   park = buildPark(scene, { rides, flats, quality, renderer, sunDir });
+  const grass = createGrass(scene, quality);
   applyTod(state.tod);
   await progress('Calling the guests in…', 0.9);
   const all = [...rides, ...flats];
@@ -93,8 +96,8 @@ async function boot() {
     // walk out of buildings / water if needed
     for (let k = 0; k < 30 && (grid.get(p.x, p.z) === 4 || grid.get(p.x, p.z) === 3); k++) p.add(new THREE.Vector3(p.x - face.x, 0, p.z - face.z).normalize().multiplyScalar(2));
     r.entrance = p; r.faceTo = face; r.area = areaById[def.area];
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 3.2, 6), M.darkMetal); post.position.set(p.x, 1.6, p.z); scene.add(post);
   }
+  buildEntrances(scene, all, grid);
   const audio = createAudio();
 
   // ---- player
@@ -378,7 +381,7 @@ async function boot() {
     // shadows follow the camera
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
     sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
-    extras.update(dt, camera);
+    extras.update(dt, camera); grass.update(dt, camera);
     // speed sensation on the rides: wider field of view and a radial blur
     const pov = riding && (state.camMode === 0 || riding.kind !== 'track');
     const spd = riding ? (riding.kind === 'track' ? riding.sim.v : riding.v || 0) : 0;

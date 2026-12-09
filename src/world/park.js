@@ -13,6 +13,7 @@ export class Grid {
   idx(x, z) { const i = Math.floor((x + this.half) / this.cell), j = Math.floor((z + this.half) / this.cell); return (i < 0 || j < 0 || i >= this.n || j >= this.n) ? -1 : j * this.n + i; }
   get(x, z) { const k = this.idx(x, z); return k < 0 ? 1 : this.a[k]; }
   mark(x, z, r, v = 1) { for (let dz = -r; dz <= r; dz += this.cell) for (let dx = -r; dx <= r; dx += this.cell) { if (dx * dx + dz * dz > r * r) continue; const k = this.idx(x + dx, z + dz); if (k >= 0 && (this.a[k] === 0 || v === 1 || v === 4)) this.a[k] = v; } }
+  pave(x, z, r) { for (let dz = -r; dz <= r; dz += this.cell) for (let dx = -r; dx <= r; dx += this.cell) { if (dx * dx + dz * dz > r * r) continue; const k = this.idx(x + dx, z + dz); if (k >= 0 && this.a[k] !== 4 && this.a[k] !== 3) this.a[k] = 2; } }
   free(x, z, r) { for (let dz = -r; dz <= r; dz += this.cell) for (let dx = -r; dx <= r; dx += this.cell) { if (dx * dx + dz * dz > r * r) continue; if (this.get(x + dx, z + dz)) return false; } return true; }
 }
 export const grid = new Grid();
@@ -138,6 +139,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     if (inside && [[5, 0], [-5, 0], [0, 5], [0, -5], [3.5, 3.5], [-3.5, -3.5], [3.5, -3.5], [-3.5, 3.5]].some(([dx, dz]) => grid.get(x + dx, z + dz) === 1)) continue; // canopies clear of ride tracks
     if (!inside && Math.hypot(x - ENTRANCE[0], z - ENTRANCE[1] - 60) < 80) continue; // keep the car park clear
     (r() < (inside ? 0.3 : 0.55) ? trees.conifer : trees.decid).push([x, z, 0.7 + r() * 0.7, r()]);
+    if (inside) grid.mark(x, z, 0, 4); // trunks are solid: you walk around trees, not through them
   }
   instTrees(park, trees, tickers);
 
