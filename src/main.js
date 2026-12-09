@@ -124,6 +124,12 @@ async function boot() {
   // ---- player
   const player = { pos: new THREE.Vector3(ENTRANCE[0], 1.7, ENTRANCE[1] - 20), yaw: 0, pitch: -0.03, vy: 0, jy: 0, vel: new THREE.Vector3() };
   const avatar = createAvatar(); scene.add(avatar.root); avatar.root.visible = false; state.tp = !params.has('fp'); state.camD = 4.2;
+  // wind streaks rushing past the front seat at speed
+  const streak = (() => { const N = 70, pos = new Float32Array(N * 6), seed = []; for (let i = 0; i < N; i++) { const a = Math.random() * 6.283, rr = 1.6 + Math.random() * 3.4; seed.push([Math.cos(a) * rr, Math.sin(a) * rr * 0.7 + 0.3, -Math.random() * 34]); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    const m = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, fog: false })); m.frustumCulled = false; m.visible = false; m.userData.keep = true; camera.add(m); scene.add(camera);
+    return { m, update(v, dt, on) { const o = on ? clamp((v - 17) / 22, 0, 1) * 0.22 : 0; m.material.opacity = damp(m.material.opacity, o, 4, dt); m.visible = m.material.opacity > 0.004; if (!m.visible) return;
+      const len = 0.25 + v * 0.045; for (let i = 0; i < N; i++) { const q = seed[i]; q[2] += v * dt; if (q[2] > 1.5) q[2] -= 35.5; pos[i * 6] = pos[i * 6 + 3] = q[0]; pos[i * 6 + 1] = pos[i * 6 + 4] = q[1]; pos[i * 6 + 2] = q[2]; pos[i * 6 + 5] = q[2] - len; } g.attributes.position.needsUpdate = true; } }; })();
   const body = new RiderBody(); const gp = { x: 0, y: 0, lx: 0, ly: 0, run: false, prev: [] };
   const keys = new Set();
   const fly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: -0.4 };
@@ -441,12 +447,13 @@ async function boot() {
       camera.position.copy(fly.pos); camera.up.set(0, 1, 0);
     } else if (riding) {
       state.rideT += dt; rideCamera(riding, dt, t);
+      streak.update(riding.kind === 'track' ? riding.sim.v : 0, dt, state.camMode === 0 && !riding.inDark && quality !== 'low');
       if (riding.kind === 'track') {
         if (riding.sim.laps > riding.startLaps) endRide();
         const st = riding.sim; const sec = st.secs ? null : null; void sec;
         const secType = (() => { let cur = st.secs[st.secs.length - 1]; for (const x of st.secs) { if (x.s <= st.s) cur = x; else break; } return cur.type; })();
         const wet = ['trough', 'river'].includes(riding.def.track) || riding.def.vehicle === 'boat';
-        audio.ride({ v: st.v, lift: secType === 'lift' && !wet, launch: secType === 'launch', brake: secType === 'brake', wood: riding.def.track === 'wood', water: wet && secType !== 'free', dark: riding.inDark }, dt);
+        audio.ride({ v: st.v, lift: secType === 'lift' && !wet, launch: secType === 'launch', brake: secType === 'brake', wood: riding.def.track === 'wood', water: wet && secType !== 'free', dark: riding.inDark, g: riding.gf.vert, lat: riding.gf.lat }, dt);
         state.screamCd -= dt; if (riding.gf.vert < 0.35 && st.v > 12 && state.screamCd < 0) { audio.scream(3); state.screamCd = 6; }
         if (secType === 'launch' && st.v < 3 && state.screamCd < 2) { audio.scream(2); state.screamCd = 6; }
         riding.onSplash = (v) => { audio.splash(v); post?.flash(Math.min(0.12, v * 0.01)); };
@@ -461,7 +468,7 @@ async function boot() {
       if (state.infoT > 0) { state.infoT -= dt; if (state.infoT < 1) $('info').style.opacity = Math.max(0, state.infoT); if (state.infoT <= 0) hide('info'); }
       if (state.ended) { state.endT -= dt; if (state.endT <= 0) { state.ended = false; leaveRide(); } }
     }
-    if (!riding) { audio.ride(null, dt); renderer.toneMappingExposure = damp(renderer.toneMappingExposure, state.baseExp, 3, dt); }
+    if (!riding) { streak.update(0, dt, false); audio.ride(null, dt); renderer.toneMappingExposure = damp(renderer.toneMappingExposure, state.baseExp, 3, dt); }
     camera.getWorldDirection(camFwd);
 
     // area tracking + music
