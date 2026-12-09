@@ -226,8 +226,14 @@ async function boot() {
     { const first = !pass.rides[r.id]; const e = pass.rides[r.id] || (pass.rides[r.id] = { n: 0, maxV: 0, maxG: 0 }); e.n++; e.maxV = Math.max(e.maxV, Math.round(state.pkV || 0)); e.maxG = Math.max(e.maxG, +(state.pkG || 1).toFixed(1)); savePass(); const n = passCount();
       $('endtxt').innerHTML = $('endtxt').textContent + `<br><span style="opacity:.85">Peak ${(state.pkG || 1).toFixed(1)} G · lightest ${(state.loG ?? 1).toFixed(1)} G · your top speed ${Math.round(state.pkV || 0)} km/h</span><br><b style="color:#ffd23f">${first ? 'New stamp! ' : ''}Passport: ${n} of ${all.length} attractions${n === all.length ? ' — the whole park!' : ''}</b>`; buildGuide(); }
     if (state.photo) { $('photo').src = state.photo; $('photo').style.display = 'block'; $('bPhoto').href = state.photo; $('bPhoto').style.display = ''; } else { $('photo').style.display = 'none'; $('bPhoto').style.display = 'none'; }
+    { const n = nextRide(r); $('bNext').textContent = n ? `Next: ${n.name}` : 'Next ride'; }
     $('end').classList.remove('hidden'); state.endT = state.photo ? 14 : 10;
   }
+  // the next attraction to suggest: headline coasters first, then anything not yet stamped in the passport
+  const FEATURED = ['bluefire', 'silverstar', 'voltron', 'wodan', 'eurosat', 'euromir', 'poseidon', 'atlantica', 'arthur', 'matterhorn'];
+  const nextRide = (not) => { const order = [...FEATURED.map((id) => all.find((r) => r.id === id)).filter(Boolean), ...all]; return order.find((r) => r !== not && !pass.rides[r.id]) || order.find((r) => r !== not); };
+  $('bNext').onclick = () => { const n = nextRide(state.ride); state.ended = false; leaveRide(true); board(n); };
+  $('bRide').onclick = () => { state.joinNet(); startAudio(); enterWalk(); const n = nextRide(); board(n); toast(`${n.name}<br><span style="font-size:.55em">Hold on tight! Drag to look around</span>`); };
   $('bAgain').onclick = () => { const r = state.ride; state.ended = false; board(r); };
   $('bLeave').onclick = () => { state.ended = false; leaveRide(); };
   $('bWalk').onclick = () => { state.joinNet(); startAudio(); enterWalk(); toast('Willkommen! Welcome to the park<br><span style="font-size:.55em">Walk with WASD · G for the ride guide · M for the map</span>'); };
