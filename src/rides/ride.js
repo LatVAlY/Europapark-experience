@@ -89,10 +89,10 @@ export class Ride {
     const tr = this.track, gap = 3, n = Math.floor(tr.length / gap) * 2; const f = tr.frame(), m = new THREE.Matrix4(), p = new THREE.Vector3();
     const c = new THREE.Color(d.lightColor ?? (d.vehicle === 'boat' ? 0x6ad0ff : 0xffe2a8));
     const mat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: c, emissiveIntensity: 0 });
-    const im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.13, 6, 4), mat, n); let k = 0;
+    const im = new THREE.InstancedMesh(new THREE.SphereGeometry(0.07, 6, 4), mat, n); let k = 0;
     const side = st === 'suspended' ? 1.1 : st === 'mono' ? 0.5 : 0.95, dy = st === 'suspended' ? 0.4 : -0.25;
     for (let s = 0; s < tr.length && k < n; s += gap) { tr.sample(s, f); for (const sx of [-side, side]) { p.copy(f.pos).addScaledVector(f.right, sx).addScaledVector(f.up, dy); m.makeTranslation(p.x, p.y, p.z); im.setMatrixAt(k++, m); } }
-    im.count = k; im.userData.keep = true; im.frustumCulled = false; this.group.add(im); RIDE_LIGHTS.push(mat);
+    im.count = k; im.userData.keep = true; im.frustumCulled = false; this.group.add(im); mat.userData.mesh = im; RIDE_LIGHTS.push(mat);
   }
   waterStrip(a, b, w, y, river = false) {
     const geo = sweep(this.track, [[-w / 2, y], [w / 2, y]], { from: a, to: b, step: 1.5, closedProfile: false, uScale: 0.12 });

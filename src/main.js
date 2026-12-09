@@ -16,6 +16,7 @@ import { buildEntrances } from './world/queues.js';
 import { createWeather, WEATHER } from './world/weather.js';
 import { createAvatar } from './world/avatar.js';
 import { createNet } from './net/net.js';
+import { runPadPage } from './net/padpage.js';
 import { createGrass } from './world/grass.js';
 import { createPost } from './core/post.js';
 import { createSkyExtras } from './world/sky.js';
@@ -65,7 +66,7 @@ async function boot() {
     const u = sky.material.uniforms; u.sunPosition.value.copy(sunDir); u.turbidity.value = T.turb; u.rayleigh.value = T.ray; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.85;
     sun.intensity = T.sunI; sun.color.set(i === 1 ? 0xffc890 : 0xfff4e6); hemi.intensity = T.hemiI; hemi.color.set(T.night ? 0x5a70b0 : 0xcfe3ff); moon.intensity = T.night ? 0.9 : 0;
     for (const m of NIGHT_MATS) m.emissiveIntensity = T.night ? 1.3 : i === 1 ? 0.15 : 0;
-    for (const m of RIDE_LIGHTS) m.emissiveIntensity = T.night ? 3 : i === 1 ? 0.6 : 0;
+    for (const m of RIDE_LIGHTS) { m.emissiveIntensity = T.night ? 3 : i === 1 ? 0.6 : 0; if (m.userData.mesh) m.userData.mesh.visible = m.emissiveIntensity > 0; } // bulbs are hidden by day: unlit they read as black balls
     scene.fog.color.set(T.fog); state.baseExp = T.exp; state.night = T.night;
     sky.visible = !T.night; scene.background = T.night ? new THREE.Color(0x070b18) : null;
     if (envRT) envRT.dispose();
@@ -232,7 +233,9 @@ async function boot() {
   // ---- multiplayer: other visitors, name entry and chat
   const chatLine = (who, text, mine) => { const d = document.createElement('div'); if (who) { const b = document.createElement('b'); b.textContent = who + ': '; d.appendChild(b); d.appendChild(document.createTextNode(text)); } else { const i = document.createElement('i'); i.textContent = text; d.appendChild(i); }
     const log = $('chatLog'); log.appendChild(d); while (log.children.length > 8) log.firstChild.remove(); setTimeout(() => d.classList.add('old'), 9000); if (who && !mine) audio.click?.(0.05, 880); };
-  const net = createNet({ scene, onChat: chatLine, onStatus: ({ online, count }) => { $('online').textContent = online ? `● ${count} in the park` : ''; $('tChat').style.display = online ? '' : 'none'; } });
+  const showCode = (code) => { let el = $('padCode'); if (!code) { el?.remove(); return; } if (!el) { el = document.createElement('div'); el.id = 'padCode'; el.style.cssText = 'position:fixed;z-index:40;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(16,22,36,.94);border:1px solid rgba(255,210,63,.6);border-radius:18px;padding:22px 30px;text-align:center;max-width:min(460px,90vw)'; document.body.appendChild(el); el.onclick = () => el.remove(); }
+    el.innerHTML = `<div style="font:600 22px Georgia,serif;color:#ffd23f">Phone as controller</div><div style="margin:10px 0 4px">On your phone open</div><div style="font-size:15px;overflow-wrap:anywhere"><b>${location.origin}${location.pathname}?pad</b></div><div style="margin:12px 0 2px">and type this code</div><div style="font:700 54px system-ui;letter-spacing:.2em">${code}</div><div style="opacity:.6;font-size:12px">click to close</div>`; };
+  const net = createNet({ scene, onCode: showCode, onKey: (code, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code })), onChat: chatLine, onStatus: ({ online, count }) => { $('online').textContent = online ? `● ${count} in the park` : ''; $('tChat').style.display = online ? '' : 'none'; } });
   const openChat = () => { $('chat').classList.add('open'); keys.clear(); document.exitPointerLock?.(); $('chatIn').focus(); };
   const closeChat = () => { $('chat').classList.remove('open'); $('chatIn').blur(); };
   $('chatIn').addEventListener('keydown', (e) => { e.stopPropagation(); if (e.code === 'Enter') { const v = $('chatIn').value.trim(); if (v) net.chat(v); $('chatIn').value = ''; closeChat(); } else if (e.code === 'Escape') closeChat(); });
@@ -258,6 +261,7 @@ async function boot() {
     if (k === 'KeyT') applyTod((state.tod + 1) % 3);
     if (k === 'KeyN') $('tSound').click();
     if (k === 'KeyX') $('tWx').click();
+    if (k === 'KeyK') { if (!net.host()) toast('Phone controller needs the multiplayer server'); }
     if (k === 'KeyP') { state.tp = !state.tp; toast(state.tp ? 'Third person' : 'First person'); }
     if (k === 'KeyF') $('tFull').click();
     if (k === 'KeyC') cycleCam();
@@ -333,7 +337,12 @@ async function boot() {
   const PAD_KEYS = { 1: 'Escape', 2: 'KeyV', 3: 'KeyC', 4: 'KeyG', 8: 'KeyM', 12: 'KeyT', 13: 'KeyN' };
   const dz = (a) => (Math.abs(a) < 0.15 ? 0 : (a - Math.sign(a) * 0.15) / 0.85);
   function pollPad(dt, riding) {
-    const p = readPad(); if (!p) { gp.x = gp.y = 0; return; }
+    const rp = net.pad, live = performance.now() - rp.t < 700; // a paired phone works like a gamepad
+    if (live || rp.dx || rp.dy) { const kx = rp.dx * 0.006, ky = rp.dy * 0.005; rp.dx = rp.dy = 0;
+      if (state.mode === 'walk') { player.yaw -= kx; player.pitch = clamp(player.pitch - ky, -1.45, 1.45); }
+      else if (state.mode === 'fly') { fly.yaw -= kx; fly.pitch = clamp(fly.pitch - ky, -1.5, 1.5); }
+      else if (state.mode === 'ride') { state.lookYaw = clamp(state.lookYaw - kx, -2.2, 2.2); state.lookPitch = clamp(state.lookPitch - ky, -1.2, 1.2); } }
+    const p = readPad(); if (!p) { gp.x = live ? rp.x : 0; gp.y = live ? rp.y : 0; gp.run = live && rp.run; return; }
     gp.x = dz(p.axes[0] || 0); gp.y = dz(p.axes[1] || 0); const lx = dz(p.axes[2] || 0), ly = dz(p.axes[3] || 0); gp.run = !!p.buttons[7]?.pressed || !!p.buttons[10]?.pressed;
     if (state.mode === 'walk') { player.yaw -= lx * 2.6 * dt; player.pitch = clamp(player.pitch - ly * 2 * dt, -1.45, 1.45); }
     else if (state.mode === 'fly') { fly.yaw -= lx * 2 * dt; fly.pitch = clamp(fly.pitch - ly * 1.6 * dt, -1.5, 1.5); }
@@ -488,4 +497,4 @@ async function boot() {
   window.__park = { THREE, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player };
   frame();
 }
-boot().catch((e) => { console.error(e); $('note').textContent = 'Something went wrong: ' + e.message; });
+if (params.has('pad')) runPadPage(params.get('pad')); else boot().catch((e) => { console.error(e); $('note').textContent = 'Something went wrong: ' + e.message; });

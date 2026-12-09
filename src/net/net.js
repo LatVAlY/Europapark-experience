@@ -15,7 +15,8 @@ function nameTag(name) {
   const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, transparent: true })); s.scale.set(2.2, 0.41, 1); s.position.y = 2.15; s.renderOrder = 5; return s;
 }
 
-export function createNet({ scene, onChat, onStatus }) {
+export function createNet({ scene, onChat, onStatus, onCode, onKey }) {
+  const pad = { x: 0, y: 0, dx: 0, dy: 0, run: false, t: -1e9, on: false }; // input from a paired phone controller
   const others = new Map(); // id -> { av, n, tgt, yaw, speed, mode, ride }
   let ws = null, myId = 0, name = 'Guest', color = COLORS[0], sendT = 0, retry = 0, wanted = false, last = '';
   const url = (() => {
@@ -42,13 +43,17 @@ export function createNet({ scene, onChat, onStatus }) {
       else if (m.t === 'l') { const o = others.get(m.id); if (o) onChat?.('', `${o.n} left the park`); drop(m.id); status(); }
       else if (m.t === 's') { for (const a of m.ps) { const o = others.get(a[0]); if (!o) continue; o.tgt.set(a[1], a[2], a[3]); o.yaw = a[4]; o.speed = a[5]; o.mode = a[6]; o.ride = a[7]; } }
       else if (m.t === 'c') { onChat?.(m.n, m.m, m.id === myId); }
+      else if (m.t === 'code') onCode?.(m.code);
+      else if (m.t === 'padon') { pad.on = true; onChat?.('', 'Phone controller connected'); onCode?.(null); }
+      else if (m.t === 'in') { pad.x = m.x; pad.y = m.y; pad.dx += m.dx; pad.dy += m.dy; pad.run = m.run; pad.t = performance.now(); for (const [c, d] of m.k || []) onKey?.(c, d); }
       else if (m.t === 'full') { wanted = false; onChat?.('', 'The park server is full right now.'); }
     };
     ws.onclose = () => { const was = !!myId; myId = 0; for (const id of [...others.keys()]) drop(id); status(); ws = null; if (was) onChat?.('', 'Connection lost, reconnecting…'); if (wanted && retry < 8) setTimeout(connect, Math.min(15000, 1500 * 2 ** retry++)); };
     ws.onerror = () => {};
   }
   return {
-    others, colors: COLORS,
+    others, colors: COLORS, pad,
+    host() { if (ws && myId) ws.send(JSON.stringify({ t: 'host' })); return !!(ws && myId); },
     get online() { return !!myId; },
     join(n, c) { name = n || 'Guest'; color = c ?? COLORS[Math.floor(Math.random() * COLORS.length)]; wanted = true; if (!ws) connect(); },
     chat(text) { if (ws && myId && text.trim()) ws.send(JSON.stringify({ t: 'c', m: text.slice(0, 120) })); return !!(ws && myId); },

@@ -21,6 +21,8 @@ const server = http.createServer(async (req, res) => {
 const wss = new WebSocketServer({ server, maxPayload: 2048 });
 const players = new Map(); // id -> { ws, n, c, p: [x,y,z,yaw,speed,mode], ride, joined, chatT, msgN, msgT }
 let nextId = 1;
+const codes = new Map(); // pairing code -> player id
+const PAD_CODES = new Set(['KeyE', 'Space', 'Escape', 'KeyC', 'KeyV', 'ControlLeft', 'KeyG', 'KeyT', 'KeyX', 'KeyR', 'KeyM']);
 
 const clean = (s, max) => String(s ?? '').replace(/[\u0000-\u001f\u007f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 const num = (v, lo, hi) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, v)) : 0);
@@ -43,7 +45,17 @@ wss.on('connection', (ws) => {
       me.n = clean(m.n, 16) || `Guest ${id}`; me.c = num(m.c, 0, 0xffffff) | 0; me.joined = true;
       send(ws, { t: 'w', id, ps: [...players].filter(([i, p]) => i !== id && p.joined).map(([i, p]) => ({ id: i, n: p.n, c: p.c, p: p.p, ride: p.ride })) });
       broadcast({ t: 'j', id, n: me.n, c: me.c }, ws);
+    } else if (m.t === 'pad' && !me.joined && !me.padOf) { // a phone pairing as controller for a running game
+      const host = players.get(codes.get(clean(m.code, 4)));
+      if (host?.joined) { me.padOf = host; send(ws, { t: 'padok', n: host.n }); send(host.ws, { t: 'padon' }); } else send(ws, { t: 'padno' });
+    } else if (m.t === 'in' && me.padOf) {
+      const k = Array.isArray(m.k) ? m.k.slice(0, 12).filter((e) => Array.isArray(e) && PAD_CODES.has(e[0])).map((e) => [e[0], e[1] ? 1 : 0]) : [];
+      send(me.padOf.ws, { t: 'in', x: num(m.x, -1, 1), y: num(m.y, -1, 1), dx: num(m.dx, -400, 400), dy: num(m.dy, -400, 400), run: !!m.run, k });
     } else if (!me.joined) { return; }
+    else if (m.t === 'host') { // this game asks for a pairing code to show on the big screen
+      if (!me.code) { do { me.code = String(Math.floor(1000 + Math.random() * 9000)); } while (codes.has(me.code)); codes.set(me.code, id); }
+      send(ws, { t: 'code', code: me.code });
+    }
     else if (m.t === 'p' && Array.isArray(m.p)) {
       me.p = [num(m.p[0], -2000, 2000), num(m.p[1], -50, 600), num(m.p[2], -2000, 2000), num(m.p[3], -10, 10), num(m.p[4], 0, 80), num(m.p[5], 0, 2) | 0].map((v) => Math.round(v * 100) / 100);
       me.ride = clean(m.ride, 24); me.dirty = true;
@@ -52,7 +64,7 @@ wss.on('connection', (ws) => {
       const text = clean(m.m, 120); if (text) broadcast({ t: 'c', id, n: me.n, m: text });
     }
   });
-  ws.on('close', () => { players.delete(id); if (me.joined) broadcast({ t: 'l', id }); });
+  ws.on('close', () => { players.delete(id); if (me.code) codes.delete(me.code); if (me.joined) broadcast({ t: 'l', id }); });
   ws.on('error', () => {});
 });
 
