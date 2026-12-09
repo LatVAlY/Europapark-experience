@@ -11,6 +11,7 @@ export function showBuildings(ride) {
     if (ride.def.scenery === 'sphere') continue;
     const bb = new THREE.Box3(); for (let s = a; s <= b; s += 2) { const i = Math.floor(s / tr.ds) * 3; bb.expandByPoint(new THREE.Vector3(tr.pos[i], tr.pos[i + 1], tr.pos[i + 2])); }
     bb.expandByScalar(6); bb.min.y = 0; bb.max.y = Math.max(bb.max.y + (ride.def.track === 'suspended' ? 3 : 6), 12);
+    (ride.showBoxes ??= []).push(bb.clone());
     const size = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
     const mat = col(ride.def.showColor ?? 0x55504a, 0.9, 0, { side: THREE.DoubleSide });
     // walls with a tunnel portal wherever the track passes through them, instead of one solid box

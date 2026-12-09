@@ -3,7 +3,7 @@
 // meshes per ride. The queue is laid on whichever side of the entrance is clear of buildings and water.
 import * as THREE from 'three';
 import { textPlane, bake, rng } from '../core/util.js';
-import { col, M } from '../core/mats.js';
+import { col, M, glow } from '../core/mats.js';
 
 function slab(x0, z0, x1, z1, w, parent) { // a paved strip between two points, with texture repeat matched to its size
   const len = Math.hypot(x1 - x0, z1 - z0); if (len < 0.5) return; const g = new THREE.PlaneGeometry(w, len); const uv = g.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w / 4, uv.getY(i) * len / 4);
@@ -60,6 +60,26 @@ export function buildEntrances(scene, all, grid) {
     const board = textPlane(`${wait} min`, 1.6, 0.8, { bg: '#0d1a2e', border: '#3ad0ff', color: '#ffd23f', size: 150 }); board.position.set(3.6, 2.2, 0.2); board.userData.keep = true; grp.add(board);
     const bp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2, 6), postM); bp.position.set(3.6, 0.9, 0.15);
     const lab = textPlane('Wartezeit · Wait', 1.6, 0.3, { bg: '#0d1a2e', border: '#0d1a2e', color: '#cfe6ff', size: 60 }); lab.position.set(3.6, 2.78, 0.2); lab.userData.keep = true; grp.add(lab); grp.add(bp);
+    // the gate faces an enclosed show building: give that wall a real-looking doorway and pave up to it
+    doorway: for (let k = 0.5; k < 45; k += 0.25) {
+      const x = p.x - d.x * k, z = p.z - d.z * k;
+      for (const bb of ride.showBoxes ?? []) {
+        if (x < bb.min.x || x > bb.max.x || z < bb.min.z || z > bb.max.z) continue;
+        if (k <= 0.5) break doorway;
+        const f = [[x - bb.min.x, -1, 0], [bb.max.x - x, 1, 0], [z - bb.min.z, 0, -1], [bb.max.z - z, 0, 1]].sort((u, v) => u[0] - v[0])[0];
+        const wx = f[1] ? (f[1] < 0 ? bb.min.x : bb.max.x) : THREE.MathUtils.clamp(x, bb.min.x + 3, bb.max.x - 3), wz = f[2] ? (f[2] < 0 ? bb.min.z : bb.max.z) : THREE.MathUtils.clamp(z, bb.min.z + 3, bb.max.z - 3);
+        const dg = new THREE.Group(); dg.position.set(wx + f[1] * 0.2, 0, wz + f[2] * 0.2); dg.rotation.y = Math.atan2(f[1], f[2]); // local +z = out of the wall
+        const hole = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.8, 0.12), col(0x04060a, 1)); hole.position.set(0, 1.9, 0); dg.add(hole);
+        for (const sx of [-2.5, 2.5]) { const jp = new THREE.Mesh(new THREE.BoxGeometry(0.6, 4.4, 0.7), stone); jp.position.set(sx, 2.2, 0.2); dg.add(jp); }
+        const lint = new THREE.Mesh(new THREE.BoxGeometry(6.2, 0.7, 0.9), accent); lint.position.set(0, 4.35, 0.25); dg.add(lint);
+        const strip = new THREE.Mesh(new THREE.BoxGeometry(4.4, 0.12, 0.1), glow(0xffe2a8, 2.2)); strip.position.set(0, 3.86, 0.1); strip.userData.keep = true; dg.add(strip);
+        const sg = textPlane('Eingang · Entrance', 4.6, 0.8, { bg: '#14254a' }); sg.position.set(0, 5.2, 0.3); sg.userData.keep = true; dg.add(sg);
+        const can = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.16, 2.2), accent); can.position.set(0, 4.75, 1.1); dg.add(can);
+        scene.add(dg);
+        slab(p.x - d.x * 1.5, p.z - d.z * 1.5, dg.position.x, dg.position.z, 4.5, scene);
+        break doorway;
+      }
+    }
     // a paved spur from the gate to the nearest promenade
     let best = null, bd = 1e9;
     for (let rad = 4; rad <= 70 && !best; rad += 3) for (let a = 0; a < 6.283; a += 0.2) { const x = p.x + Math.cos(a) * rad, z = p.z + Math.sin(a) * rad; if (grid.get(x, z) === 2) { const dd = rad - Math.cos(a - Math.atan2(d.z, d.x)) * 2; if (dd < bd) { bd = dd; best = [x, z]; } } }
