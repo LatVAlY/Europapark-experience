@@ -3,6 +3,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { Water } from 'three/examples/jsm/objects/Water.js';
 import { AREAS, PATHS, LAKE, ENTRANCE } from './layout.js';
+import { makeLake } from './lake.js';
 import { building, windmill, temple, lighthouse, castle, mountain, onionChurch, flagPole, styleFacade, onion } from './buildings.js';
 import { Batcher, rng, mtx, textSprite, textPlane, fbm, clamp, bake, VC_MAT } from '../core/util.js';
 import { M, col, glow, roofMat, tex } from '../core/mats.js';
@@ -68,17 +69,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   // --- the lake
   const shape = new THREE.Shape(); for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2, rr = lakeR(a) + 2; const px = LAKE.c[0] + Math.cos(a) * rr, pz = LAKE.c[1] + Math.sin(a) * rr; i ? shape.lineTo(px, -pz) : shape.moveTo(px, -pz); }
   const lakeGeo = new THREE.ShapeGeometry(shape, 12);
-  let lake;
-  if (quality === 'ultra') {
-    lake = new Water(lakeGeo, { textureWidth: 512, textureHeight: 512, waterNormals: tex.waterNormal(), sunDirection: sunDir.clone(), sunColor: 0xffffff, waterColor: 0x1f5f6a, distortionScale: 2.2, fog: true });
-    lake.rotation.x = -Math.PI / 2; lake.position.y = -0.4; park.add(lake);
-    tickers.push((dt) => { lake.material.uniforms.time.value += dt * 0.5; });
-  } else {
-    const lm = M.water.clone(); lm.map = M.water.map.clone(); lm.normalMap = M.water.normalMap.clone(); lm.map.repeat.set(0.04, 0.04); lm.normalMap.repeat.set(0.07, 0.07); lm.map.needsUpdate = lm.normalMap.needsUpdate = true;
-    lm.color.set(0x6fa9b8); lm.roughness = 0.05; lm.metalness = 0.3; lm.opacity = 0.94; lm.envMapIntensity = 1.4; lm.normalScale.set(0.6, 0.6);
-    lake = new THREE.Mesh(lakeGeo, lm); lake.rotation.x = -Math.PI / 2; lake.position.y = -0.4; lake.receiveShadow = true; park.add(lake);
-    tickers.push((dt) => { lm.normalMap.offset.x += dt * 0.004; lm.normalMap.offset.y += dt * 0.0025; lm.map.offset.x -= dt * 0.002; });
-  }
+  const lakeFx = makeLake(lakeGeo, LAKE, sunDir); const lake = lakeFx.mesh; park.add(lake); tickers.push((dt) => lakeFx.tick(dt));
   // stone rim
   const rim = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2, rr = lakeR(a) + 2.5; rim.push(new THREE.Vector3(LAKE.c[0] + Math.cos(a) * rr, 0.15, LAKE.c[1] + Math.sin(a) * rr)); }
   const rimM = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 200, 0.6, 6, true), M.stone); rimM.scale.y = 0.6; park.add(rimM);
@@ -182,7 +173,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
 
   lake.userData.keep = true; jets.forEach((j) => { j.userData.keep = true; });
   bake(park, { vertexColorKey: VC_MAT });
-  return { group: park, tick: (dt, t) => tickers.forEach((f) => f(dt, t)), lake };
+  return { group: park, tick: (dt, t) => tickers.forEach((f) => f(dt, t)), lake, lakeFx };
 }
 
 function windMat(base, amp, uT) { // gentle per-tree sway in the vertex shader, phase from the instance position

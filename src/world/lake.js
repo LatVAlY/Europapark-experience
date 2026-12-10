@@ -1,0 +1,68 @@
+// The lake surface. One flat sheet, shaded so you look through it: travelling sine waves tilt the surface, each pixel's line
+// of sight is bent by that tilt and followed down to a lake bed whose depth comes from a formula, the bed is lit by a moving
+// net of focused sunlight and tinted by how much water the light crossed, and the sky and sun's glitter are mirrored on top.
+import * as THREE from 'three';
+
+const TOD = [
+  { sky: 0x2f6fc4, hor: 0xbcd6ee, sun: [1.0, 0.96, 0.88], amb: 0.42 },
+  { sky: 0x4a6fae, hor: 0xf2b684, sun: [1.0, 0.66, 0.4], amb: 0.3 },
+  { sky: 0x04060e, hor: 0x0e1630, sun: [0.2, 0.25, 0.4], amb: 0.06 },
+];
+
+export function makeLake(geo, LAKE, sunDir) {
+  const U = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+    uTime: { value: 0 }, uSun: { value: sunDir.clone().normalize() }, uSunCol: { value: new THREE.Vector3(1, 0.96, 0.88) }, uSky: { value: new THREE.Color(TOD[0].sky) }, uHor: { value: new THREE.Color(TOD[0].hor) },
+    uAmb: { value: 0.42 }, uDim: { value: 1 }, uCenter: { value: new THREE.Vector2(LAKE.c[0], LAKE.c[1]) }, uR: { value: LAKE.r },
+  }]);
+  const mat = new THREE.ShaderMaterial({ uniforms: U, fog: true,
+    vertexShader: `
+      varying vec3 vW;
+      #include <fog_pars_vertex>
+      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      uniform float uTime, uAmb, uR, uDim; uniform vec3 uSun, uSunCol, uSky, uHor; uniform vec2 uCenter; varying vec3 vW;
+      #include <common>
+      #include <fog_pars_fragment>
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+      // slope of a sum of travelling sine waves; each moves at the speed deep-water waves of that length move
+      vec2 slope(vec2 p, float t) { vec2 g = vec2(0.0);
+        for (int i = 0; i < 8; i++) { float fi = float(i); float ang = fi * 2.4 + 0.6; vec2 d = vec2(cos(ang), sin(ang)); float len = 9.0 / (1.0 + fi * 0.75); float k = 6.2832 / len; float w = sqrt(9.81 * k) * 0.55; float a = 0.011 * len;
+          g += d * (a * k * cos(dot(d, p) * k - w * t + fi * 1.7)); }
+        return g; }
+      float bedDepth(vec2 p) { vec2 q = p - uCenter; float a = atan(q.y, q.x); float R = uR * (1.0 + 0.18 * sin(a * 3.0 + 1.0) + 0.1 * sin(a * 5.0 + 2.0)) + 2.0; return clamp((R - length(q)) * 0.11, 0.03, 4.2); }
+      float caustic(vec2 p, float t) { vec2 s1 = slope(p * 1.3, t * 1.1), s2 = slope(p * 2.1 + 7.0, t * 0.9 + 3.0); float c = 1.0 - smoothstep(0.0, 0.5, length(s1 * 2.2 + s2 * 1.8)); return c * c; }
+      void main() {
+        vec2 p = vW.xz; vec3 V = normalize(cameraPosition - vW); float dist = length(cameraPosition - vW);
+        vec2 g = slope(p, uTime) * (1.0 - smoothstep(60.0, 420.0, dist) * 0.8);
+        g += (vec2(vnoise(p * 3.0 + uTime * 0.7), vnoise(p * 3.0 - uTime * 0.6 + 9.0)) - 0.5) * 0.12 * (1.0 - smoothstep(10.0, 90.0, dist));
+        vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
+        // through the surface to the bed
+        vec3 R = refract(-V, N, 0.75); float d0 = bedDepth(p); float tHit = d0 / max(-R.y, 0.22); vec2 bp = p + R.xz * tHit; float dd = bedDepth(bp);
+        float grain = vnoise(bp * 0.9) * 0.6 + vnoise(bp * 4.0) * 0.4; float stones = smoothstep(0.62, 0.8, vnoise(bp * 0.45 + 3.0));
+        vec3 bed = mix(vec3(0.62, 0.56, 0.42), vec3(0.42, 0.4, 0.33), grain); bed = mix(bed, vec3(0.2, 0.22, 0.2), stones * 0.7); bed = mix(bed, vec3(0.16, 0.28, 0.16), smoothstep(1.2, 3.5, dd) * vnoise(bp * 0.25 + 20.0));
+        float ca = caustic(bp, uTime); float sunUp = clamp(uSun.y * 3.0, 0.0, 1.0);
+        vec3 light = vec3(uAmb) + uSunCol * sunUp * uDim * (0.55 + 1.5 * ca) * exp(-dd * 0.18);
+        vec3 absorb = exp(-vec3(0.5, 0.11, 0.075) * (dd + tHit) * 0.75);
+        vec3 body = vec3(0.03, 0.2, 0.22) * (uAmb + sunUp * uDim * 0.7);
+        vec3 under = bed * light * absorb + body * (1.0 - absorb.g);
+        // what the surface mirrors
+        vec3 Rf = reflect(-V, N); Rf.y = abs(Rf.y); vec3 skyc = mix(uHor, uSky, pow(Rf.y, 0.45)) * mix(1.0, 0.55, 1.0 - uDim);
+        float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
+        float glit = pow(max(dot(Rf, uSun), 0.0), 380.0) * 6.0 + pow(max(dot(Rf, uSun), 0.0), 40.0) * 0.25;
+        vec3 col = mix(under, skyc, fres) + uSunCol * glit * uDim * step(0.0, uSun.y + 0.2);
+        // a thin line of foam where the water meets the stone rim
+        float foam = (1.0 - smoothstep(0.05, 0.3, d0 + (vnoise(p * 1.5 + uTime * 0.4) - 0.5) * 0.18)) * 0.55; col = mix(col, vec3(0.9, 0.95, 0.95) * (uAmb + sunUp * 0.8), foam);
+        gl_FragColor = vec4(col, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat); mesh.rotation.x = -Math.PI / 2; mesh.position.y = -0.4; mesh.userData.keep = true; mesh.userData.noCull = true;
+  return { mesh, tick(dt) { U.uTime.value += dt; },
+    setTod(i, sun) { const T = TOD[i]; U.uSky.value.set(T.sky); U.uHor.value.set(T.hor); U.uSunCol.value.set(...T.sun); U.uAmb.value = T.amb; U.uSun.value.copy(i === 2 ? new THREE.Vector3(0.3, 0.8, -0.5).normalize() : sun).normalize(); },
+    setDim(v) { U.uDim.value = v; } };
+}
