@@ -146,6 +146,11 @@
     body.touch #toast { top: 26%; width: 90vw; }
   }
   @media (max-width: 640px) { #minimap { width: 140px; height: 126px; } .gauge { width: 76px; } .gauge .v { font-size: 20px; } #where .t { font-size: 16px; } }
+  #keys { position: fixed; left: 14px; bottom: 14px; z-index: 6; background: rgba(13,20,38,.78); backdrop-filter: blur(8px); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 10px 30px 10px 12px; color: #dfe8f7; font: 12px/1.75 Inter, system-ui, sans-serif; max-width: 290px; pointer-events: auto; }
+  #keys b { display: block; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #ffd23f; margin-bottom: 2px; }
+  #keys kbd { display: inline-block; min-width: 16px; text-align: center; padding: 0 5px; margin: 0 1px; border-radius: 5px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); font: 600 11px/1.5 Inter, system-ui, sans-serif; color: #fff; }
+  #keys .tip { color: #9fb3d1; margin-top: 2px; }
+  #keysX { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; font-size: 10px; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -187,7 +192,15 @@
     </div>
   </div>
   <div id="cross"></div>
-  <div id="prompt" class="hidden"><div class="pill"></div></div>
+  <div id="keys" class="hidden"><button id="keysX" title="Hide">✕</button><b>Controls</b>
+  <div><kbd>W</kbd><kbd>S</kbd> walk · <kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> turn</div>
+  <div><kbd>Click</kbd> the view to look with the mouse</div>
+  <div><kbd>Shift</kbd> run · <kbd>Space</kbd> jump · <kbd>V</kbd> fly</div>
+  <div><kbd>E</kbd> board the nearest ride · <kbd>Esc</kbd> leave</div>
+  <div><kbd>G</kbd> ride guide · <kbd>M</kbd> map · <kbd>H</kbd> all keys</div>
+  <div><kbd>T</kbd> time of day · <kbd>X</kbd> weather · <kbd>P</kbd> view</div>
+  <div class="tip">Top right: guide, map, time, weather, camera, sound.</div></div>
+<div id="prompt" class="hidden"><div class="pill"></div></div>
   <div id="ridehud" class="hidden">
     <div class="pill gauge"><div class="v" id="gSpeed">0</div><div class="u">km/h</div></div>
     <div class="pill gauge"><div class="v" id="gHeight">0</div><div class="u">metres up</div></div>

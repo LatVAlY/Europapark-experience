@@ -28,10 +28,10 @@ export function createAudio() {
     for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; b0 = 0.99765 * b0 + w * 0.099; b1 = 0.963 * b1 + w * 0.2965; b2 = 0.57 * b2 + w * 1.0527; d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2; }
     A.noiseBuf = nb;
     const loopNoise = (type, f, q) => { const s = ctx.createBufferSource(); s.buffer = nb; s.loop = true; s.playbackRate.value = 0.5 + Math.random(); const fl = ctx.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = ctx.createGain(); g.gain.value = 0; s.connect(fl).connect(g).connect(comp); s.start(); return { f: fl, g }; };
-    A.wind = loopNoise('bandpass', 600, 0.6); A.roar = loopNoise('lowpass', 180, 0.8); A.crowd = loopNoise('bandpass', 700, 0.4); A.water = loopNoise('lowpass', 900, 0.5); A.rain = loopNoise('highpass', 2200, 0.3); A.rainLow = loopNoise('bandpass', 500, 0.5);
+    A.wind = loopNoise('bandpass', 600, 0.6); A.roar = loopNoise('lowpass', 180, 0.8); A.crowd = loopNoise('lowpass', 420, 0.3); A.water = loopNoise('lowpass', 900, 0.5); A.rain = loopNoise('highpass', 2200, 0.3); A.rainLow = loopNoise('bandpass', 500, 0.5);
     const osc = ctx.createOscillator(); osc.type = 'sawtooth'; const og = ctx.createGain(); og.gain.value = 0; const of = ctx.createBiquadFilter(); of.type = 'lowpass'; of.frequency.value = 1800; osc.connect(of).connect(og).connect(comp); osc.start(); A.whine = { o: osc, g: og };
     // steel-wheel howl: a resonant band that rises with speed and swells under G; wind pans with lateral force
-    A.howl = loopNoise('bandpass', 300, 9); A.rumble = loopNoise('lowpass', 70, 1.2);
+    A.howl = loopNoise('bandpass', 300, 3); A.rumble = loopNoise('lowpass', 70, 1.2);
     if (ctx.createStereoPanner) { A.pan = ctx.createStereoPanner(); A.wind.g.disconnect(); A.wind.g.connect(A.pan).connect(comp); }
     A.musicBus = ctx.createGain(); A.musicBus.gain.value = 0; A.musicBus.connect(comp);
     A.on = true; A.nextNote = ctx.currentTime + 0.1; A.step = 0;
@@ -84,11 +84,11 @@ export function createAudio() {
   A.ride = (st, dt) => {
     if (!A.on) return; const c = A.ctx, t = c.currentTime; const v = st ? st.v : 0;
     const k = (g, val) => g.gain.setTargetAtTime(val, t, 0.08);
-    k(A.wind.g, st ? clamp(v * v / 900, 0, 0.9) * (st.dark ? 0.6 : 1) : 0); A.wind.f.frequency.setTargetAtTime(400 + v * 40, t, 0.1);
+    k(A.wind.g, st ? clamp(v * v / 900, 0, 0.55) * (st.dark ? 0.6 : 1) : 0); A.wind.f.frequency.setTargetAtTime(400 + v * 40, t, 0.1);
     k(A.roar.g, st && !st.water ? clamp(v / 25, 0, 1) * 0.7 : 0); A.roar.f.frequency.setTargetAtTime(90 + v * 9, t, 0.1);
     k(A.water.g, st && st.water ? 0.35 : 0);
     const gv = st ? clamp(st.g ?? 1, 0, 5) : 1, load = 0.55 + 0.45 * clamp(gv / 2.5, 0, 1.6);
-    if (A.howl) { k(A.howl.g, st && !st.water && !st.wood ? clamp((v - 8) / 28, 0, 1) * 0.55 * load : 0); A.howl.f.frequency.setTargetAtTime(170 + v * 11, t, 0.08); A.howl.f.Q.setTargetAtTime(st && st.dark ? 14 : 9, t, 0.2);
+    if (A.howl) { k(A.howl.g, st && !st.water && !st.wood ? clamp((v - 8) / 28, 0, 1) * 0.16 * load : 0); A.howl.f.frequency.setTargetAtTime(170 + v * 11, t, 0.08); A.howl.f.Q.setTargetAtTime(st && st.dark ? 4 : 3, t, 0.2);
       k(A.rumble.g, st && !st.water ? clamp(v / 30, 0, 1) * clamp(gv - 1.2, 0, 2.5) * 0.5 + (st.wood ? clamp(v / 30, 0, 1) * 0.35 : 0) + (st.dark ? clamp(v / 30, 0, 1) * 0.25 : 0) : 0); }
     if (A.pan) A.pan.pan.setTargetAtTime(st ? clamp((st.lat ?? 0) * 0.35, -0.7, 0.7) : 0, t, 0.15);
     k(A.whine.g, st && st.launch ? 0.12 + clamp(v / 40, 0, 1) * 0.08 : 0); A.whine.o.frequency.setTargetAtTime(60 + v * 18, t, 0.05);
@@ -98,7 +98,7 @@ export function createAudio() {
     if (!st || v > 4) A.hissed = false;
     A.wasLaunch = !!(st && st.launch); A.wasBrake = !!(st && st.brake);
     // air chopping past supports and through tunnels
-    if (st && v > 14 && Math.random() < dt * v * (st.dark ? 0.09 : 0.035)) A.burst(clamp(v / 60, 0.08, 0.35), 500 + Math.random() * 900, 0.18 + 6 / v, 'bandpass');
+    if (st && v > 14 && Math.random() < dt * v * (st.dark ? 0.03 : 0.01)) A.burst(clamp(v / 120, 0.04, 0.14), 500 + Math.random() * 900, 0.18 + 6 / v, 'bandpass');
 
     if (st) {
       A.clickAcc = (A.clickAcc || 0) + v * dt;
@@ -107,6 +107,6 @@ export function createAudio() {
       if (st.brake && v > 6 && Math.random() < dt * 6) A.burst(0.12, 3000, 0.4, 'highpass');
     }
   };
-  A.ambient = (crowd, dt) => { if (!A.on) return; A.crowd.g.gain.setTargetAtTime(crowd * 0.12, A.ctx.currentTime, 0.5); if (crowd > 0.2 && Math.random() < dt * 0.25) A.chirp(); };
+  A.ambient = (crowd, dt) => { if (!A.on) return; A.crowd.g.gain.setTargetAtTime(crowd * 0.03, A.ctx.currentTime, 0.5); if (crowd > 0.2 && Math.random() < dt * 0.25) A.chirp(); };
   return A;
 }

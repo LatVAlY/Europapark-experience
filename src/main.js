@@ -264,6 +264,7 @@ async function boot() {
   $('tGuide').onclick = () => show('guide'); $('tMap').onclick = () => openMap(); $('tHelp').onclick = () => show('help');
   $('tTod').onclick = () => applyTod((state.tod + 1) % 3); $('tCam').onclick = () => cycleCam();
   $('tWx').onclick = () => { const W = weather.set(weather.state.i + 1); $('tWx').textContent = W.icon; toast(`${W.icon} ${W.name}`); };
+  state.keysOff = localStorage.getItem('ep-keys-off') === '1'; $('keysX').onclick = () => { state.keysOff = true; localStorage.setItem('ep-keys-off', '1'); };
   $('tSound').onclick = () => { startAudio(); audio.setMuted(!audio.muted); $('tSound').textContent = audio.muted ? '🔇' : '🔊'; };
   $('tFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
   mini.onclick = () => openMap();
@@ -426,7 +427,11 @@ async function boot() {
       camera.position.set(c.x + Math.cos(menuA) * 520, 190, c.z + Math.sin(menuA) * 470); camera.up.set(0, 1, 0); camera.lookAt(c.x, 20, c.z);
     } else if (state.mode === 'walk') {
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gp.run || gp.runT ? 9 : 4.2;
-      let mx = (keys.has('KeyD') || keys.has('ArrowRight') ? 1 : 0) - (keys.has('KeyA') || keys.has('ArrowLeft') ? 1 : 0) + joy.x + gp.x;
+      // keyboard only: the arrow keys always turn the view, and A / D turn too until the mouse is captured (then they strafe)
+      const locked = document.pointerLockElement === canvas, kAD = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
+      const kTurn = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0) + (locked ? 0 : kAD);
+      if (kTurn) { player.yaw -= kTurn * dt * 2.3; player.pitch = damp(player.pitch, state.tp ? -0.12 : 0, 2, dt); }
+      let mx = (locked ? kAD : 0) + joy.x + gp.x;
       let mz = (keys.has('KeyW') || keys.has('ArrowUp') ? 1 : 0) - (keys.has('KeyS') || keys.has('ArrowDown') ? 1 : 0) - joy.y - gp.y;
       const len = Math.hypot(mx, mz); if (len > 1) { mx /= len; mz /= len; }
       vF.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); vR.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
@@ -505,6 +510,7 @@ async function boot() {
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
     sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
     smallCull.update(camera);
+    $('keys').classList.toggle('hidden', mobile || state.mode !== 'walk' || state.keysOff || anyPanel());
     WATER.setDim(1 - 0.6 * weather.state.ov);
     extras.update(dt, camera); grass.update(dt, camera); weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.id === 'kassandra'))); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
     // speed sensation on the rides: wider field of view and a radial blur
