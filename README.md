@@ -7,7 +7,7 @@ The build is one self-contained `index.html` (~680 KB) that works offline.
 
 > Unofficial fan-made tribute. Not affiliated with or endorsed by Europa-Park, the Mack family or Mack Rides.
 
-Created by [@abdellatrache](https://x.com/abdellatrache).
+Created by [Abdelfettah Latrache](https://www.linkedin.com/in/abdelfettah-latrache).
 
 ## Run it
 - Open `index.html` in any modern browser, or
