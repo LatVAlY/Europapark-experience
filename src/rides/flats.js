@@ -483,7 +483,67 @@ export class BumperCars extends Flat {
   get element() { return this.phase < 0.03 ? 'Power on — steer with the stick or WASD' : this.phase > 0.96 ? 'Power off — back to the kerb' : `Bumps: ${this.bumps} — go and get them!`; }
 }
 
+
+// Spinning cups: the floor turns, three turntables turn on it, and every cup spins on its own. You spin yours with the stick.
+export class Teacups extends Flat {
+  constructor(def, parent) {
+    super(def, parent); const g = this.group; this.drive = true; this.input = { x: 0, y: 0 }; const R = 8.5;
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(R + 1.6, R + 1.9, 0.4, 40), col(0xe9e2d0, 0.8)); base.position.y = 0.2; base.receiveShadow = true; g.add(base);
+    for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283, pst = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 4.6, 8), col(0xffffff, 0.4, 0.4)); pst.position.set(Math.cos(a) * (R + 1.4), 2.5, Math.sin(a) * (R + 1.4)); pst.castShadow = true; g.add(pst); }
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(R + 2.4, 3.2, 20), col(0xe8731c, 0.6)); roof.position.y = 6.4; roof.castShadow = true; g.add(roof);
+    const rim = new THREE.Mesh(new THREE.CylinderGeometry(R + 2.4, R + 2.4, 0.7, 40, 1, true), col(0x21468b, 0.5, 0, { side: THREE.DoubleSide })); rim.position.y = 4.6; g.add(rim);
+    const bulbs = new THREE.Mesh(new THREE.TorusGeometry(R + 2.45, 0.1, 4, 60), glow(0xffd86b, 1)); bulbs.rotation.x = Math.PI / 2; bulbs.position.y = 4.3; bulbs.userData.keep = true; g.add(bulbs);
+    bake(g, { vertexColorKey: VC_MAT });
+    this.floor = new THREE.Group(); this.floor.position.y = 0.42; this.floor.userData.keep = true; g.add(this.floor);
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(R, R, 0.12, 40), col(0x2a5d9c, 0.5, 0.2)); this.floor.add(deck);
+    const pot = new THREE.Mesh(new THREE.SphereGeometry(1.3, 16, 12), col(0xf7f7f2, 0.25, 0.1)); pot.scale.y = 0.9; pot.position.y = 1.3; this.floor.add(pot);
+    const spout = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.26, 1.3, 8), col(0xf7f7f2, 0.25, 0.1)); spout.position.set(1.4, 1.5, 0); spout.rotation.z = -0.9; this.floor.add(spout);
+    const lid = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 8), col(0x21468b, 0.4)); lid.position.y = 2.55; this.floor.add(lid);
+    bake(this.floor, { vertexColorKey: VC_MAT });
+    this.tables = []; this.cups = []; const cupCols = [0xd9342b, 0x2b6cb0, 0xf2c14e, 0x27ae60, 0xe8731c, 0xd94f9b, 0x2bb3b3, 0x8e44ad, 0xffffff];
+    for (let ti = 0; ti < 3; ti++) {
+      const tb = new THREE.Group(); const a = ti / 3 * 6.283; tb.position.set(Math.cos(a) * 5.1, 0.1, Math.sin(a) * 5.1); tb.userData.keep = true; this.floor.add(tb); this.tables.push(tb);
+      const plate = new THREE.Mesh(new THREE.CylinderGeometry(3.1, 3.1, 0.1, 28), col(0xf3ecd8, 0.5)); plate.userData.keep = true; tb.add(plate);
+      for (let ci = 0; ci < 3; ci++) {
+        const cup = new THREE.Group(); const ca = ci / 3 * 6.283; cup.position.set(Math.cos(ca) * 1.75, 0.08, Math.sin(ca) * 1.75); tb.add(cup);
+        const cm = col(cupCols[(ti * 3 + ci) % 9], 0.25, 0.1);
+        const wall = new THREE.Mesh(new THREE.CylinderGeometry(1.12, 0.85, 0.95, 20, 1, true), new THREE.MeshStandardMaterial({ color: cm.color, roughness: 0.25, side: THREE.DoubleSide })); wall.position.y = 0.5; cup.add(wall);
+        const bot = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, 0.08, 20), cm); bot.position.y = 0.05; cup.add(bot);
+        const lip = new THREE.Mesh(new THREE.TorusGeometry(1.12, 0.05, 6, 24), col(0xd4af37, 0.3, 0.8)); lip.rotation.x = Math.PI / 2; lip.position.y = 0.98; cup.add(lip);
+        const handle = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.07, 6, 12, Math.PI), cm); handle.position.set(1.12, 0.5, 0); handle.rotation.z = -Math.PI / 2; cup.add(handle);
+        const col3 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6), M.metal); col3.position.y = 0.4; cup.add(col3);
+        const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 16), M.metal); wh.position.y = 0.76; cup.add(wh);
+        const riders = []; for (let k = 0; k < 3; k++) { const ra = k / 3 * 6.283 + 0.5, rd = rider(); rd.position.set(Math.cos(ra) * 0.6, 0.12, Math.sin(ra) * 0.6); rd.rotation.y = Math.atan2(Math.cos(ra), Math.sin(ra)) + Math.PI; cup.add(rd); riders.push(rd); }
+        if (!this.seatR) { this.seatR = riders[0]; this.seatR.userData.keep = true; }
+        bake(cup, { vertexColorKey: VC_MAT }); cup.userData.keep = true; this.cups.push({ g: cup, w: 0, a: Math.random() * 6, bias: (Math.random() - 0.5) * 2 });
+      }
+    }
+    const sign = textSprite(def.name, { size: 56, scale: 1.4 }); sign.position.set(0, 9, 0); g.add(sign);
+    this.g = 1; this.fa = 0; this.ta = 0;
+  }
+  update(dt, t, riding) {
+    const D = this.def.duration; if (riding) this.phase += dt / D; const c = riding ? this.phase * D : t % (D + 15);
+    const k = c < 8 ? smooth(c / 8) : c < D - 8 ? 1 : c < D ? 1 - smooth((c - D + 8) / 8) : 0; this.k = k;
+    this.fa += 0.55 * k * dt; this.ta -= 1.1 * k * dt; this.floor.rotation.y = this.fa; for (const tb of this.tables) tb.rotation.y = this.ta;
+    for (const [i, cu] of this.cups.entries()) { // your cup follows the stick; the others spin as their riders please
+      const want = i === 0 && riding ? this.input.x * 5.5 : Math.sin(t * 0.4 + cu.a) * 2.4 * cu.bias + cu.bias;
+      cu.w += (want * k - cu.w) * Math.min(1, dt * (i === 0 ? 1.6 : 0.8)); cu.a += cu.w * dt; cu.g.rotation.y = cu.a; }
+    const w = this.cups[0].w; this.spinW = w; this.v = (0.55 * 5.1 + 1.1 * 1.75) * k + Math.abs(w) * 0.6; this.g = 1 + (Math.abs(w) * Math.abs(w) * 0.6 + k * 1.2) / 9.81; this.h = 1;
+  }
+  start() { this.phase = 0; }
+  done() { return this.phase >= 1; }
+  seatCamera(cam, lookQ) {
+    const r = this.seatR; r.visible = false; r.updateWorldMatrix(true, false);
+    cam.position.set(0, 0.92, 0).applyMatrix4(r.matrixWorld);
+    cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().extractRotation(r.matrixWorld)).multiply(lookQ);
+  }
+  releaseSeat() { this.seatR.visible = true; }
+  get element() { return (this.k ?? 0) < 0.3 ? 'Hold the wheel — spin your cup with the stick or A / D' : Math.abs(this.spinW ?? 0) > 4 ? 'Full spin — the world is a blur!' : this.phase > 0.9 ? 'Slowing down' : 'Round and round — spin it faster!'; }
+}
+
 export const FLAT_RIDES = [
+  { id: 'koffiekopjes', name: 'Koffiekopjes', cls: Teacups, area: 'netherlands', pos: [-300, 215], radius: 12, duration: 80, kind: 'Spinning cups — you spin',
+    facts: { Type: 'Teacup ride', Cups: '9 on three turntables', Control: 'spin your own cup' }, blurb: 'Climb into a giant Dutch coffee cup. The floor turns, the turntables turn — and you decide how fast your cup spins.' },
   { id: 'autodrom', name: 'Autodrom', cls: BumperCars, area: 'russia', pos: [330, -112], radius: 16, face: 0, duration: 75, kind: 'Bumper cars — you drive',
     facts: { Type: 'Bumper cars', Cars: '10', Control: 'you steer and accelerate yourself' }, blurb: 'Take the wheel: accelerate, steer and crash into the other drivers under the lights. Every hit you land is counted.' },
   { id: 'bellevue', name: 'Bellevue', cls: FerrisWheel, area: 'germany', pos: [120, 150], radius: 28, face: 0.9, duration: 150, kind: 'Ferris wheel',
