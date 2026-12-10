@@ -151,6 +151,9 @@
   #keys kbd { display: inline-block; min-width: 16px; text-align: center; padding: 0 5px; margin: 0 1px; border-radius: 5px; background: rgba(255,255,255,.14); border: 1px solid rgba(255,255,255,.22); font: 600 11px/1.5 Inter, system-ui, sans-serif; color: #fff; }
   #keys .tip { color: #9fb3d1; margin-top: 2px; }
   #keysX { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border: 0; border-radius: 50%; background: rgba(255,255,255,.12); color: #fff; font-size: 10px; cursor: pointer; }
+  #elem { position: relative; }
+  #bFF { position: absolute; right: 8px; top: -46px; height: 38px; padding: 0 14px; border-radius: 19px; border: 1px solid rgba(255,255,255,.25); background: rgba(13,20,38,.82); color: #fff; font: 700 14px Inter, system-ui, sans-serif; cursor: pointer; pointer-events: auto; white-space: nowrap; }
+  #bFF.on { background: #ffd23f; color: #14254a; border-color: #ffd23f; }
 </style>
 </head>
 <body>
@@ -205,7 +208,7 @@
     <div class="pill gauge"><div class="v" id="gSpeed">0</div><div class="u">km/h</div></div>
     <div class="pill gauge"><div class="v" id="gHeight">0</div><div class="u">metres up</div></div>
     <div class="pill gauge"><div class="v" id="gG">1.0</div><div class="u">g-force</div></div>
-    <div class="pill" id="elem"><div class="n"></div><div class="e"></div><div id="prog"><i></i></div><div id="ridekeys">Drag/mouse to look · <b>C</b> camera · <b>R</b> look ahead · <b>Esc</b> leave</div></div>
+    <div class="pill" id="elem"><div class="n"></div><div class="e"></div><div id="prog"><i></i></div><button id="bFF" class="hidden">⏩ Speed up</button><div id="ridekeys">Drag/mouse to look · <b>C</b> camera · <b>R</b> look ahead · <b>Z</b> speed up slow parts · <b>Esc</b> leave</div></div>
   </div>
   <canvas id="minimap" width="420" height="380"></canvas>
 </div>

@@ -228,7 +228,7 @@ async function boot() {
     fadeIn();
     startAudio(); if (state.ride) leaveRide(true);
     hide('menu'); $('hud').classList.remove('hidden'); $('ridehud').classList.remove('hidden'); hide('prompt'); $('cross').classList.add('hidden'); hide('end'); hide('touch'); if (mobile && r.drive) $('touch').classList.remove('hidden');
-    state.mode = 'ride'; state.ride = r; state.photo = null; state.photoTaken = false; state.lookYaw = 0; state.lookPitch = 0; state.camMode = 0; state.rideT = 0; state.screamCd = 0; body.reset(); state.pkV = 0; state.pkG = 1; state.loG = 1;
+    state.mode = 'ride'; state.ride = r; state.ff = 1; state.slowT = 0; state.photo = null; state.photoTaken = false; state.lookYaw = 0; state.lookPitch = 0; state.camMode = 0; state.rideT = 0; state.screamCd = 0; body.reset(); state.pkV = 0; state.pkG = 1; state.loG = 1;
     if (r.kind === 'track') { const sim = r.sim; sim.s = sim.stationS; sim.v = 0; sim.phase = 'load'; sim.wait = 4; sim.departing = true; r.startLaps = sim.laps; }
     else r.start();
     r.riding = true;
@@ -265,6 +265,7 @@ async function boot() {
   $('tTod').onclick = () => applyTod((state.tod + 1) % 3); $('tCam').onclick = () => cycleCam();
   $('tWx').onclick = () => { const W = weather.set(weather.state.i + 1); $('tWx').textContent = W.icon; toast(`${W.icon} ${W.name}`); };
   state.keysOff = localStorage.getItem('ep-keys-off') === '1'; $('keysX').onclick = () => { state.keysOff = true; localStorage.setItem('ep-keys-off', '1'); };
+  $('bFF').onclick = (e) => { e.stopPropagation(); state.ff = state.ff === 2 ? 4 : state.ff === 4 ? 8 : state.ff === 8 ? 1 : 2; };
   $('tSound').onclick = () => { startAudio(); audio.setMuted(!audio.muted); $('tSound').textContent = audio.muted ? '🔇' : '🔊'; };
   $('tFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
   mini.onclick = () => openMap();
@@ -304,6 +305,7 @@ async function boot() {
     if (k === 'KeyH') show('help');
     if (k === 'KeyT') applyTod((state.tod + 1) % 3);
     if (k === 'KeyN') $('tSound').click();
+    if (k === 'KeyZ' && state.mode === 'ride') $('bFF').click();
     if (k === 'KeyX') $('tWx').click();
     if (k === 'KeyK') { if (!net.host()) toast('Phone controller needs the multiplayer server'); }
     if (k === 'KeyP') { state.tp = !state.tp; toast(state.tp ? 'Third person' : 'First person'); }
@@ -412,10 +414,15 @@ async function boot() {
     pollPad(dt, riding);
     if (document.body.dataset.mode !== state.mode) document.body.dataset.mode = state.mode;
     avatar.root.visible = state.mode === 'walk' && state.tp; WX.rain = weather.state.rain; WX.cx = camera.position.x; WX.cz = camera.position.z; WX.px = state.mode === 'walk' ? player.pos.x : 1e9; WX.pz = player.pos.z;
-    for (const r of rides) { r.near = r.cars[0].position.distanceToSquared(camera.position) < 200 * 200; r.update(dt, t, riding === r);
+    // slow stretches of a ride (lift, brake run, the roll back into the station, a gentle flat ride) can be fast-forwarded
+    let ffN = 1; { const el = $('bFF');
+      if (riding && !riding.drive) { const slow = riding.kind === 'track' ? riding.sim.v < 7 : true; state.slowT = slow ? (state.slowT || 0) + dt : 0; const offer = state.slowT > 1.2;
+        if (offer && state.ff > 1) ffN = state.ff; el.classList.toggle('hidden', !offer); el.classList.toggle('on', state.ff > 1); el.textContent = state.ff > 1 ? `⏩ ×${state.ff}` : '⏩ Speed up'; }
+      else { state.slowT = 0; el.classList.add('hidden'); } }
+    for (const r of rides) { r.near = r.cars[0].position.distanceToSquared(camera.position) < 200 * 200; r.update(dt, t, riding === r); if (riding === r) for (let k = 1; k < ffN && r.sim.v < 9; k++) r.update(dt, t, true);
       if (r.lodMeshes?.length) { const far = riding !== r && camera.position.distanceTo(r.lodSphere.center) > r.lodSphere.radius + (r.lodFar ? 140 : 170); // hysteresis so it does not flicker at the boundary
         if (far !== r.lodFar) { r.lodFar = far; for (const o of r.lodMeshes) o.geometry = far ? o.userData.lo : o.userData.hi; } } }
-    for (const f of flats) f.update(dt, t, riding === f);
+    for (const f of flats) { f.update(dt, t, riding === f); if (riding === f) for (let k = 1; k < ffN && !f.done(); k++) f.update(dt, t, true); }
     park.tick(dt, t); fx.update(dt);
     { const c0 = riding ? (riding.cars?.[0]?.position ?? camera.position) : null; const sp = Math.hypot(player.vel?.x || 0, player.vel?.z || 0);
       net.update(dt, t, riding ? { x: c0.x, y: c0.y, z: c0.z, yaw: riding.cars?.[0]?.rotation.y ?? 0, speed: 0, mode: 1, ride: riding.id }
