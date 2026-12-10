@@ -1,5 +1,6 @@
 // A track ride: track mesh, supports, station, train, simulation and update.
 import * as THREE from 'three';
+import { waterMaterial } from '../world/lake.js';
 import { Track, sweep, circle, box, DS } from './track.js';
 import { RideSim, tagAt } from './sim.js';
 import { makeCar, animateRiders } from './vehicles.js';
@@ -99,9 +100,8 @@ export class Ride {
   }
   waterStrip(a, b, w, y, river = false) {
     const geo = sweep(this.track, [[-w / 2, y], [w / 2, y]], { from: a, to: b, step: 1.5, closedProfile: false, uScale: 0.12 });
-    const mat = M.water.clone(); mat.map = M.water.map.clone(); mat.map.needsUpdate = true; mat.map.repeat.set(river ? 1.5 : 0.6, 1); mat.side = THREE.DoubleSide;
-    const m = new THREE.Mesh(geo, mat); m.receiveShadow = true; this.group.add(m);
-    (this.flows ||= []).push(mat.map);
+    const mat = waterMaterial({ flat: river ? 1.1 : 0.6, flow: (this.def.flow ?? 0.25) * 2.2 });
+    const m = new THREE.Mesh(geo, mat); m.userData.keep = true; this.group.add(m);
   }
   ties(mat, spacing, _f, size = [1.25, 0.1, 0.14], yOff = -0.12) {
     const tr = this.track, n = Math.floor(tr.length / spacing);

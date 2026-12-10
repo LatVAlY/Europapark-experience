@@ -9,20 +9,22 @@ const TOD = [
   { sky: 0x04060e, hor: 0x0e1630, sun: [0.2, 0.25, 0.4], amb: 0.06 },
 ];
 
-export function makeLake(geo, LAKE, sunDir) {
-  const U = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
-    uTime: { value: 0 }, uSun: { value: sunDir.clone().normalize() }, uSunCol: { value: new THREE.Vector3(1, 0.96, 0.88) }, uSky: { value: new THREE.Color(TOD[0].sky) }, uHor: { value: new THREE.Color(TOD[0].hor) },
-    uAmb: { value: 0.42 }, uDim: { value: 1 }, uCenter: { value: new THREE.Vector2(LAKE.c[0], LAKE.c[1]) }, uR: { value: LAKE.r },
-  }]);
-  const mat = new THREE.ShaderMaterial({ uniforms: U, fog: true,
+// shared by every water surface, so one clock and one time of day drive them all
+const SH = { uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() }, uSunCol: { value: new THREE.Vector3(1, 0.96, 0.88) }, uSky: { value: new THREE.Color(TOD[0].sky) }, uHor: { value: new THREE.Color(TOD[0].hor) }, uAmb: { value: 0.42 }, uDim: { value: 1 } };
+export const WATER = { tick(dt) { SH.uTime.value += dt; }, setDim(v) { SH.uDim.value = v; },
+  setTod(i, sun) { const T = TOD[i]; SH.uSky.value.set(T.sky); SH.uHor.value.set(T.hor); SH.uSunCol.value.set(...T.sun); SH.uAmb.value = T.amb; SH.uSun.value.copy(i === 2 ? new THREE.Vector3(0.3, 0.8, -0.5) : sun).normalize(); } };
+// flat > 0: a channel or pool of that depth everywhere, with flow streaks running along the strip at `flow`
+export function waterMaterial({ flat = 0, flow = 0, center = [0, 0], r = 1 } = {}) {
+  const U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...SH, uCenter: { value: new THREE.Vector2(center[0], center[1]) }, uR: { value: r }, uFlat: { value: flat }, uFlow: { value: flow } };
+  return new THREE.ShaderMaterial({ uniforms: U, fog: true, side: flat > 0 ? THREE.DoubleSide : THREE.FrontSide,
     vertexShader: `
-      varying vec3 vW;
+      varying vec3 vW; varying vec2 vUv;
       #include <fog_pars_vertex>
-      void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
+      void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vec4 mvPosition = viewMatrix * w; gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform float uTime, uAmb, uR, uDim; uniform vec3 uSun, uSunCol, uSky, uHor; uniform vec2 uCenter; varying vec3 vW;
+      uniform float uTime, uAmb, uR, uDim, uFlat, uFlow; uniform vec3 uSun, uSunCol, uSky, uHor; uniform vec2 uCenter; varying vec3 vW; varying vec2 vUv;
       #include <common>
       #include <fog_pars_fragment>
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -32,7 +34,7 @@ export function makeLake(geo, LAKE, sunDir) {
         for (int i = 0; i < 8; i++) { float fi = float(i); float ang = fi * 2.4 + 0.6; vec2 d = vec2(cos(ang), sin(ang)); float len = 9.0 / (1.0 + fi * 0.75); float k = 6.2832 / len; float w = sqrt(9.81 * k) * 0.55; float a = 0.011 * len;
           g += d * (a * k * cos(dot(d, p) * k - w * t + fi * 1.7)); }
         return g; }
-      float bedDepth(vec2 p) { vec2 q = p - uCenter; float a = atan(q.y, q.x); float R = uR * (1.0 + 0.18 * sin(a * 3.0 + 1.0) + 0.1 * sin(a * 5.0 + 2.0)) + 2.0; return clamp((R - length(q)) * 0.11, 0.03, 4.2); }
+      float bedDepth(vec2 p) { if (uFlat > 0.0) return uFlat; vec2 q = p - uCenter; float a = atan(q.y, q.x); float R = uR * (1.0 + 0.18 * sin(a * 3.0 + 1.0) + 0.1 * sin(a * 5.0 + 2.0)) + 2.0; return clamp((R - length(q)) * 0.11, 0.03, 4.2); }
       float caustic(vec2 p, float t) { vec2 s1 = slope(p * 1.3, t * 1.1), s2 = slope(p * 2.1 + 7.0, t * 0.9 + 3.0); float c = 1.0 - smoothstep(0.0, 0.5, length(s1 * 2.2 + s2 * 1.8)); return c * c; }
       void main() {
         vec2 p = vW.xz; vec3 V = normalize(cameraPosition - vW); float dist = length(cameraPosition - vW);
@@ -55,14 +57,17 @@ export function makeLake(geo, LAKE, sunDir) {
         vec3 col = mix(under, skyc, fres) + uSunCol * glit * uDim * step(0.0, uSun.y + 0.2);
         // a thin line of foam where the water meets the stone rim
         float foam = (1.0 - smoothstep(0.05, 0.3, d0 + (vnoise(p * 1.5 + uTime * 0.4) - 0.5) * 0.18)) * 0.55; col = mix(col, vec3(0.9, 0.95, 0.95) * (uAmb + sunUp * 0.8), foam);
+        if (uFlow > 0.0) { float st = vnoise(vec2(vUv.x * 7.0, vUv.y * 2.2 - uTime * uFlow)) * vnoise(vec2(vUv.x * 19.0 + 4.0, vUv.y * 5.0 - uTime * uFlow * 1.6)); col = mix(col, vec3(0.92, 0.97, 0.97) * (uAmb + sunUp * 0.8), smoothstep(0.34, 0.6, st) * 0.5 + (1.0 - smoothstep(0.0, 0.09, min(vUv.x, 1.0 - vUv.x))) * 0.35); }
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
   });
+}
+
+export function makeLake(geo, LAKE, sunDir) {
+  WATER.setTod(0, sunDir); const mat = waterMaterial({ center: LAKE.c, r: LAKE.r });
   const mesh = new THREE.Mesh(geo, mat); mesh.rotation.x = -Math.PI / 2; mesh.position.y = -0.4; mesh.userData.keep = true; mesh.userData.noCull = true;
-  return { mesh, tick(dt) { U.uTime.value += dt; },
-    setTod(i, sun) { const T = TOD[i]; U.uSky.value.set(T.sky); U.uHor.value.set(T.hor); U.uSunCol.value.set(...T.sun); U.uAmb.value = T.amb; U.uSun.value.copy(i === 2 ? new THREE.Vector3(0.3, 0.8, -0.5).normalize() : sun).normalize(); },
-    setDim(v) { U.uDim.value = v; } };
+  return { mesh, tick: WATER.tick, setTod: WATER.setTod, setDim: WATER.setDim };
 }

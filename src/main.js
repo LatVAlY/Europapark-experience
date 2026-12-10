@@ -17,6 +17,7 @@ import { RiderBody, readPad, rumble } from './core/body.js';
 import { buildEntrances } from './world/queues.js';
 import { createWeather, WEATHER } from './world/weather.js';
 import { createAvatar } from './world/avatar.js';
+import { WATER } from './world/lake.js';
 import { createNet } from './net/net.js';
 import { runPadPage } from './net/padpage.js';
 import { createGrass } from './world/grass.js';
@@ -504,6 +505,7 @@ async function boot() {
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
     sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
     smallCull.update(camera);
+    WATER.setDim(1 - 0.6 * weather.state.ov);
     extras.update(dt, camera); grass.update(dt, camera); weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.id === 'kassandra'))); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
     // speed sensation on the rides: wider field of view and a radial blur
     const pov = riding && (state.camMode === 0 || riding.kind !== 'track');

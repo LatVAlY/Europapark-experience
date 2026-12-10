@@ -3,7 +3,7 @@ import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import * as THREE from 'three';
 import { Water } from 'three/examples/jsm/objects/Water.js';
 import { AREAS, PATHS, LAKE, ENTRANCE } from './layout.js';
-import { makeLake } from './lake.js';
+import { makeLake, waterMaterial } from './lake.js';
 import { building, windmill, temple, lighthouse, castle, mountain, onionChurch, flagPole, styleFacade, onion } from './buildings.js';
 import { Batcher, rng, mtx, textSprite, textPlane, fbm, clamp, bake, VC_MAT } from '../core/util.js';
 import { M, col, glow, roofMat, tex } from '../core/mats.js';
@@ -120,7 +120,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     for (let i = 0; i < 6; i++) { const ang = i / 6 * Math.PI * 2 + 0.3; tickers.push(flagPole(park, a.c[0] + Math.cos(ang) * 20, a.c[1] + Math.sin(ang) * 20, a.flag).userData.tick); }
     // central fountain / statue
     const fb = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.4, 0.8, 24), M.stone); fb.position.set(a.c[0], 0.4, a.c[1]); park.add(fb);
-    const fw = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 0.2, 24), M.water); fw.position.set(a.c[0], 0.75, a.c[1]); park.add(fw);
+    const fw = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 0.2, 24), waterMaterial({ flat: 0.5 })); fw.userData.keep = true; fw.position.set(a.c[0], 0.75, a.c[1]); park.add(fw);
     const fc = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 3, 10), M.stone); fc.position.set(a.c[0], 1.9, a.c[1]); park.add(fc);
     const bowl = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.stone); bowl.position.set(a.c[0], 3.6, a.c[1]); park.add(bowl);
   }

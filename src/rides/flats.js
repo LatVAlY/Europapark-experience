@@ -1,5 +1,6 @@
 // Attractions that are not track rides: the Bellevue Ferris wheel, the Euro-Tower and the Voletarium flight.
 import * as THREE from 'three';
+import { waterMaterial } from '../world/lake.js';
 import { M, col, glow } from '../core/mats.js';
 import { rider } from './vehicles.js';
 import { textSprite, clamp, smooth, damp, bake, VC_MAT } from '../core/util.js';
@@ -298,7 +299,7 @@ export class BoatCarousel extends Flat {
     super(def, parent); const g = this.group; const R = 6;
     const hub = new THREE.Mesh(new THREE.CylinderGeometry(1, 1.4, 6, 12), col(0x6b4423, 0.8)); hub.position.y = 3; g.add(hub);
     const top = new THREE.Mesh(new THREE.ConeGeometry(2.6, 2.4, 12), col(0xaa151b, 0.6)); top.position.y = 7.2; g.add(top);
-    const pool = new THREE.Mesh(new THREE.CylinderGeometry(R + 2.5, R + 2.5, 0.3, 40), M.water); pool.position.y = 0.15; g.add(pool);
+    const pool = new THREE.Mesh(new THREE.CylinderGeometry(R + 2.5, R + 2.5, 0.3, 40), waterMaterial({ flat: 0.6 })); pool.userData.keep = true; pool.position.y = 0.15; g.add(pool);
     const edge = new THREE.Mesh(new THREE.TorusGeometry(R + 2.6, 0.3, 6, 48), M.stone); edge.rotation.x = Math.PI / 2; edge.position.y = 0.3; g.add(edge);
     this.rot = new THREE.Group(); this.rot.position.y = 2.2; g.add(this.rot); this.boats = [];
     for (let i = 0; i < 6; i++) {
