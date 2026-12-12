@@ -41,6 +41,27 @@ def mat(name, color, rough=0.4, metal=0.0, coat=0.0, **extra):
     for k, v in extra.items(): p.inputs[k].default_value = v
     _mats[key] = m; return m
 
+def weathered(name, hexv, rough=0.35, coat=0.6):
+    """Painted steel that has stood outdoors: grime rising from the ground, rain streaks and patchy gloss."""
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; N = nt.nodes; L = nt.links; p = N['Principled BSDF']
+    p.inputs['Coat Weight'].default_value = coat; p.inputs['Coat Roughness'].default_value = 0.12
+    tc = N.new('ShaderNodeTexCoord'); sep = N.new('ShaderNodeSeparateXYZ'); L.new(tc.outputs['Object'], sep.inputs['Vector'])
+    gp = N.new('ShaderNodeNewGeometry'); sepw = N.new('ShaderNodeSeparateXYZ'); L.new(gp.outputs['Position'], sepw.inputs['Vector'])
+    low = N.new('ShaderNodeMapRange'); low.inputs['From Min'].default_value = 0.0; low.inputs['From Max'].default_value = 3.5; low.inputs['To Min'].default_value = 1.0; low.inputs['To Max'].default_value = 0.0
+    L.new(sepw.outputs['Z'], low.inputs['Value'])
+    st = N.new('ShaderNodeTexNoise'); st.inputs['Scale'].default_value = 3.0; st.inputs['Detail'].default_value = 6
+    mp = N.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (14, 14, 0.6); L.new(gp.outputs['Position'], mp.inputs['Vector']); L.new(mp.outputs['Vector'], st.inputs['Vector'])
+    streak = N.new('ShaderNodeMapRange'); streak.inputs['From Min'].default_value = 0.55; streak.inputs['From Max'].default_value = 0.75; L.new(st.outputs['Fac'], streak.inputs['Value'])
+    dirt = N.new('ShaderNodeMath'); dirt.operation = 'MAXIMUM'; L.new(low.outputs['Result'], dirt.inputs[0])
+    sm = N.new('ShaderNodeMath'); sm.operation = 'MULTIPLY'; sm.inputs[1].default_value = 0.35; L.new(streak.outputs['Result'], sm.inputs[0]); L.new(sm.outputs[0], dirt.inputs[1])
+    mix = N.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.inputs['A'].default_value = rgb(hexv); mix.inputs['B'].default_value = (0.16, 0.14, 0.11, 1)
+    fac = N.new('ShaderNodeMath'); fac.operation = 'MULTIPLY'; fac.inputs[1].default_value = 0.55; L.new(dirt.outputs[0], fac.inputs[0]); L.new(fac.outputs[0], mix.inputs['Factor'])
+    L.new(mix.outputs['Result'], p.inputs['Base Color'])
+    rn = N.new('ShaderNodeTexNoise'); rn.inputs['Scale'].default_value = 1.5; L.new(gp.outputs['Position'], rn.inputs['Vector'])
+    rr = N.new('ShaderNodeMapRange'); rr.inputs['To Min'].default_value = rough * 0.6; rr.inputs['To Max'].default_value = rough * 1.6; L.new(rn.outputs['Fac'], rr.inputs['Value'])
+    L.new(rr.outputs['Result'], p.inputs['Roughness'])
+    return m
+
 def noise_mat(name, a, b, scale, rough, bump=0.4, detail=8):
     """Two colours mixed by fractal noise, with matching bump: grass, soil, gravel."""
     m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; N = nt.nodes; L = nt.links
@@ -93,8 +114,8 @@ def cylinder_between(name, a, b, r, material, verts=12):
 # ---------- a coaster from the exported samples
 def build_coaster(rid, d, detail=True):
     pts = d['pts']; steel = d['track'] not in ('wood',)
-    railM = mat(rid + '_rail', d['rail'], 0.28, 0.0, 0.7); spineM = mat(rid + '_spine', d['spine'], 0.32, 0.0, 0.6)
-    supM = mat(rid + '_sup', d['support'], 0.38, 0.0, 0.5)
+    railM = weathered(rid + '_rail', d['rail'], 0.3, 0.6); spineM = weathered(rid + '_spine', d['spine'], 0.35, 0.5)
+    supM = weathered(rid + '_sup', d['support'], 0.4, 0.4)
     frames = []
     for p in pts:
         pos, up, tan = B(p[0:3]), B(p[3:6]).normalized(), B(p[6:9]).normalized()
@@ -133,6 +154,11 @@ def build_coaster(rid, d, detail=True):
                 foot = top + r * sx; cylinder_between(rid + '_post', Vector((foot.x, foot.y, 0)), foot, 0.14, mat(rid + '_wood', 0x8a6a46, 0.75), 6)
         else:
             cylinder_between(rid + '_col', Vector((top.x, top.y, 0)), top, R, supM)
+            if detail:
+                for zz, rr in ((top.z - 0.15, R * 1.45), (top.z * 0.5, R * 1.3)):
+                    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=rr, depth=0.08, location=(top.x, top.y, zz)); bpy.context.active_object.data.materials.append(supM)
+                    for b in range(8):
+                        a = b / 8 * math.tau; bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.035, depth=0.14, location=(top.x + math.cos(a) * rr * 0.8, top.y + math.sin(a) * rr * 0.8, zz)); bpy.context.active_object.data.materials.append(mat('bolt', 0x3a3c40, 0.4, 1.0))
             foot = bpy.data.meshes.new('foot'); bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=R * 2.2, depth=0.5, location=(top.x, top.y, 0.2))
             bpy.context.active_object.data.materials.append(mat('concrete', 0xb8b3a8, 0.85))
     return frames
@@ -388,12 +414,23 @@ else:
 view_az = math.degrees(math.atan2(fw.x, fw.y))
 (world_hdri(view_az + 35, 6.0) if os.path.isdir(os.path.join(ASSETS, 'hdri')) else world(sun_elev=5.0, sun_rot=view_az + 35))
 
+# aerial perspective: distant hills and trees fade into warm haze
+bpy.ops.mesh.primitive_cube_add(size=1, location=(PARK.x, PARK.y, 1490)); hz = bpy.context.active_object; hz.name = 'Haze'; hz.scale = (6000, 6000, 3000)
+hm = bpy.data.materials.new('haze'); hm.use_nodes = True; hn = hm.node_tree.nodes; hn.remove(hn['Principled BSDF'])
+pv = hn.new('ShaderNodeVolumePrincipled')
+hg = hn.new('ShaderNodeNewGeometry'); hsep = hn.new('ShaderNodeSeparateXYZ'); hm.node_tree.links.new(hg.outputs['Position'], hsep.inputs['Vector'])
+hdiv = hn.new('ShaderNodeMath'); hdiv.operation = 'MULTIPLY'; hdiv.inputs[1].default_value = -1 / 180; hm.node_tree.links.new(hsep.outputs['Z'], hdiv.inputs[0])
+hexp = hn.new('ShaderNodeMath'); hexp.operation = 'EXPONENT'; hm.node_tree.links.new(hdiv.outputs[0], hexp.inputs[0])
+hden = hn.new('ShaderNodeMath'); hden.operation = 'MULTIPLY'; hden.inputs[1].default_value = 0.0012; hm.node_tree.links.new(hexp.outputs[0], hden.inputs[0])
+hm.node_tree.links.new(hden.outputs[0], pv.inputs['Density']); pv.inputs['Color'].default_value = (0.92, 0.85, 0.78, 1); pv.inputs['Anisotropy'].default_value = 0.55
+hm.node_tree.links.new(pv.outputs['Volume'], hn['Material Output'].inputs['Volume']); hz.data.materials.append(hm); hz.visible_shadow = False
+
 # trees go in last, kept clear of the camera's foreground
 forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9), clear=(cam.location, 110 if VIEW == 'low' else 0))
 
 # ---------- render
 r = scene.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y = (960, 540) if PREVIEW else (1920, 1080); r.filepath = OUT
-cy = scene.cycles; cy.samples = 48 if PREVIEW else 256; cy.use_denoising = True; cy.max_bounces = 6
+cy = scene.cycles; cy.samples = 48 if PREVIEW else 256; cy.use_denoising = True; cy.max_bounces = 6; cy.volume_bounces = 1; cy.volume_step_rate = 4.0
 try:
     prefs = bpy.context.preferences.addons['cycles'].preferences; prefs.compute_device_type = 'METAL'; prefs.get_devices()
     for dv in prefs.devices: dv.use = True
