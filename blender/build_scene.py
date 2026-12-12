@@ -12,6 +12,7 @@ argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 def arg(name, default=None):
     return argv[argv.index(name) + 1] if name in argv else default
 HERE = os.path.dirname(os.path.abspath(__file__))
+VIEW = arg('--view', 'wide')
 SHOT, OUT, PREVIEW = arg('--shot', 'silverstar'), os.path.abspath(arg('--out', os.path.join(HERE, 'renders', 'shot.png'))), '--preview' in argv
 DATA = json.load(open(os.path.join(HERE, 'tracks.json')))
 ASSETS = os.path.join(HERE, 'assets')
@@ -240,7 +241,7 @@ def ground(center, size=5200, n=260):
     bpy.ops.mesh.primitive_torus_add(major_radius=86, minor_radius=4, major_segments=128, minor_segments=8, location=(lake.x, lake.y, -3.6)); t = bpy.context.active_object
     t.data.materials.append(noise_mat('gravel', (0.36, 0.32, 0.26, 1), (0.6, 0.55, 0.47, 1), 18, 0.95, 0.3))
 
-def forest(center, radius, count, keep_out):
+def forest(center, radius, count, keep_out, clear=None):
     """Instanced firs and broadleaf trees on a ring around the park, kept off the tracks."""
     coll = bpy.data.collections.new('TreeProtos'); scene.collection.children.link(coll)
     bark = mat('bark', 0x3a2a1c, 0.9); needles = noise_mat('needles', (0.02, 0.06, 0.03, 1), (0.05, 0.13, 0.05, 1), 6, 0.8, 0.8)
@@ -284,6 +285,7 @@ def forest(center, radius, count, keep_out):
         w = 0.25 + 0.75 * min(1.0, max(0.0, (dp - 380) / 400))           # sparse inside the park, dense forest outside
         w *= min(1.0, max(0.0, (_n(x * 2.2, y * 2.2) + 0.45) * 1.6))     # clearings and meadows
         if (Vector((x, y, 0)) - lake).length < 100: w = 0
+        if clear and clear[1] and (Vector((x, y, 0)) - Vector((clear[0].x, clear[0].y, 0))).length < clear[1]: w = 0
         _, _, dk = kd.find((x, y, 0))
         if dk is not None and dk < keep_out[1]: w = 0
         if w > 0.01: vg.add([v.index], w, 'REPLACE')
@@ -306,6 +308,43 @@ def forest(center, radius, count, keep_out):
     L.new(join.outputs['Geometry'], go.inputs['Geometry'])
     mod = g.modifiers.new('Forest', 'NODES'); mod.node_group = nt
 
+def meadow(center, radius, density):
+    """Scanned grass tufts and shrubs scattered thickly on a patch around `center`, for close shots."""
+    lib = [('grass_medium_01', n + '_LOD1') for n in ('grass_medium_01_tall_a', 'grass_medium_01_tall_b', 'grass_medium_01_mid_a', 'grass_medium_01_mid_b', 'grass_medium_01_large_a', 'grass_medium_01_small_a')]
+    lib = lib * 4 + [('shrub_01', 'shrub_01_a_LOD2'), ('shrub_01', 'shrub_01_h_LOD2')]  # mostly grass, a shrub now and then
+    if not all(os.path.exists(os.path.join(ASSETS, 'models', m, m + '.blend')) for m, _ in lib): return
+    coll = bpy.data.collections.new('GrassProtos'); scene.collection.children.link(coll)
+    for m, name in lib:
+        o = bpy.data.objects.get(name)
+        if o is None:
+            with bpy.data.libraries.load(os.path.join(ASSETS, 'models', m, m + '.blend'), link=False) as (src, dst): dst.objects = [name]
+            o = dst.objects[0]; o.location = (0, 0, 0)
+        o2 = bpy.data.objects.new(name + '_i', o.data); coll.objects.link(o2)
+    bpy.context.view_layer.layer_collection.children[coll.name].exclude = True
+    n = int(radius * 2); step = radius * 2 / n; bm = bmesh.new(); V = []
+    for iy in range(n + 1):
+        V.append([bm.verts.new((center.x - radius + ix * step, center.y - radius + iy * step, 0)) for ix in range(n + 1)])
+    for row in V:
+        for v in row: v.co.z = hill(v.co.x, v.co.y) + 0.02
+    for iy in range(n):
+        for ix in range(n): bm.faces.new((V[iy][ix], V[iy][ix + 1], V[iy + 1][ix + 1], V[iy + 1][ix]))
+    me = bpy.data.meshes.new('Meadow'); bm.to_mesh(me); bm.free(); g = new_obj('Meadow', me)
+    g.data.materials.append(GROUND[0].data.materials[0]); g.visible_shadow = True
+    nt = bpy.data.node_groups.new('Meadow', 'GeometryNodeTree')
+    nt.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry'); nt.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
+    N = nt.nodes; L = nt.links; gi = N.new('NodeGroupInput'); go = N.new('NodeGroupOutput')
+    dist = N.new('GeometryNodeDistributePointsOnFaces'); dist.inputs['Density'].default_value = density; L.new(gi.outputs['Geometry'], dist.inputs['Mesh'])
+    ci = N.new('GeometryNodeCollectionInfo'); ci.inputs['Collection'].default_value = coll; ci.inputs['Separate Children'].default_value = True; ci.inputs['Reset Children'].default_value = True
+    inst = N.new('GeometryNodeInstanceOnPoints'); inst.inputs['Pick Instance'].default_value = True
+    rv = N.new('FunctionNodeRandomValue'); rv.data_type = 'INT'; rv.inputs['Max'].default_value = 99
+    pick = N.new('ShaderNodeMath'); pick.operation = 'MODULO'; pick.inputs[1].default_value = 7.0   # shrubs (index 6-7) only now and then
+    rot = N.new('FunctionNodeRandomValue'); rot.data_type = 'FLOAT_VECTOR'; rot.inputs['Min'].default_value = (-0.15, -0.15, 0); rot.inputs['Max'].default_value = (0.15, 0.15, math.tau)
+    sc = N.new('FunctionNodeRandomValue'); sc.data_type = 'FLOAT'; sc.inputs['Min'].default_value = 1.4; sc.inputs['Max'].default_value = 3.2
+    L.new(dist.outputs['Points'], inst.inputs['Points']); L.new(ci.outputs['Instances'], inst.inputs['Instance'])
+    L.new(rv.outputs['Value'], inst.inputs['Instance Index']); L.new(rot.outputs['Value'], inst.inputs['Rotation']); L.new(sc.outputs['Value'], inst.inputs['Scale'])
+    join = N.new('GeometryNodeJoinGeometry'); L.new(gi.outputs['Geometry'], join.inputs['Geometry']); L.new(inst.outputs['Instances'], join.inputs['Geometry'])
+    L.new(join.outputs['Geometry'], go.inputs['Geometry']); g.modifiers.new('Meadow', 'NODES').node_group = nt
+
 # ---------- build
 frames_by = {}
 for rid, d in DATA.items():
@@ -315,21 +354,34 @@ keep = [f[0] for fr in frames_by.values() for f in fr[::4]]
 ground(PARK)
 
 # keep the forest off the tracks (sampled every 4 m)
-forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9))
 # the train cresting the lift hill, and the camera
 top = max(range(len(hero)), key=lambda i: hero[i][0].z)
-build_train(hero, top + 6, 5, DATA[SHOT]['car'])
+build_train(hero, top + (40 if VIEW == 'low' else 6), 5, DATA[SHOT]['car'])
 tp, tr_, tu = hero[top]
 tan = (hero[top + 1][0] - tp).normalized()
 cam_d = bpy.data.cameras.new('Cam'); cam_d.lens = 24; cam_d.dof.use_dof = False
 cam = bpy.data.objects.new('Cam', cam_d); scene.collection.objects.link(cam); scene.camera = cam
-side = tr_ if (tr_.z == 0 or True) else tr_
-cam.location = tp + tan * 25 + side * 95 + Vector((0, 0, -tp.z + 22)); cam.location.z = hill(cam.location.x, cam.location.y) + 28
-look = tp + tan * 10 + Vector((0, 0, -26))
-fw = (look - cam.location); cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler()
-cam_d.lens = 24
+if VIEW == 'low':
+    # standing in the meadow beside the first drop, looking up at the train coming down
+    k = top + 42; dp, dr, du = hero[k]
+    for q in bpy.data.objects:
+        if q.name.startswith('car') : pass
+    ground_pt = dp + dr * 55 + (hero[k + 1][0] - dp).normalized() * 45
+    cam.location = Vector((ground_pt.x, ground_pt.y, hill(ground_pt.x, ground_pt.y) + 1.6))
+    fw = dp - cam.location; flat = Vector((fw.x, fw.y, 0)).normalized()
+    pitch = math.radians(18); fw = flat * math.cos(pitch) + Vector((0, 0, math.sin(pitch)))
+    cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 16
+    meadow(cam.location, 40 if PREVIEW else 60, 30 if PREVIEW else 60)
+else:
+    cam.location = tp + tan * 25 + tr_ * 95 + Vector((0, 0, -tp.z + 22)); cam.location.z = hill(cam.location.x, cam.location.y) + 28
+    look = tp + tan * 10 + Vector((0, 0, -26))
+    fw = (look - cam.location); cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler()
+    cam_d.lens = 24
 view_az = math.degrees(math.atan2(fw.x, fw.y))
 (world_hdri(view_az + 35, 6.0) if os.path.isdir(os.path.join(ASSETS, 'hdri')) else world(sun_elev=5.0, sun_rot=view_az + 35))
+
+# trees go in last, kept clear of the camera's foreground
+forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9), clear=(cam.location, 110 if VIEW == 'low' else 0))
 
 # ---------- render
 r = scene.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y = (960, 540) if PREVIEW else (1920, 1080); r.filepath = OUT
