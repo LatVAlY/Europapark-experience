@@ -38,6 +38,15 @@ def tower(c, R, H, mats):
     for z in [x * 3.0 for x in range(int(H / 3) + 1)]:  # horizontal transoms
         bmesh.ops.create_cone(frame, cap_ends=False, segments=n, radius1=R + 0.08, radius2=R + 0.08, depth=0.16, matrix=Matrix.Translation(base + Vector((0, 0, z))))
     bmesh.ops.create_cone(frame, cap_ends=True, segments=n, radius1=R + 0.5, radius2=R + 0.5, depth=0.8, matrix=Matrix.Translation(base + Vector((0, 0, H + 0.4))))
+    for z in (H * 0.45, H - 1.5):  # ring catwalks with railings, reached by a caged ladder
+        bmesh.ops.create_cone(frame, cap_ends=True, segments=n, radius1=R + 1.3, radius2=R + 1.3, depth=0.1, matrix=Matrix.Translation(base + Vector((0, 0, z))))
+        for hz in (0.55, 1.1):
+            bmesh.ops.create_cone(frame, cap_ends=False, segments=n, radius1=R + 1.25, radius2=R + 1.25, depth=0.05, matrix=Matrix.Translation(base + Vector((0, 0, z + hz))))
+        for k in range(n):
+            a = k / n * math.tau; p = base + Vector((math.cos(a), math.sin(a), 0)) * (R + 1.25) + Vector((0, 0, z)); _cyl(frame, p, p + Vector((0, 0, 1.1)), 0.025, 0.025, 4)
+    lad = base + Vector((R + 0.6, 0, 0))
+    for sy in (-0.25, 0.25): _cyl(frame, lad + Vector((0, sy, 0)), lad + Vector((0, sy, H - 1.5)), 0.03, 0.03, 4)
+    for z in [x * 0.3 for x in range(int((H - 1.5) / 0.3))]: _cyl(frame, lad + Vector((0, -0.25, z)), lad + Vector((0, 0.25, z)), 0.02, 0.02, 4)
     _mesh('mirror_tower', glass, mats['glass']); _mesh('tower_frame', frame, mats['frame'])
 
 def build(frames, mat):

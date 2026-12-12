@@ -500,7 +500,10 @@ elif VIEW == 'euromir':
     far = max(em, key=lambda f: (Vector((f[0].x, f[0].y, 0)) - cc).length)[0]; away = Vector((far.x - cc.x, far.y - cc.y, 0)).normalized()
     cam.location = cc + away * 62 + Vector((0, 0, 1.7)); fw = cc + Vector((0, 0, 12)) - cam.location
     cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 20
-    train.build(em, max(range(len(em)), key=lambda i: em[i][0].z) - 30, 4, DATA['euromir']['car'], mat, rgb, gap=2.4, seed=9)
+    # the train on the stretch of track nearest the camera that is off the ground and in front of it
+    _fwn = fw.normalized(); vis = [i for i in range(8, len(em) - 8) if em[i][0].z > 4 and (em[i][0] - cam.location).normalized().dot(_fwn) > 0.88]
+    k_tr = min(vis, key=lambda i: (em[i][0] - cam.location).length) if vis else len(em) // 2
+    train.build(em, k_tr + 5, 4, DATA['euromir']['car'], mat, rgb, gap=2.4, seed=9)
 elif VIEW == 'train':
     # close beside the train as it crests the lift, long lens, focus on the second car
     k = top - 3; cp, cr, cu = hero[k]; ct = (hero[k + 1][0] - cp).normalized()
