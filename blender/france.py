@@ -71,6 +71,11 @@ def building(pos, yaw, w, d, floors, mats, rnd):
             _box(glass, P(u, ny * (d / 2 + 0.12), z0 + 1.2), (0.8, 0.05, 1.2), yaw)
     for k in range(2):  # chimneys
         _box(stone, P((k - 0.5) * w * 0.5, rnd.uniform(-d * 0.2, d * 0.2), z0 + rh + 0.8), (0.8, 0.6, 1.8), yaw)
+    if rnd.random() < 0.45:  # a round corner turret with a slate cone
+        tc = P(w / 2, d / 2, 0); tw = bmesh.new()
+        bmesh.ops.create_cone(tw, cap_ends=True, segments=20, radius1=2.0, radius2=2.0, depth=H + 2.0, matrix=Matrix.Translation(tc + Vector((0, 0, (H + 2.0) / 2))))
+        bmesh.ops.create_cone(rb, cap_ends=True, segments=20, radius1=2.35, radius2=0.05, depth=5.2, matrix=Matrix.Translation(tc + Vector((0, 0, H + 2.0 + 2.6))))
+        _mesh('turret', tw, mats['plaster'][rnd.randrange(len(mats['plaster']))])
     _mesh('walls', walls, mats['plaster'][rnd.randrange(len(mats['plaster']))]); _mesh('stone', stone, mats['stone'])
     _mesh('glass', glass, mats['glass']); _mesh('iron', iron, mats['iron']); _mesh('roof', rb, mats['slate'])
 
@@ -80,7 +85,7 @@ def lamp(p, mats):
     _mesh('lamppost', bm, mats['iron'])
     g = bmesh.new(); _box(g, p + Vector((0, 0, 4.25)), (0.35, 0.35, 0.55)); _mesh('lantern', g, mats['lantern'])
 
-def build(center, R, assets, mat, keep_kd, seed=11, avoid=()):
+def build(center, R, assets, mat, keep_kd, seed=11, avoid=(), cam=None):
     rnd = random.Random(seed)
     mats = {
         'plaster': [pbr('plaster%d' % k, assets, 'clay_plaster', 3.0, t) for k, t in enumerate(((0.86, 0.8, 0.68, 1), (0.84, 0.76, 0.62, 1), (0.8, 0.78, 0.74, 1), (0.88, 0.74, 0.6, 1)))],
@@ -88,6 +93,8 @@ def build(center, R, assets, mat, keep_kd, seed=11, avoid=()):
         'glass': mat('window', (0.02, 0.025, 0.03, 1), 0.05, 0.0, 0.0, **{'Specular IOR Level': 0.9}), 'iron': mat('iron', (0.03, 0.06, 0.05, 1), 0.45, 0.8),
         'lantern': mat('lantern', (1, 0.9, 0.7, 1), 0.3, 0.0, 0.0, **{'Emission Color': (1, 0.82, 0.55, 1), 'Emission Strength': 4.0}),
         'cobble': pbr('cobbles', assets, 'cobblestone_square', 2.2),
+        'bark': mat('palm_bark', 0x6b5a46, 0.85), 'frond': mat('frond', (0.06, 0.16, 0.03, 1), 0.55, 0.0, 0.0, **{'Subsurface Weight': 0.15}),
+        'wood': mat('bench_wood', 0x7a5232, 0.7), 'canvas': [mat('canvas%d' % k, c, 0.8) for k, c in enumerate((0x1f5a3a, 0xf3efe4, 0x8a1f24))],
     }
     # cobbled plaza round the dome
     bpy.ops.mesh.primitive_circle_add(vertices=128, radius=R + 58, fill_type='NGON', location=(center.x, center.y, 0.04))
@@ -106,4 +113,108 @@ def build(center, R, assets, mat, keep_kd, seed=11, avoid=()):
         a = k / 24 * math.tau; p = Vector((center.x + math.cos(a) * (R + 18), center.y + math.sin(a) * (R + 18), 0))
         _, _, dk = keep_kd.find((p.x, p.y, 0))
         if dk is None or dk > 3: lamp(p, mats)
+    plaza_life(center, R, mats, mat, keep_kd, [(q, 10) for q in placed] + [(center, R + 3)], cam if cam is not None else Vector((1e9, 0, 0)), rnd)
     return placed
+
+# ---------- plaza life: palms in planters, café terraces, benches and visitors
+def _cyl(bm, a, b, r1, r2=None, seg=10):
+    d = b - a; L = d.length
+    if L < 1e-4: return
+    q = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    M = Matrix.Translation((a + b) / 2) @ q.to_matrix().to_4x4()
+    bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r1, radius2=r2 if r2 is not None else r1, depth=L, matrix=M)
+
+def palm(p, mats, rnd):
+    trunk, crown, pot = bmesh.new(), bmesh.new(), bmesh.new()
+    _cyl(pot, p, p + Vector((0, 0, 0.9)), 1.1, 1.3, 20)
+    lean = Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), 0)).normalized() * rnd.uniform(0.6, 1.4); H = rnd.uniform(5.5, 8.0); prev = p + Vector((0, 0, 0.8))
+    for k in range(1, 15):  # ringed trunk, bending slightly as it rises
+        t = k / 14; c = p + Vector((0, 0, 0.8 + H * t)) + lean * t * t
+        _cyl(trunk, prev, c, 0.26 - 0.08 * t, 0.22 - 0.08 * t, 9); prev = c
+    top = prev
+    for f in range(14):  # fronds: arching, tapering leaf blades with a midrib
+        a = f / 14 * math.tau + rnd.random() * 0.3; dirv = Vector((math.cos(a), math.sin(a), 0)); side = Vector((-dirv.y, dirv.x, 0))
+        L = rnd.uniform(2.6, 3.6); up = rnd.uniform(0.3, 0.9); row = []
+        for j in range(9):
+            t = j / 8; c = top + dirv * L * t + Vector((0, 0, up * math.sin(t * 2.2) - 1.6 * t * t)); w = 0.55 * math.sin(math.pi * min(1, t * 1.15 + 0.05))
+            row.append((crown.verts.new(c - side * w - Vector((0, 0, 0.08 * w))), crown.verts.new(c), crown.verts.new(c + side * w - Vector((0, 0, 0.08 * w)))))
+        for j in range(8):
+            for i in range(2): crown.faces.new((row[j][i], row[j][i + 1], row[j + 1][i + 1], row[j + 1][i]))
+    _mesh('palm_trunk', trunk, mats['bark']); o = _mesh('palm_crown', crown, mats['frond']); o.modifiers.new('s', 'SOLIDIFY').thickness = 0.01
+    _mesh('planter', pot, mats['stone'])
+
+def cafe(p, yaw, mats, rnd):
+    furn, canvas = bmesh.new(), bmesh.new()
+    for k in range(4):
+        a = yaw + k * math.pi / 2 + 0.4; c = p + Vector((math.cos(a), math.sin(a), 0)) * 2.4
+        _cyl(furn, c, c + Vector((0, 0, 0.74)), 0.04, 0.04, 6); _cyl(furn, c + Vector((0, 0, 0.72)), c + Vector((0, 0, 0.76)), 0.38, 0.38, 16)
+        for s in (-1, 1):  # bistro chairs
+            ch = c + Vector((math.cos(a + s * 1.3), math.sin(a + s * 1.3), 0)) * 0.75
+            _cyl(furn, ch, ch + Vector((0, 0, 0.45)), 0.2, 0.2, 10); _cyl(furn, ch + Vector((0, 0, 0.45)), ch + Vector((0, 0, 0.47)), 0.21, 0.21, 12)
+    _cyl(furn, p, p + Vector((0, 0, 2.6)), 0.04, 0.04, 6)
+    bmesh.ops.create_cone(canvas, cap_ends=False, segments=8, radius1=3.6, radius2=0.05, depth=0.9, matrix=Matrix.Translation(p + Vector((0, 0, 2.6))))
+    _mesh('cafe_furniture', furn, mats['iron']); _mesh('parasol', canvas, mats['canvas'][rnd.randrange(len(mats['canvas']))]).modifiers.new('s', 'SOLIDIFY').thickness = 0.02
+
+def bench(p, yaw, mats):
+    wood, iron = bmesh.new(), bmesh.new(); R = Matrix.Rotation(yaw, 4, 'Z')
+    for k in range(4): _box(wood, p + R @ Vector((0, -0.2 + k * 0.13, 0.45)), (1.8, 0.1, 0.04), yaw)
+    for k in range(3): _box(wood, p + R @ Vector((0, 0.3, 0.6 + k * 0.12)), (1.8, 0.04, 0.09), yaw)
+    for sx in (-0.8, 0.8): _box(iron, p + R @ Vector((sx, 0.05, 0.4)), (0.06, 0.6, 0.8), yaw)
+    _mesh('bench_wood', wood, mats['wood']); _mesh('bench_iron', iron, mats['iron'])
+
+def person_protos(mat, rnd):
+    """A handful of walking and standing visitors in summer clothes, kept in a hidden collection for instancing."""
+    coll = bpy.data.collections.new('Visitors'); bpy.context.scene.collection.children.link(coll)
+    tops = [0xf2efe8, 0x2b3a55, 0xb0302c, 0x4a7a4c, 0xe3c35a, 0x7a8fb0, 0x222222, 0xd7a08a, 0x6b4c8a]
+    bottoms = [0x2a3346, 0xd9cdb5, 0x3c3c3c, 0x6d7f95, 0x5a4636]
+    skins = [0xf0c8a8, 0xe0ac86, 0xc68a5e, 0x8d5a3a]; hairs = [0x2a1a10, 0x5a3a1a, 0xc9a050, 0x111111, 0x8a8a8a]
+    for v in range(12):
+        parts = {}
+        def add(key, fn):
+            parts.setdefault(key, bmesh.new()); fn(parts[key])
+        stride = rnd.uniform(-0.28, 0.28) if v % 3 else 0.0; h = rnd.uniform(0.92, 1.06)
+        for s in (-1, 1):
+            hip = Vector((s * 0.1, 0, 0.92 * h)); foot = Vector((s * 0.11, s * stride, 0.05))
+            add('legs', lambda b, hip=hip, foot=foot: _cyl(b, foot, hip, 0.055, 0.085, 8))
+            add('shoe', lambda b, foot=foot: _box(b, foot + Vector((0, 0.05, -0.02)), (0.1, 0.26, 0.08)))
+            sh = Vector((s * 0.21, 0, 1.42 * h)); hand = Vector((s * 0.25, -s * stride * 0.8, 0.82 * h))
+            add('arms', lambda b, sh=sh, hand=hand: _cyl(b, hand, sh, 0.035, 0.05, 8))
+            add('skin', lambda b, hand=hand: bmesh.ops.create_uvsphere(b, u_segments=8, v_segments=6, radius=0.045, matrix=Matrix.Translation(hand)))
+        add('torso', lambda b: _cyl(b, Vector((0, 0, 0.9 * h)), Vector((0, 0, 1.45 * h)), 0.15, 0.2, 12))
+        add('skin', lambda b: _cyl(b, Vector((0, 0, 1.44 * h)), Vector((0, 0, 1.55 * h)), 0.05, 0.05, 8))
+        add('skin', lambda b: bmesh.ops.create_uvsphere(b, u_segments=14, v_segments=10, radius=0.105, matrix=Matrix.Translation(Vector((0, 0, 1.66 * h))) @ Matrix.Diagonal((0.95, 1.05, 1.15, 1))))
+        add('hair', lambda b: bmesh.ops.create_uvsphere(b, u_segments=14, v_segments=8, radius=0.11, matrix=Matrix.Translation(Vector((0, 0.015, 1.7 * h))) @ Matrix.Diagonal((1.0, 1.05, 0.95 if v % 2 else 1.25, 1))))
+        cmap = {'legs': bottoms[rnd.randrange(len(bottoms))], 'torso': tops[rnd.randrange(len(tops))], 'skin': skins[rnd.randrange(len(skins))], 'hair': hairs[rnd.randrange(len(hairs))], 'shoe': 0x1c1c1c}
+        cmap['arms'] = cmap['torso'] if rnd.random() < 0.4 else cmap['skin']
+        objs = []
+        for key, b in parts.items():
+            me = bpy.data.meshes.new('v%d_%s' % (v, key)); b.to_mesh(me); b.free()
+            for poly in me.polygons: poly.use_smooth = True
+            o = bpy.data.objects.new(me.name, me); o.data.materials.append(mat('cloth%x' % cmap[key], cmap[key], 0.8 if key != 'skin' else 0.5)); objs.append(o)
+        sub = bpy.data.collections.new('visitor%d' % v); coll.children.link(sub)
+        for o in objs: sub.objects.link(o)
+    bpy.context.view_layer.layer_collection.children[coll.name].exclude = True
+    return [c for c in coll.children]
+
+def plaza_life(center, R, mats, mat, keep_kd, avoid, cam, rnd):
+    def free(p, r):
+        _, _, dk = keep_kd.find((p.x, p.y, 0))
+        return (dk is None or dk > r + 1.5) and all((p - a).length > ar for a, ar in avoid)
+    ring = lambda a, rr: Vector((center.x + math.cos(a) * rr, center.y + math.sin(a) * rr, 0))
+    for k in range(16):
+        p = ring(k / 16 * math.tau + 0.1, R + 12)
+        if free(p, 2): palm(p, mats, rnd)
+    for k in range(5):
+        a = rnd.random() * math.tau; p = ring(a, R + rnd.uniform(26, 34))
+        if free(p, 4) and (p - cam).length > 8: cafe(p, a, mats, rnd)
+    for k in range(20):
+        a = k / 20 * math.tau + 0.15; p = ring(a, R + 22)
+        if free(p, 1.2): bench(p, a + math.pi / 2, mats)
+    protos = person_protos(mat, rnd); placed = 0
+    for k in range(900):
+        if placed >= 260: break
+        a = rnd.random() * math.tau; p = ring(a, R + rnd.uniform(4, 56))
+        if not free(p, 0.8) or (p - cam).length < 5: continue
+        o = bpy.data.objects.new('visitor', None); o.instance_type = 'COLLECTION'; o.instance_collection = protos[rnd.randrange(len(protos))]
+        bpy.context.scene.collection.objects.link(o); placed += 1
+        s = 0.62 if rnd.random() < 0.15 else rnd.uniform(0.92, 1.05); o.scale = (s, s, s); o.location = p; o.rotation_euler = (0, 0, rnd.random() * math.tau)

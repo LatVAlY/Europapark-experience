@@ -436,7 +436,7 @@ if 'eurosat' in DATA and os.path.isdir(os.path.join(ASSETS, 'tex', 'clay_plaster
     _kd.balance()
     _tp = max(hero, key=lambda f: f[0].z)[0]; _away = Vector((DOME[0].x - _tp.x, DOME[0].y - _tp.y, 0)).normalized()
     CAMSPOT = DOME[0] + _away * (DOME[1] + 40) + Vector((-_away.y, _away.x, 0)) * 10
-    france.build(DOME[0], DOME[1], ASSETS, mat, _kd, avoid=[(CAMSPOT, 16), (DOME[0] + _away * (DOME[1] + 20), 14)])
+    france.build(DOME[0], DOME[1], ASSETS, mat, _kd, avoid=[(CAMSPOT, 16), (DOME[0] + _away * (DOME[1] + 20), 14)], cam=CAMSPOT)
 keep = [f[0] for fr in frames_by.values() for f in fr[::4]]
 ground(PARK)
 
