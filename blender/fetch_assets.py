@@ -7,7 +7,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets')
 API = 'https://api.polyhaven.com/files/'
 UA = {'User-Agent': 'park-render-asset-fetcher/1.0'}
 HDRIS = ['qwantani_sunset_puresky', 'kloofendal_48d_partly_cloudy_puresky']
-TEXTURES = ['aerial_grass_rock', 'forrest_ground_01', 'cobblestone_square', 'clay_plaster', 'grey_roof_tiles']
+TEXTURES = ['aerial_grass_rock', 'forrest_ground_01', 'cobblestone_square', 'clay_plaster', 'grey_roof_tiles', 'lichen_rock', 'marble_rock_01']
 MODELS = ['fir_tree_01', 'pine_tree_01', 'shrub_01', 'grass_medium_01']
 
 def get(url, path):

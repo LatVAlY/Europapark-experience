@@ -512,8 +512,9 @@ elif VIEW == 'euromir':
     train.build(em, k_tr + 5, 4, DATA['euromir']['car'], mat, rgb, gap=2.4, seed=9)
 elif VIEW == 'greece':
     # low on the far rim of the splash pool, facing the boat as it hits the water
-    gi, pc, ghd = GREECE; spt = frames_by['poseidon'][gi][0]; side = Vector((-ghd.y, ghd.x, 0))
-    cam.location = pc + ghd * 14 + side * 9 + Vector((0, 0, 1.6)); fw = Vector((spt.x, spt.y, 2.5)) - cam.location
+    gi, pc, ghd, tside = GREECE; spt = frames_by['poseidon'][gi][0]; side = Vector((-ghd.y, ghd.x, 0)) * tside
+    # from the side opposite the temple, so the boat is seen side-on with the ruins behind it
+    cam.location = Vector((spt.x, spt.y, 0)) - side * 19 + ghd * 3 + Vector((0, 0, 1.8)); fw = Vector((spt.x, spt.y, 2.2)) + side * 10 + ghd * 3 - cam.location
     cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 22
 elif VIEW == 'train':
     # close beside the train as it crests the lift, long lens, focus on the second car

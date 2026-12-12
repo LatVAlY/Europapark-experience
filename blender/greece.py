@@ -2,7 +2,9 @@
 Generic classical ruins and an unbranded boat, modelled from reference photos; no logos or text."""
 import bpy, bmesh, math, random
 from mathutils import Vector, Matrix
-from france import _box, _mesh, _cyl
+from france import _box, _mesh, _cyl, pbr
+import os
+ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'assets')
 import train
 
 def splash_index(frames):
@@ -12,7 +14,7 @@ def splash_index(frames):
     return min(range(top, len(frames)), key=lambda i: frames[i][0].z)
 
 def water_mat(mat):
-    m = mat('pool_water', (0.02, 0.14, 0.16, 1), 0.07, 0.0, 0.0, **{'Transmission Weight': 0.85, 'IOR': 1.33}).copy(); m.name = 'pool_water_w'
+    m = mat('pool_water', (0.02, 0.14, 0.16, 1), 0.04, 0.0, 0.0, **{'Transmission Weight': 0.85, 'IOR': 1.33}).copy(); m.name = 'pool_water_w'
     N = m.node_tree.nodes; L = m.node_tree.links; p = N['Principled BSDF']
     wv = N.new('ShaderNodeTexNoise'); wv.inputs['Scale'].default_value = 2.5; wv.inputs['Detail'].default_value = 6
     bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.6; L.new(wv.outputs['Fac'], bp.inputs['Height']); L.new(bp.outputs['Normal'], p.inputs['Normal'])
@@ -41,7 +43,7 @@ def spray(at, heading, mat, rnd, n=9000):
         o = bpy.context.active_object; o.scale = s_; o.rotation_euler = (0, 0, ang); o.data.materials.append(mist); o.visible_shadow = False
 
 def rocks(center, radius, mat, rnd, n=26):
-    rm = mat('rock', (0.42, 0.38, 0.33, 1), 0.9)
+    rm = pbr('rock_scan', ASSETS, 'lichen_rock', 3.0)
     for k in range(n):
         a = k / n * math.tau + rnd.uniform(-0.1, 0.1); p = center + Vector((math.cos(a), math.sin(a), 0)) * (radius + rnd.uniform(-0.5, 1.5))
         bm = bmesh.new(); s = rnd.uniform(1.0, 3.2); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=s, matrix=Matrix.Translation(p + Vector((0, 0, s * 0.3))) @ Matrix.Diagonal((1.3, 1.0, 0.7, 1)))
@@ -52,7 +54,7 @@ def rocks(center, radius, mat, rnd, n=26):
 
 def temple(c, yaw, mat, rnd):
     """A ruined Doric temple: three steps, fluted columns (some broken), part of the entablature and one pediment."""
-    marble = mat('marble', (0.86, 0.83, 0.76, 1), 0.55); R = Matrix.Rotation(yaw, 4, 'Z'); P = lambda x, y, z: c + R @ Vector((x, y, z))
+    marble = pbr('marble_scan', ASSETS, 'marble_rock_01', 2.5, (0.95, 0.92, 0.86, 1)); R = Matrix.Rotation(yaw, 4, 'Z'); P = lambda x, y, z: c + R @ Vector((x, y, z))
     W, D = 14.0, 22.0; bm = bmesh.new()
     for k in range(3): _box(bm, P(0, 0, 0.25 + k * 0.5), (W + 2.4 - k * 0.8, D + 2.4 - k * 0.8, 0.5), yaw)
     cols = [(x, y) for x in (-W / 2, -W / 6, W / 6, W / 2) for y in (-D / 2, D / 2)] + [(sx * W / 2, y) for sx in (-1, 1) for y in (-D / 2 + 4.4 * k for k in range(1, 5))]
@@ -89,12 +91,23 @@ def boat(frames, i, mat, rgb, rnd):
 def build(frames, mat, rgb, keep_kd, rnd):
     i = splash_index(frames); sp = frames[i][0]; hd = Vector(((frames[i + 2][0] - frames[i][0]).x, (frames[i + 2][0] - frames[i][0]).y, 0)).normalized()
     pool_c = Vector((sp.x, sp.y, 0)) + hd * 8
-    bpy.ops.mesh.primitive_circle_add(vertices=96, radius=20, fill_type='NGON', location=(pool_c.x, pool_c.y, 0.25)); bpy.context.active_object.data.materials.append(water_mat(mat))
+    g = bpy.data.objects.get('Ground')   # dig the pool basin so no ground pokes through the water
+    if g:
+        for v in g.data.vertices:
+            dd = (Vector((v.co.x, v.co.y)) - Vector((pool_c.x, pool_c.y))).length
+            if dd < 24: v.co.z = min(v.co.z, -0.8 + max(0.0, dd - 20) * 0.3)
+        g.data.update()
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=220, y_subdivisions=220, size=44, location=(pool_c.x, pool_c.y, 0.25)); pw = bpy.context.active_object
+    bm = bmesh.new(); bm.from_mesh(pw.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.length > 20.5], context='VERTS'); bm.to_mesh(pw.data); bm.free()
+    oc = pw.modifiers.new('waves', 'OCEAN'); oc.geometry_mode = 'DISPLACE'; oc.spatial_size = 30; oc.wave_scale = 0.35; oc.choppiness = 1.2; oc.resolution = 12; oc.wind_velocity = 6
+    for poly in pw.data.polygons: poly.use_smooth = True
+    pw.data.materials.append(water_mat(mat))
     rocks(pool_c, 21, mat, rnd)
     spray(Vector((sp.x, sp.y, 0.25)), hd, mat, rnd)
     boat(frames, i, mat, rgb, rnd)
     side = Vector((-hd.y, hd.x, 0))
     for sg in (1, -1):  # temple on whichever side is clear of track
         tc = pool_c + side * sg * 42 + hd * 10; _, _, dk = keep_kd.find((tc.x, tc.y, 0))
-        if dk is None or dk > 18: temple(tc, math.atan2(-side.x * sg, side.y * sg), mat, rnd); break
-    return i, pool_c, hd
+        if dk is None or dk > 18: temple(tc, math.atan2(-side.x * sg, side.y * sg), mat, rnd); TSIDE = sg; break
+    else: TSIDE = 1
+    return i, pool_c, hd, TSIDE
