@@ -19,37 +19,38 @@ def _prim(op, coll, mat, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), bevel=0.
         for p in o.data.polygons: p.use_smooth = True
     return o
 
-def car_proto(name, mats, lead=False):
+def car_proto(name, mats, lead=False, rows=1):
     """Builds one car in its own collection (excluded from the view layer) and returns the collection."""
     coll = bpy.data.collections.new(name); bpy.context.scene.collection.children.link(coll)
     body, trim, seat, bar, metal, wheel, light = (mats[k] for k in ('body', 'trim', 'seat', 'bar', 'metal', 'wheel', 'light'))
     cube = bpy.ops.mesh.primitive_cube_add; cyl = bpy.ops.mesh.primitive_cylinder_add
     # chassis spine and the wide seat deck
-    _prim(cube, coll, metal, (0, 0.28, 0), scale=(0.35, 0.12, 1.05), bevel=0.03)
-    _prim(cube, coll, body, (0, 0.5, 0), scale=(1.42, 0.09, 0.95), bevel=0.07, segs=4)
+    hz = 0.95 + (rows - 1) * 0.525   # half length of the seat deck
+    _prim(cube, coll, metal, (0, 0.28, 0), scale=(0.35, 0.12, hz + 0.1), bevel=0.03)
+    _prim(cube, coll, body, (0, 0.5, 0), scale=(1.42, 0.09, hz), bevel=0.07, segs=4)
     # side fairings: long, rounded fins along both edges with a trim line
     for sx in (-1, 1):
-        _prim(cube, coll, body, (sx * 1.44, 0.62, 0), scale=(0.08, 0.2, 0.98), bevel=0.07, segs=5)
-        _prim(cube, coll, trim, (sx * 1.53, 0.66, 0), scale=(0.012, 0.035, 0.9), bevel=0.01)
+        _prim(cube, coll, body, (sx * 1.44, 0.62, 0), scale=(0.08, 0.2, hz + 0.03), bevel=0.07, segs=5)
+        _prim(cube, coll, trim, (sx * 1.53, 0.66, 0), scale=(0.012, 0.035, hz - 0.05), bevel=0.01)
     # four seats across: bucket, tall back with headrest, side bolsters and a lap bar with a grab handle
-    for k in range(4):
+    for k, rz in [(k, (r - (rows - 1) / 2) * 1.05) for r in range(rows) for k in range(4)]:
         x = (k - 1.5) * 0.66
-        _prim(cube, coll, seat, (x, 0.66, 0.05), scale=(0.25, 0.06, 0.26), bevel=0.05, segs=4)
-        _prim(cube, coll, seat, (x, 1.08, -0.28), rot=(math.radians(-12), 0, 0), scale=(0.25, 0.42, 0.06), bevel=0.05, segs=4)
-        _prim(cube, coll, seat, (x, 1.6, -0.37), rot=(math.radians(-12), 0, 0), scale=(0.17, 0.12, 0.07), bevel=0.05, segs=4)
+        _prim(cube, coll, seat, (x, 0.66, rz + 0.05), scale=(0.25, 0.06, 0.26), bevel=0.05, segs=4)
+        _prim(cube, coll, seat, (x, 1.08, rz - 0.28), rot=(math.radians(-12), 0, 0), scale=(0.25, 0.42, 0.06), bevel=0.05, segs=4)
+        _prim(cube, coll, seat, (x, 1.6, rz - 0.37), rot=(math.radians(-12), 0, 0), scale=(0.17, 0.12, 0.07), bevel=0.05, segs=4)
         for bx in (-0.27, 0.27):
-            _prim(cube, coll, seat, (x + bx, 0.8, 0.02), scale=(0.03, 0.12, 0.24), bevel=0.02)
-        _prim(cube, coll, bar, (x, 0.98, 0.34), scale=(0.2, 0.05, 0.07), bevel=0.04, segs=4)          # padded lap bar across the thighs
-        _prim(cube, coll, bar, (x, 0.8, 0.4), rot=(math.radians(15), 0, 0), scale=(0.04, 0.2, 0.04), bevel=0.015)  # its post down to the seat
+            _prim(cube, coll, seat, (x + bx, 0.8, rz + 0.02), scale=(0.03, 0.12, 0.24), bevel=0.02)
+        _prim(cube, coll, bar, (x, 0.98, rz + 0.34), scale=(0.2, 0.05, 0.07), bevel=0.04, segs=4)          # padded lap bar across the thighs
+        _prim(cube, coll, bar, (x, 0.8, rz + 0.4), rot=(math.radians(15), 0, 0), scale=(0.04, 0.2, 0.04), bevel=0.015)  # its post down to the seat
     # wheel carriers: load, up-stop and side wheels on both rails, front and back
     for sx in (-0.6, 0.6):
-        for sz in (-0.75, 0.75):
+        for sz in (-(hz - 0.2), hz - 0.2):
             _prim(cube, coll, metal, (sx, 0.12, sz), scale=(0.08, 0.2, 0.22), bevel=0.02)
             _prim(cyl, coll, wheel, (sx, 0.17, sz), rot=(0, math.pi / 2, 0), vertices=20, radius=0.13, depth=0.09)
             _prim(cyl, coll, wheel, (sx, -0.2, sz), rot=(0, math.pi / 2, 0), vertices=16, radius=0.08, depth=0.07)
             _prim(cyl, coll, wheel, (sx + (0.14 if sx > 0 else -0.14), -0.01, sz), vertices=16, radius=0.08, depth=0.07)
     # coupler to the car behind
-    _prim(cyl, coll, metal, (0, 0.28, -1.2), rot=(math.pi / 2, 0, 0), vertices=12, radius=0.06, depth=0.5)
+    _prim(cyl, coll, metal, (0, 0.28, -hz - 0.25), rot=(math.pi / 2, 0, 0), vertices=12, radius=0.06, depth=0.5)
     if lead:  # a sculpted nose with a chrome blade and two lamps
         _prim(bpy.ops.mesh.primitive_uv_sphere_add, coll, body, (0, 0.5, 1.15), scale=(1.35, 0.35, 0.7), segments=32, ring_count=16)
         _prim(bpy.ops.mesh.primitive_uv_sphere_add, coll, trim, (0, 0.52, 1.2), scale=(0.25, 0.38, 0.75), segments=24, ring_count=12)

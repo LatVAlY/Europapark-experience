@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { col, M, glow, paint } from '../core/mats.js';
 import { R, pick, bake, VC_MAT } from '../core/util.js';
+import { CAR, carModel } from './carmodel.js';
 
 const shirt = [0xd94f3d, 0x3d7dd9, 0xf2c14e, 0x5bb36a, 0x8e5bd9, 0xffffff, 0x222222, 0xe68a2e, 0x2bb3b3, 0xd94f9b];
 const hair = [0x2a1a10, 0x5a3a1a, 0xc9a050, 0x111111, 0x8a4a20, 0xdddddd];
@@ -57,6 +58,7 @@ function seatRow(grp, n, z, y, spacing, opts, riders) {
   const g = geos();
   for (let i = 0; i < n; i++) {
     const x = (i - (n - 1) / 2) * spacing;
+    if (opts.seats === false) { if (opts.full !== false) { const rd = rider(); rd.position.set(x, y + 0.05, z); grp.add(rd); riders.push(rd); } continue; } // the car model brings its own seats
     const seat = new THREE.Mesh(g.seat, opts.seatMat); seat.position.set(x, y, z); grp.add(seat);
     const back = new THREE.Mesh(g.back, opts.seatMat); back.position.set(x, y + 0.38, z + 0.25); back.rotation.x = -0.1; grp.add(back);
     if (opts.headrest !== false) { const hr = new THREE.Mesh(g.headrest, opts.seatMat); hr.position.set(x, y + 0.86, z + 0.3); hr.rotation.x = -0.1; grp.add(hr); const bol = new THREE.Mesh(g.bolster, opts.seatMat); bol.position.set(x - 0.25, y + 0.12, z); grp.add(bol); const b2 = bol.clone(); b2.position.x = x + 0.25; grp.add(b2); }
@@ -85,6 +87,13 @@ export function makeCar(style, color, idx = 0, opts = {}) {
   switch (style) {
     case 'hyper': case 'mega': case 'launch': {
       const rows = opts.rows ?? 1, per = opts.per ?? 4;
+      if (per === 4 && rows <= 2 && CAR.rows1 && CAR.rows2) { // the Blender-modelled car: body, seats, lap bars and wheel carriers
+        const m = carModel(rows === 2 ? 'rows2' : 'rows1', color, opts.trim); m.rotation.y = Math.PI; grp.add(m);
+        const hz = 0.95 + (rows - 1) * 0.525;
+        if (idx === 0) { const n = carModel('nose', color, opts.trim); if (n) { n.rotation.y = Math.PI; n.position.z = -(hz - 0.95); grp.add(n); } }
+        for (let r = 0; r < rows; r++) seatRow(grp, 4, -((r - (rows - 1) / 2) * 1.05 + 0.05), 0.67, 0.66, { ...sm, seats: false }, riders);
+        break;
+      }
       const w = per * 0.62 + 0.3; box(w, 0.25, rows * 1.0 + 0.4, body, 0, 0.35, 0);
       const L = rows * 1.0 + 0.4;
       if (idx === 0) { // sculpted nose with a chrome blade and headlights, kept low so the front row sees over it

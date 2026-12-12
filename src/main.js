@@ -18,6 +18,7 @@ import { buildEntrances } from './world/queues.js';
 import { createWeather, WEATHER } from './world/weather.js';
 import { createAvatar } from './world/avatar.js';
 import { WATER } from './world/lake.js';
+import { loadCarModels } from './rides/carmodel.js';
 import { createNet } from './net/net.js';
 import { runPadPage } from './net/padpage.js';
 import { createGrass } from './world/grass.js';
@@ -90,6 +91,7 @@ async function boot() {
   fx.init(scene);
 
   // ---- rides
+  await loadCarModels();
   const rides = [];
   for (const [i, def] of TRACK_RIDES.entries()) { await progress(`Building ${def.name}…`, 0.05 + 0.6 * i / TRACK_RIDES.length); rides.push(new Ride(def, scene)); }
   const flats = FLAT_RIDES.map((d) => new d.cls(d, scene));
