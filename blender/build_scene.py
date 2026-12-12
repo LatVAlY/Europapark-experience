@@ -488,6 +488,7 @@ elif VIEW == 'bluefire':
     lp, lr, lu = bf[k]; out = Vector((lr.x, lr.y, 0)).normalized()
     cam.location = Vector((lp.x, lp.y, 0)) + out * 34 + Vector((0, 0, 1.7)); cam.location.z = hill(cam.location.x, cam.location.y) + 1.7
     fw = Vector((lp.x, lp.y, lp.z * 0.55)) - cam.location; cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 18
+    train.build(bf, k + 8, 5, DATA['bluefire']['car'], mat, rgb, gap=2.6, seed=3)   # a train going over the top of the loop
 elif VIEW == 'train':
     # close beside the train as it crests the lift, long lens, focus on the second car
     k = top - 3; cp, cr, cu = hero[k]; ct = (hero[k + 1][0] - cp).normalized()
