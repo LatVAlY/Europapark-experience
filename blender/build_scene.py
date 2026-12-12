@@ -20,6 +20,9 @@ HDRI = arg('--hdri', 'qwantani_sunset_puresky')
 HDRI_SUN_U = {'qwantani_sunset_puresky': 0.6, 'kloofendal_48d_partly_cloudy_puresky': 0.5}
 B = lambda p: Vector((p[0], -p[2], p[1]))
 
+import time
+_T0 = time.time()
+def T(msg): print('[%6.1fs] %s' % (time.time() - _T0, msg), flush=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
@@ -120,6 +123,7 @@ def build_coaster(rid, d, detail=True):
     for p in pts:
         pos, up, tan = B(p[0:3]), B(p[3:6]).normalized(), B(p[6:9]).normalized()
         right = tan.cross(up).normalized(); frames.append((pos, right, up))
+    global FLANGES, BOLTS; FLANGES, BOLTS = bmesh.new(), bmesh.new()
     hang = d['track'] == 'suspended'
     # two running rails, a spine under them and cross ties
     for sx in (-0.6, 0.6):
@@ -172,13 +176,15 @@ def build_coaster(rid, d, detail=True):
                     bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=R * 2.4, depth=0.6, location=(f.x, f.y, 0.25)); bpy.context.active_object.data.materials.append(mat('concrete', 0xb8b3a8, 0.85))
                 continue
             cylinder_between(rid + '_col', Vector((top.x, top.y, 0)), top, R, supM)
-            if detail:
+            if detail:  # bolted flanges, gathered into one mesh per ride (one bpy.ops call per bolt made big scenes crawl)
                 for zz, rr in ((top.z - 0.15, R * 1.45), (top.z * 0.5, R * 1.3)):
-                    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=rr, depth=0.08, location=(top.x, top.y, zz)); bpy.context.active_object.data.materials.append(supM)
+                    bmesh.ops.create_cone(FLANGES, cap_ends=True, segments=24, radius1=rr, radius2=rr, depth=0.08, matrix=Matrix.Translation((top.x, top.y, zz)))
                     for b in range(8):
-                        a = b / 8 * math.tau; bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.035, depth=0.14, location=(top.x + math.cos(a) * rr * 0.8, top.y + math.sin(a) * rr * 0.8, zz)); bpy.context.active_object.data.materials.append(mat('bolt', 0x3a3c40, 0.4, 1.0))
+                        a = b / 8 * math.tau; bmesh.ops.create_cone(BOLTS, cap_ends=True, segments=6, radius1=0.035, radius2=0.035, depth=0.14, matrix=Matrix.Translation((top.x + math.cos(a) * rr * 0.8, top.y + math.sin(a) * rr * 0.8, zz)))
             foot = bpy.data.meshes.new('foot'); bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=R * 2.2, depth=0.5, location=(top.x, top.y, 0.2))
             bpy.context.active_object.data.materials.append(mat('concrete', 0xb8b3a8, 0.85))
+    for name, b, m in ((rid + '_flanges', FLANGES, supM), (rid + '_bolts', BOLTS, mat('bolt', 0x3a3c40, 0.4, 1.0))):
+        me = bpy.data.meshes.new(name); b.to_mesh(me); b.free(); new_obj(name, me, m)
     if detail:
         top_i = max(range(len(frames)), key=lambda i: frames[i][0].z); start = top_i
         while start > 2 and frames[start - 1][0].z < frames[start][0].z - 0.25: start -= 1
@@ -424,11 +430,17 @@ def meadow(center, radius, density):
 # ---------- build
 frames_by = {}
 for rid, d in DATA.items():
-    frames_by[rid] = build_coaster(rid, d, detail=(rid == SHOT))
-hero = frames_by[SHOT]
+    frames_by[rid] = build_coaster(rid, d, detail=(rid == SHOT or (VIEW == 'iceland' and rid in ('bluefire', 'wodan'))))
+T('coasters built'); hero = frames_by[SHOT]
+sys.path.insert(0, HERE); import iceland
+if VIEW == 'iceland':
+    T('iceland start'); iceland.truss('bluefire', frames_by['bluefire'], weathered('bf_truss', DATA['bluefire']['spine'], 0.3, 0.6))
+    T('truss done'); iceland.bents('wodan', frames_by['wodan'], pbr_wood := mat('timber', 0xb08c5a, 0.8))
+    VILLAGE = (Vector((10, 300, 0)), Vector((math.sin(math.radians(60)), math.cos(math.radians(60)), 0)))  # a stretch clear of every track, pointing at the wooden coaster
+    T('bents done'); iceland.village(VILLAGE[0], VILLAGE[1], ASSETS, mat, random.Random(5))
 if 'eurosat' in DATA: DOME = eurosat_dome(DATA['eurosat'])
 sys.path.insert(0, HERE); import france
-if 'eurosat' in DATA and os.path.isdir(os.path.join(ASSETS, 'tex', 'clay_plaster')):
+if VIEW != 'iceland' and 'eurosat' in DATA and os.path.isdir(os.path.join(ASSETS, 'tex', 'clay_plaster')):
     _kd = KDTree(sum(len(f) for f in frames_by.values()))
     _n_ = 0
     for fr in frames_by.values():
@@ -438,7 +450,7 @@ if 'eurosat' in DATA and os.path.isdir(os.path.join(ASSETS, 'tex', 'clay_plaster
     CAMSPOT = DOME[0] + _away * (DOME[1] + 40) + Vector((-_away.y, _away.x, 0)) * 10
     france.build(DOME[0], DOME[1], ASSETS, mat, _kd, avoid=[(CAMSPOT, 24), (DOME[0] + _away * (DOME[1] + 20), 14)], cam=CAMSPOT)
 keep = [f[0] for fr in frames_by.values() for f in fr[::4]]
-ground(PARK)
+T('before ground'); ground(PARK); T('ground done')
 
 # keep the forest off the tracks (sampled every 4 m)
 # the train cresting the lift hill, and the camera
@@ -466,6 +478,10 @@ elif VIEW == 'france':
     side = Vector((-away.y, away.x, 0))
     cam.location = CAMSPOT + Vector((0, 0, 1.7))
     fw = Vector((dc.x, dc.y, 14)) - cam.location; cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 20
+elif VIEW == 'iceland':
+    # at the south end of the village lane, looking up the street to the wooden coaster and the blue loop
+    v0, vd = VILLAGE; cam.location = v0 - vd * 3 + Vector((-vd.y, vd.x, 0)) * 1.2 + Vector((0, 0, 1.7)); fw = v0 + vd * 120 + Vector((0, 0, 16)) - cam.location
+    cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 22
 elif VIEW == 'train':
     # close beside the train as it crests the lift, long lens, focus on the second car
     k = top - 3; cp, cr, cu = hero[k]; ct = (hero[k + 1][0] - cp).normalized()
@@ -492,9 +508,11 @@ hden = hn.new('ShaderNodeMath'); hden.operation = 'MULTIPLY'; hden.inputs[1].def
 hm.node_tree.links.new(hden.outputs[0], pv.inputs['Density']); pv.inputs['Color'].default_value = (0.92, 0.85, 0.78, 1); pv.inputs['Anisotropy'].default_value = 0.55
 hm.node_tree.links.new(pv.outputs['Volume'], hn['Material Output'].inputs['Volume']); hz.data.materials.append(hm); hz.visible_shadow = False
 
+T('camera set')
 # trees go in last, kept clear of the camera's foreground
-forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9), clear=(cam.location, 110 if VIEW == 'low' else 0))
+forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9), clear=(cam.location, 110 if VIEW in ('low', 'iceland') else 0))
 
+T('forest done')
 # ---------- render
 r = scene.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y = (960, 540) if PREVIEW else (1920, 1080); r.filepath = OUT
 cy = scene.cycles; cy.samples = 48 if PREVIEW else 256; cy.use_denoising = True; cy.max_bounces = 6; cy.volume_bounces = 1; cy.volume_step_rate = 4.0

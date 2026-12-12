@@ -19,6 +19,8 @@ What it builds: every track ride (rails, spine, ties, supports and concrete foot
 
 `--view france` stands on a cobbled plaza in the France area: the studded dome with its lattice mast, Belle Epoque buildings with slate mansard roofs and dormers, and lamp posts (`blender/france.py`).
 
+`--view iceland` walks down a village lane of Nordic houses clad in corrugated metal toward the wooden coaster, with blue fire's truss track and WODAN's timber bents modelled (`blender/iceland.py`).
+
 `--view low` stands in a meadow of scanned grass and shrubs beside the first drop, with the trees cleared from the foreground.
 
 Not yet: buildings, flat rides, realistic riders (they are stylised figures), and animation.
