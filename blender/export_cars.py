@@ -43,7 +43,7 @@ def export(coll, keep, path):
 
 OUT = os.path.join(HERE, '..', 'src', 'assets')
 for rows in (1, 2):
-    export(train.car_proto('car_%d' % rows, mats, False, rows), lambda o: True, os.path.join(OUT, 'car_rows%d.glb' % rows))
-lead = train.car_proto('car_lead', mats, True)
+    export(train.car_proto('car_%d' % rows, mats, False, rows, lo=True), lambda o: True, os.path.join(OUT, 'car_rows%d.glb' % rows))
+lead = train.car_proto('car_lead', mats, True, lo=True)
 # the nose: only the parts in front of the seat deck (z > 1.0 in car space)
 export(lead, lambda o: o.location.z > 1.0, os.path.join(OUT, 'car_nose.glb'))

@@ -9,7 +9,14 @@ from mathutils import Vector, Matrix
 def _obj(name, me, mat, coll):
     o = bpy.data.objects.new(name, me); coll.objects.link(o); o.data.materials.append(mat); return o
 
+_LO = False
 def _prim(op, coll, mat, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), bevel=0.0, segs=3, smooth=True, **kw):
+    if _LO:  # game version: halve the round detail
+        segs = min(segs, 2)
+        for k in ('vertices', 'segments', 'major_segments'):
+            if k in kw: kw[k] = max(6, kw[k] // 2)
+        if 'ring_count' in kw: kw['ring_count'] = max(4, kw['ring_count'] // 2)
+        if 'minor_segments' in kw: kw['minor_segments'] = max(4, kw['minor_segments'] // 2)
     op(location=loc, rotation=rot, **kw); o = bpy.context.active_object; o.scale = scale
     for c in list(o.users_collection): c.objects.unlink(o)
     coll.objects.link(o); o.data.materials.append(mat)
@@ -19,7 +26,9 @@ def _prim(op, coll, mat, loc=(0, 0, 0), rot=(0, 0, 0), scale=(1, 1, 1), bevel=0.
         for p in o.data.polygons: p.use_smooth = True
     return o
 
-def car_proto(name, mats, lead=False, rows=1):
+def car_proto(name, mats, lead=False, rows=1, lo=False):
+    """lo: fewer segments on bevels and round parts, for the game."""
+    global _LO; _LO = lo
     """Builds one car in its own collection (excluded from the view layer) and returns the collection."""
     coll = bpy.data.collections.new(name); bpy.context.scene.collection.children.link(coll)
     body, trim, seat, bar, metal, wheel, light = (mats[k] for k in ('body', 'trim', 'seat', 'bar', 'metal', 'wheel', 'light'))
