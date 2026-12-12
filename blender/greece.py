@@ -46,7 +46,7 @@ def rocks(center, radius, mat, rnd, n=26):
     rm = pbr('rock_scan', ASSETS, 'lichen_rock', 3.0)
     for k in range(n):
         a = k / n * math.tau + rnd.uniform(-0.1, 0.1); p = center + Vector((math.cos(a), math.sin(a), 0)) * (radius + rnd.uniform(-0.5, 1.5))
-        bm = bmesh.new(); s = rnd.uniform(1.0, 3.2); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=s, matrix=Matrix.Translation(p + Vector((0, 0, s * 0.3))) @ Matrix.Diagonal((1.3, 1.0, 0.7, 1)))
+        bm = bmesh.new(); s = rnd.uniform(1.0, 3.2); bmesh.ops.create_icosphere(bm, subdivisions=3, radius=s, matrix=Matrix.Translation(p + Vector((0, 0, s * 0.3 + 0.8))) @ Matrix.Diagonal((1.3, 1.0, 0.7, 1)))
         for v in bm.verts: v.co += v.normal * (rnd.uniform(-0.25, 0.25) * s)
         o = _mesh('rock', bm, rm); o.modifiers.new('s', 'SUBSURF').levels = 1
         for poly in o.data.polygons: poly.use_smooth = True
@@ -97,13 +97,13 @@ def build(frames, mat, rgb, keep_kd, rnd):
             dd = (Vector((v.co.x, v.co.y)) - Vector((pool_c.x, pool_c.y))).length
             if dd < 24: v.co.z = min(v.co.z, -0.8 + max(0.0, dd - 20) * 0.3)
         g.data.update()
-    bpy.ops.mesh.primitive_grid_add(x_subdivisions=220, y_subdivisions=220, size=44, location=(pool_c.x, pool_c.y, 0.25)); pw = bpy.context.active_object
+    bpy.ops.mesh.primitive_grid_add(x_subdivisions=220, y_subdivisions=220, size=44, location=(pool_c.x, pool_c.y, 1.25)); pw = bpy.context.active_object  # above the ground's small bumps
     bm = bmesh.new(); bm.from_mesh(pw.data); bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.length > 20.5], context='VERTS'); bm.to_mesh(pw.data); bm.free()
     oc = pw.modifiers.new('waves', 'OCEAN'); oc.geometry_mode = 'DISPLACE'; oc.spatial_size = 30; oc.wave_scale = 0.35; oc.choppiness = 1.2; oc.resolution = 12; oc.wind_velocity = 6
     for poly in pw.data.polygons: poly.use_smooth = True
     pw.data.materials.append(water_mat(mat))
     rocks(pool_c, 21, mat, rnd)
-    spray(Vector((sp.x, sp.y, 0.25)), hd, mat, rnd)
+    spray(Vector((sp.x, sp.y, 1.25)), hd, mat, rnd)
     boat(frames, i, mat, rgb, rnd)
     side = Vector((-hd.y, hd.x, 0))
     for sg in (1, -1):  # temple on whichever side is clear of track
