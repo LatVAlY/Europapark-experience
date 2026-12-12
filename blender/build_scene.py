@@ -356,7 +356,8 @@ ground(PARK)
 # keep the forest off the tracks (sampled every 4 m)
 # the train cresting the lift hill, and the camera
 top = max(range(len(hero)), key=lambda i: hero[i][0].z)
-build_train(hero, top + (40 if VIEW == 'low' else 6), 5, DATA[SHOT]['car'])
+sys.path.insert(0, HERE); import train
+train.build(hero, top + (40 if VIEW == 'low' else 3 if VIEW == 'train' else 6), 5, DATA[SHOT]['car'], mat, rgb)
 tp, tr_, tu = hero[top]
 tan = (hero[top + 1][0] - tp).normalized()
 cam_d = bpy.data.cameras.new('Cam'); cam_d.lens = 24; cam_d.dof.use_dof = False
@@ -372,6 +373,13 @@ if VIEW == 'low':
     pitch = math.radians(18); fw = flat * math.cos(pitch) + Vector((0, 0, math.sin(pitch)))
     cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 16
     meadow(cam.location, 40 if PREVIEW else 60, 30 if PREVIEW else 60)
+elif VIEW == 'train':
+    # close beside the train as it crests the lift, long lens, focus on the second car
+    k = top - 3; cp, cr, cu = hero[k]; ct = (hero[k + 1][0] - cp).normalized()
+    cam.location = cp + cr * 9 + ct * 9 + Vector((0, 0, 2.5))
+    look = cp + Vector((0, 0, 0.9)) - ct * 2
+    fw = look - cam.location; cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 50
+    cam_d.dof.use_dof = True; cam_d.dof.focus_distance = fw.length; cam_d.dof.aperture_fstop = 2.8
 else:
     cam.location = tp + tan * 25 + tr_ * 95 + Vector((0, 0, -tp.z + 22)); cam.location.z = hill(cam.location.x, cam.location.y) + 28
     look = tp + tan * 10 + Vector((0, 0, -26))

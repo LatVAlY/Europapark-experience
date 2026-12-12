@@ -15,9 +15,11 @@ It also saves the scene as `blender/park.blend`, so you can open it and move the
 
 What it builds: every track ride (rails, spine, ties, supports and concrete footings), a five-car train on the hero ride's lift crest, rolling hills and a lake. The ground uses two scanned ground textures blended by noise, about 140,000 scanned fir and pine trees are scattered by Geometry Nodes (dense forest outside the park, clearings, nothing near the tracks), and the sky is an HDRI turned so its sun sits behind the coaster for golden-hour backlight. `--hdri kloofendal_48d_partly_cloudy_puresky` switches to a daytime sky. Without the assets it falls back to a procedural sky, ground and trees.
 
+`--view train` is a close, shallow-focus shot of the train cresting the lift (the train is modelled in `blender/train.py`: sculpted cars, four seats across with headrests and lap bars, wheel carriers on both rails, riders who raise their arms).
+
 `--view low` stands in a meadow of scanned grass and shrubs beside the first drop, with the trees cleared from the foreground.
 
-Not yet: buildings, flat rides, a detailed train, and animation.
+Not yet: buildings, flat rides, realistic riders (they are stylised figures), and animation.
 
 ## Asset credits
 
