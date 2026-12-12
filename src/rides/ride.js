@@ -51,7 +51,20 @@ export class Ride {
     if (st === 'steel' || st === 'suspended' || st === 'mouse') {
       const sy = st === 'suspended' ? 0.45 : -0.45;
       for (const x of [-0.55, 0.55]) add(sweep(tr, circle(0.075, 7, x, 0), { step }), rail);
-      if (d.boxSpine) add(sweep(tr, box(0.42, 0.55, 0, sy - 0.05), { step }), spineM);
+      if (d.truss && st === 'steel') { // a triangular truss: the two rails over a bottom chord, laced with alternating diagonals (blender/iceland.py)
+        add(sweep(tr, circle(0.13, 8, 0, -0.95), { step }), spineM);
+        const n = Math.floor(tr.length / 1.5), lg = new THREE.CylinderGeometry(0.045, 0.045, 1, 6), lace = new THREE.InstancedMesh(lg, spineM, n * 2);
+        const fa = tr.frame(), fb = tr.frame(), A = V(), Bp = V(), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), sc = V(); let li = 0;
+        for (let k = 0; k < n; k++) {
+          tr.sample(k * 1.5, fa); tr.sample(((k + 1) * 1.5) % tr.length, fb);
+          const bot = (k % 2 ? fb : fa); const B = V().copy(bot.pos).addScaledVector(bot.up, -0.95);
+          for (const sx of [-0.55, 0.55]) {
+            A.copy(fa.pos).addScaledVector(fa.right, sx).addScaledVector(fa.up, -0.06); Bp.copy(B).sub(A); const len = Bp.length();
+            q.setFromUnitVectors(Y, Bp.normalize()); m4.compose(A.clone().add(B).multiplyScalar(0.5), q, sc.set(1, len, 1)); lace.setMatrixAt(li++, m4);
+          }
+        }
+        lace.count = li; lace.castShadow = true; g.add(lace);
+      } else if (d.boxSpine) add(sweep(tr, box(0.42, 0.55, 0, sy - 0.05), { step }), spineM);
       else if (st !== 'mouse') add(sweep(tr, circle(0.26, 10, 0, sy), { step }), spineM);
       else add(sweep(tr, box(0.25, 0.4, 0, -0.35), { step }), spineM);
       this.ties(rail, 1.4, (m) => m);
