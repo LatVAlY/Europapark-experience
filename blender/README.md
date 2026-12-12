@@ -23,6 +23,8 @@ What it builds: every track ride (rails, spine, ties, supports and concrete foot
 
 `--view bluefire` stands beside the launched coaster's loop: blue truss track on grey supports.
 
+`--view euromir` shows the spinning coaster's mirrored glass towers standing inside its spirals; the tower positions are found from the track's tight helices (`blender/russia.py`).
+
 `--view low` stands in a meadow of scanned grass and shrubs beside the first drop, with the trees cleared from the foreground.
 
 Not yet: buildings, flat rides, realistic riders (they are stylised figures), and animation.

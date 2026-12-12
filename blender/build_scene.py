@@ -15,6 +15,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 VIEW = arg('--view', 'wide')
 SHOT, OUT, PREVIEW = arg('--shot', 'silverstar'), os.path.abspath(arg('--out', os.path.join(HERE, 'renders', 'shot.png'))), '--preview' in argv
 DATA = json.load(open(os.path.join(HERE, 'tracks.json')))
+# colours seen in the reference photos where they differ from the game's
+for _rid, _fix in {'euromir': {'rail': 0x2a5aa0, 'spine': 0x2a5aa0, 'support': 0xeef0f2}}.items():
+    if _rid in DATA: DATA[_rid].update(_fix)
 ASSETS = os.path.join(HERE, 'assets')
 HDRI = arg('--hdri', 'qwantani_sunset_puresky')
 HDRI_SUN_U = {'qwantani_sunset_puresky': 0.6, 'kloofendal_48d_partly_cloudy_puresky': 0.5}
@@ -430,9 +433,11 @@ def meadow(center, radius, density):
 # ---------- build
 frames_by = {}
 for rid, d in DATA.items():
-    frames_by[rid] = build_coaster(rid, d, detail=(rid == SHOT or (VIEW in ('iceland', 'bluefire') and rid in ('bluefire', 'wodan'))))
+    frames_by[rid] = build_coaster(rid, d, detail=(rid == SHOT or (VIEW in ('iceland', 'bluefire') and rid in ('bluefire', 'wodan')) or (VIEW == 'euromir' and rid == 'euromir')))
 T('coasters built'); hero = frames_by[SHOT]
 sys.path.insert(0, HERE); import iceland
+if VIEW == 'euromir':
+    import russia; TOWERS = russia.build(frames_by['euromir'], mat); T('towers %d' % len(TOWERS))
 if VIEW in ('iceland', 'bluefire'):
     T('iceland start'); iceland.truss('bluefire', frames_by['bluefire'], weathered('bf_truss', DATA['bluefire']['spine'], 0.3, 0.6))
     T('truss done'); iceland.bents('wodan', frames_by['wodan'], pbr_wood := mat('timber', 0xb08c5a, 0.8))
@@ -440,7 +445,7 @@ if VIEW in ('iceland', 'bluefire'):
     T('bents done'); iceland.village(VILLAGE[0], VILLAGE[1], ASSETS, mat, random.Random(5))
 if 'eurosat' in DATA: DOME = eurosat_dome(DATA['eurosat'])
 sys.path.insert(0, HERE); import france
-if VIEW not in ('iceland', 'bluefire') and 'eurosat' in DATA and os.path.isdir(os.path.join(ASSETS, 'tex', 'clay_plaster')):
+if VIEW not in ('iceland', 'bluefire', 'euromir') and 'eurosat' in DATA and os.path.isdir(os.path.join(ASSETS, 'tex', 'clay_plaster')):
     _kd = KDTree(sum(len(f) for f in frames_by.values()))
     _n_ = 0
     for fr in frames_by.values():
@@ -489,6 +494,13 @@ elif VIEW == 'bluefire':
     cam.location = Vector((lp.x, lp.y, 0)) + out * 34 + Vector((0, 0, 1.7)); cam.location.z = hill(cam.location.x, cam.location.y) + 1.7
     fw = Vector((lp.x, lp.y, lp.z * 0.55)) - cam.location; cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 18
     train.build(bf, k + 8, 5, DATA['bluefire']['car'], mat, rgb, gap=2.6, seed=3)   # a train going over the top of the loop
+elif VIEW == 'euromir':
+    # on the path beside the spinning coaster: mirrored towers inside its spirals, a train on the track
+    em = frames_by['euromir']; cc = sum((Vector((c.x, c.y, 0)) for c, _ in TOWERS), Vector()) / max(1, len(TOWERS))
+    far = max(em, key=lambda f: (Vector((f[0].x, f[0].y, 0)) - cc).length)[0]; away = Vector((far.x - cc.x, far.y - cc.y, 0)).normalized()
+    cam.location = cc + away * 62 + Vector((0, 0, 1.7)); fw = cc + Vector((0, 0, 12)) - cam.location
+    cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 20
+    train.build(em, max(range(len(em)), key=lambda i: em[i][0].z) - 30, 4, DATA['euromir']['car'], mat, rgb, gap=2.4, seed=9)
 elif VIEW == 'train':
     # close beside the train as it crests the lift, long lens, focus on the second car
     k = top - 3; cp, cr, cu = hero[k]; ct = (hero[k + 1][0] - cp).normalized()
@@ -517,7 +529,7 @@ hm.node_tree.links.new(pv.outputs['Volume'], hn['Material Output'].inputs['Volum
 
 T('camera set')
 # trees go in last, kept clear of the camera's foreground
-forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9), clear=(cam.location, 110 if VIEW in ('low', 'iceland', 'bluefire') else 0))
+forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9), clear=(cam.location, 110 if VIEW in ('low', 'iceland', 'bluefire', 'euromir') else 0))
 
 T('forest done')
 # ---------- render
