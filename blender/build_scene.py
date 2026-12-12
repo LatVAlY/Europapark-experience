@@ -118,7 +118,7 @@ def cylinder_between(name, a, b, r, material, verts=12):
 def build_coaster(rid, d, detail=True):
     pts = d['pts']; steel = d['track'] not in ('wood',)
     railM = weathered(rid + '_rail', 0x3a3e44 if d['boxSpine'] else d['rail'], 0.3, 0.6); spineM = weathered(rid + '_spine', d['spine'], 0.35, 0.5)
-    supM = weathered(rid + '_sup', d['support'], 0.4, 0.4)
+    supM = weathered(rid + '_sup', 0xa9aeb5 if rid == 'bluefire' else d['support'], 0.4, 0.4)
     frames = []
     for p in pts:
         pos, up, tan = B(p[0:3]), B(p[3:6]).normalized(), B(p[6:9]).normalized()
@@ -430,17 +430,17 @@ def meadow(center, radius, density):
 # ---------- build
 frames_by = {}
 for rid, d in DATA.items():
-    frames_by[rid] = build_coaster(rid, d, detail=(rid == SHOT or (VIEW == 'iceland' and rid in ('bluefire', 'wodan'))))
+    frames_by[rid] = build_coaster(rid, d, detail=(rid == SHOT or (VIEW in ('iceland', 'bluefire') and rid in ('bluefire', 'wodan'))))
 T('coasters built'); hero = frames_by[SHOT]
 sys.path.insert(0, HERE); import iceland
-if VIEW == 'iceland':
+if VIEW in ('iceland', 'bluefire'):
     T('iceland start'); iceland.truss('bluefire', frames_by['bluefire'], weathered('bf_truss', DATA['bluefire']['spine'], 0.3, 0.6))
     T('truss done'); iceland.bents('wodan', frames_by['wodan'], pbr_wood := mat('timber', 0xb08c5a, 0.8))
     VILLAGE = (Vector((10, 300, 0)), Vector((math.sin(math.radians(60)), math.cos(math.radians(60)), 0)))  # a stretch clear of every track, pointing at the wooden coaster
     T('bents done'); iceland.village(VILLAGE[0], VILLAGE[1], ASSETS, mat, random.Random(5))
 if 'eurosat' in DATA: DOME = eurosat_dome(DATA['eurosat'])
 sys.path.insert(0, HERE); import france
-if VIEW != 'iceland' and 'eurosat' in DATA and os.path.isdir(os.path.join(ASSETS, 'tex', 'clay_plaster')):
+if VIEW not in ('iceland', 'bluefire') and 'eurosat' in DATA and os.path.isdir(os.path.join(ASSETS, 'tex', 'clay_plaster')):
     _kd = KDTree(sum(len(f) for f in frames_by.values()))
     _n_ = 0
     for fr in frames_by.values():
@@ -482,6 +482,12 @@ elif VIEW == 'iceland':
     # at the south end of the village lane, looking up the street to the wooden coaster and the blue loop
     v0, vd = VILLAGE; cam.location = v0 - vd * 3 + Vector((-vd.y, vd.x, 0)) * 1.2 + Vector((0, 0, 1.7)); fw = v0 + vd * 120 + Vector((0, 0, 16)) - cam.location
     cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 22
+elif VIEW == 'bluefire':
+    # standing beside blue fire's loop: the truss track overhead, its grey supports and the village behind
+    bf = frames_by['bluefire']; k = min(range(len(bf)), key=lambda i: bf[i][2].z)      # the most inverted point: top of the loop
+    lp, lr, lu = bf[k]; out = Vector((lr.x, lr.y, 0)).normalized()
+    cam.location = Vector((lp.x, lp.y, 0)) + out * 34 + Vector((0, 0, 1.7)); cam.location.z = hill(cam.location.x, cam.location.y) + 1.7
+    fw = Vector((lp.x, lp.y, lp.z * 0.55)) - cam.location; cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 18
 elif VIEW == 'train':
     # close beside the train as it crests the lift, long lens, focus on the second car
     k = top - 3; cp, cr, cu = hero[k]; ct = (hero[k + 1][0] - cp).normalized()
@@ -510,7 +516,7 @@ hm.node_tree.links.new(pv.outputs['Volume'], hn['Material Output'].inputs['Volum
 
 T('camera set')
 # trees go in last, kept clear of the camera's foreground
-forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9), clear=(cam.location, 110 if VIEW in ('low', 'iceland') else 0))
+forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9), clear=(cam.location, 110 if VIEW in ('low', 'iceland', 'bluefire') else 0))
 
 T('forest done')
 # ---------- render

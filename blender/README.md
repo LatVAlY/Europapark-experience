@@ -21,6 +21,8 @@ What it builds: every track ride (rails, spine, ties, supports and concrete foot
 
 `--view iceland` walks down a village lane of Nordic houses clad in corrugated metal toward the wooden coaster, with blue fire's truss track and WODAN's timber bents modelled (`blender/iceland.py`).
 
+`--view bluefire` stands beside the launched coaster's loop: blue truss track on grey supports.
+
 `--view low` stands in a meadow of scanned grass and shrubs beside the first drop, with the trees cleared from the foreground.
 
 Not yet: buildings, flat rides, realistic riders (they are stylised figures), and animation.

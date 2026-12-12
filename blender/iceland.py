@@ -75,6 +75,13 @@ def house(pos, yaw, w, d, h, mats, rnd):
         _box(wall, P(0, -d / 4, h + rh * 0.35), (2.0, 1.6, 1.8), yaw); _box(glass, P(0, -d / 4 - 0.82, h + rh * 0.35), (0.9, 0.05, 1.0), yaw)
         _box(roof, P(0, -d / 4, h + rh * 0.35 + 1.05), (2.5, 2.0, 0.15), yaw)
     _box(brick, P(w * 0.25, d * 0.15, h + rh), (0.7, 0.7, 2.6), yaw)
+    r = rnd.random()
+    if r < 0.35:   # a small porch over the front door, on two posts
+        _box(trim, P(0, -d / 2 - 0.9, 2.6), (2.2, 1.8, 0.15), yaw)
+        for sx in (-0.95, 0.95): _box(trim, P(sx, -d / 2 - 1.6, 1.3), (0.14, 0.14, 2.6), yaw)
+    elif r < 0.65 and h > 5.5:   # a white balcony on the upper floor
+        _box(trim, P(0, -d / 2 - 0.6, 3.75), (2.6, 1.2, 0.12), yaw); _box(trim, P(0, -d / 2 - 1.18, 4.25), (2.6, 0.05, 0.9), yaw)
+        for k in range(9): _box(trim, P(-1.2 + k * 0.3, -d / 2 - 1.18, 4.25), (0.05, 0.08, 0.9), yaw)
     _mesh('house_wall', wall, mats['walls'][rnd.randrange(len(mats['walls']))]); _mesh('house_trim', trim, mats['trim'])
     _mesh('house_glass', glass, mats['glass']); _mesh('house_roof', roof, mats['roofs'][rnd.randrange(len(mats['roofs']))]).modifiers.new('s', 'SOLIDIFY').thickness = 0.12
     _mesh('chimney', brick, mats['brick'])
