@@ -24,3 +24,7 @@ Not yet: buildings, flat rides, realistic riders (they are stylised figures), an
 ## Asset credits
 
 Skies, ground textures and tree models are from [Poly Haven](https://polyhaven.com), released under CC0.
+
+## Reference photos
+
+Shapes are modelled from openly licensed photos on [Wikimedia Commons](https://commons.wikimedia.org) (CC BY-SA), used only as visual reference. No photo is copied into this repository or used as a texture, and no logos, signs or mascots are reproduced.

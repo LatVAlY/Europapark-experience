@@ -114,7 +114,7 @@ def cylinder_between(name, a, b, r, material, verts=12):
 # ---------- a coaster from the exported samples
 def build_coaster(rid, d, detail=True):
     pts = d['pts']; steel = d['track'] not in ('wood',)
-    railM = weathered(rid + '_rail', d['rail'], 0.3, 0.6); spineM = weathered(rid + '_spine', d['spine'], 0.35, 0.5)
+    railM = weathered(rid + '_rail', 0x3a3e44 if d['boxSpine'] else d['rail'], 0.3, 0.6); spineM = weathered(rid + '_spine', d['spine'], 0.35, 0.5)
     supM = weathered(rid + '_sup', d['support'], 0.4, 0.4)
     frames = []
     for p in pts:
@@ -128,7 +128,10 @@ def build_coaster(rid, d, detail=True):
         wood = mat(rid + '_wood', 0x8a6a46, 0.75)
         sweep(rid + '_deck', frames, rect(1.9, 0.25, 0, -0.2), wood, smooth=False)
     elif d['boxSpine']:
-        sweep(rid + '_spine', frames, rect(0.55, 0.85, 0, -0.65), spineM, smooth=False)
+        # a box track: two tall side plates with flanges, open between them, rungs underneath (see the ties below)
+        for sx in (-0.5, 0.5):
+            sweep(rid + '_plate', frames, rect(0.07, 0.95, sx, -0.58), spineM, smooth=False)
+            sweep(rid + '_flange', frames, rect(0.22, 0.05, sx, -1.04), spineM, smooth=False)
     else:
         sweep(rid + '_spine', frames, circle(0.24, 12, 0, -0.55), spineM)
     if detail:  # ties every metre and a half as one mesh
@@ -136,8 +139,12 @@ def build_coaster(rid, d, detail=True):
         for i in range(0, len(frames), 2 if len(frames) < 900 else 1):
             pos, r, u = frames[i]; t = (frames[min(i + 1, len(frames) - 1)][0] - pos)
             t = t.normalized() if t.length > 1e-4 else Vector((1, 0, 0))
-            M = Matrix((r, u, t)).transposed().to_4x4(); M.translation = pos - u * 0.32
-            bmesh.ops.create_cube(bm, size=1.0, matrix=M @ Matrix.Diagonal((1.3, 0.12, 0.16, 1)))
+            M = Matrix((r, u, t)).transposed().to_4x4()
+            if d['boxSpine']:  # rungs across the bottom of the box and a cross plate under the rails
+                M.translation = pos - u * 1.02; bmesh.ops.create_cube(bm, size=1.0, matrix=M @ Matrix.Diagonal((1.05, 0.08, 0.12, 1)))
+                M.translation = pos - u * 0.16; bmesh.ops.create_cube(bm, size=1.0, matrix=M @ Matrix.Diagonal((1.25, 0.06, 0.1, 1)))
+            else:
+                M.translation = pos - u * 0.32; bmesh.ops.create_cube(bm, size=1.0, matrix=M @ Matrix.Diagonal((1.3, 0.12, 0.16, 1)))
         me = bpy.data.meshes.new(rid + '_ties'); bm.to_mesh(me); bm.free(); new_obj(rid + '_ties', me, spineM)
     # supports: columns from under the spine to the ground wherever the track is upright and off the ground
     sp = max(6, int(d['supportSpacing'])); R = d['supportR']
@@ -153,6 +160,17 @@ def build_coaster(rid, d, detail=True):
             for sx in (-1.2, 1.2):
                 foot = top + r * sx; cylinder_between(rid + '_post', Vector((foot.x, foot.y, 0)), foot, 0.14, mat(rid + '_wood', 0x8a6a46, 0.75), 6)
         else:
+            if detail and d['boxSpine'] and top.z > 12:
+                # two raked legs meeting under the track, with horizontal braces up the frame
+                spread = 1.2 + top.z * 0.16; side = Vector((r.x, r.y, 0)).normalized()
+                feet = [Vector((top.x, top.y, 0)) + side * spread * k for k in (-1, 1)]
+                heads = [top + side * 0.45 * k for k in (-1, 1)]
+                for f, h in zip(feet, heads): cylinder_between(rid + '_leg', f, h, R * 1.15, supM, 20)
+                for t in [x / 10 for x in range(2, 10, 3)]:
+                    a1 = feet[0].lerp(heads[0], t); a2 = feet[1].lerp(heads[1], t); cylinder_between(rid + '_brace', a1, a2, R * 0.5, supM, 14)
+                for f in feet:
+                    bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=R * 2.4, depth=0.6, location=(f.x, f.y, 0.25)); bpy.context.active_object.data.materials.append(mat('concrete', 0xb8b3a8, 0.85))
+                continue
             cylinder_between(rid + '_col', Vector((top.x, top.y, 0)), top, R, supM)
             if detail:
                 for zz, rr in ((top.z - 0.15, R * 1.45), (top.z * 0.5, R * 1.3)):
@@ -161,7 +179,33 @@ def build_coaster(rid, d, detail=True):
                         a = b / 8 * math.tau; bpy.ops.mesh.primitive_cylinder_add(vertices=6, radius=0.035, depth=0.14, location=(top.x + math.cos(a) * rr * 0.8, top.y + math.sin(a) * rr * 0.8, zz)); bpy.context.active_object.data.materials.append(mat('bolt', 0x3a3c40, 0.4, 1.0))
             foot = bpy.data.meshes.new('foot'); bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=R * 2.2, depth=0.5, location=(top.x, top.y, 0.2))
             bpy.context.active_object.data.materials.append(mat('concrete', 0xb8b3a8, 0.85))
+    if detail:
+        top_i = max(range(len(frames)), key=lambda i: frames[i][0].z); start = top_i
+        while start > 2 and frames[start - 1][0].z < frames[start][0].z - 0.25: start -= 1
+        if top_i - start > 20:
+            grate = mat('grating', 0x6a6e74, 0.6, 1.0); seg = frames[start:top_i - 1]
+            wf = [(p - u * 0.7 + r * 1.35, r, u) for p, r, u in seg]
+            sweep(rid + '_walk', wf, rect(0.85, 0.06), grate, smooth=False)
+            for h in (0.55, 1.1):
+                sweep(rid + '_hand', [(p - u * 0.7 + r * 1.75 + u * h, r, u) for p, r, u in seg], circle(0.025, 6), grate)
+            for k in range(0, len(seg), 2):
+                p_, r_, u_ = seg[k]; b = p_ - u_ * 0.7 + r_ * 1.75; cylinder_between('post', b, b + u_ * 1.1, 0.025, grate, 6)
     return frames
+
+def eurosat_dome(d):
+    """The silver ball: a geodesic sphere covered in low triangular pyramids, sunk half into the ground, with a lattice mast."""
+    pts = [B(p[0:3]) for p in d['pts']]; c = sum(pts, Vector()) / len(pts); c.z = 0
+    R = 24.0; bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=4, radius=R)
+    faces = list(bm.faces); res = bmesh.ops.poke(bm, faces=faces, offset=0.9, use_relative_offset=False)
+    me = bpy.data.meshes.new('Eurosat'); bm.to_mesh(me); bm.free(); o = new_obj('Eurosat', me, mat('dome', (0.62, 0.64, 0.67, 1), 0.28, 1.0))
+    o.location = (c.x, c.y, R * 0.45)
+    # lattice mast in front of the ball
+    side = (pts[0] - c); side.z = 0; side = side.normalized() if side.length > 0 else Vector((1, 0, 0))
+    base = c + side * (R + 6)
+    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=2.4, radius2=0.5, depth=34, location=(base.x, base.y, 17)); m = bpy.context.active_object
+    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.subdivide(number_cuts=9); bpy.ops.object.mode_set(mode='OBJECT')
+    w = m.modifiers.new('lattice', 'WIREFRAME'); w.thickness = 0.12; m.data.materials.append(mat('mast', 0xe8eaee, 0.4, 0.8))
+    return c, R
 
 def build_train(frames, s0, cars, color, gap=3.0):
     body = mat('car_paint', color, 0.22, 0.0, 1.0); seat = mat('seat', 0x1b2a55, 0.6); skin = mat('skin', 0xd9a37a, 0.6)
@@ -311,6 +355,7 @@ def forest(center, radius, count, keep_out, clear=None):
         w = 0.25 + 0.75 * min(1.0, max(0.0, (dp - 380) / 400))           # sparse inside the park, dense forest outside
         w *= min(1.0, max(0.0, (_n(x * 2.2, y * 2.2) + 0.45) * 1.6))     # clearings and meadows
         if (Vector((x, y, 0)) - lake).length < 100: w = 0
+        if 'DOME' in globals() and (Vector((x, y, 0)) - DOME[0]).length < DOME[1] + 12: w = 0
         if clear and clear[1] and (Vector((x, y, 0)) - Vector((clear[0].x, clear[0].y, 0))).length < clear[1]: w = 0
         _, _, dk = kd.find((x, y, 0))
         if dk is not None and dk < keep_out[1]: w = 0
@@ -376,6 +421,7 @@ frames_by = {}
 for rid, d in DATA.items():
     frames_by[rid] = build_coaster(rid, d, detail=(rid == SHOT))
 hero = frames_by[SHOT]
+if 'eurosat' in DATA: DOME = eurosat_dome(DATA['eurosat'])
 keep = [f[0] for fr in frames_by.values() for f in fr[::4]]
 ground(PARK)
 
@@ -421,7 +467,7 @@ pv = hn.new('ShaderNodeVolumePrincipled')
 hg = hn.new('ShaderNodeNewGeometry'); hsep = hn.new('ShaderNodeSeparateXYZ'); hm.node_tree.links.new(hg.outputs['Position'], hsep.inputs['Vector'])
 hdiv = hn.new('ShaderNodeMath'); hdiv.operation = 'MULTIPLY'; hdiv.inputs[1].default_value = -1 / 180; hm.node_tree.links.new(hsep.outputs['Z'], hdiv.inputs[0])
 hexp = hn.new('ShaderNodeMath'); hexp.operation = 'EXPONENT'; hm.node_tree.links.new(hdiv.outputs[0], hexp.inputs[0])
-hden = hn.new('ShaderNodeMath'); hden.operation = 'MULTIPLY'; hden.inputs[1].default_value = 0.0012; hm.node_tree.links.new(hexp.outputs[0], hden.inputs[0])
+hden = hn.new('ShaderNodeMath'); hden.operation = 'MULTIPLY'; hden.inputs[1].default_value = 0.0006; hm.node_tree.links.new(hexp.outputs[0], hden.inputs[0])
 hm.node_tree.links.new(hden.outputs[0], pv.inputs['Density']); pv.inputs['Color'].default_value = (0.92, 0.85, 0.78, 1); pv.inputs['Anisotropy'].default_value = 0.55
 hm.node_tree.links.new(pv.outputs['Volume'], hn['Material Output'].inputs['Volume']); hz.data.materials.append(hm); hz.visible_shadow = False
 
