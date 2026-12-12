@@ -433,9 +433,15 @@ def meadow(center, radius, density):
 # ---------- build
 frames_by = {}
 for rid, d in DATA.items():
-    frames_by[rid] = build_coaster(rid, d, detail=(rid == SHOT or (VIEW in ('iceland', 'bluefire') and rid in ('bluefire', 'wodan')) or (VIEW == 'euromir' and rid == 'euromir')))
+    frames_by[rid] = build_coaster(rid, d, detail=(rid == SHOT or (VIEW in ('iceland', 'bluefire') and rid in ('bluefire', 'wodan')) or (VIEW == 'euromir' and rid == 'euromir') or (VIEW == 'greece' and rid == 'poseidon')))
 T('coasters built'); hero = frames_by[SHOT]
 sys.path.insert(0, HERE); import iceland
+if VIEW == 'greece':
+    import greece
+    _kdg = KDTree(sum(len(f) for f in frames_by.values())); _n_ = 0
+    for fr in frames_by.values():
+        for f in fr: _kdg.insert((f[0].x, f[0].y, 0), _n_); _n_ += 1
+    _kdg.balance(); GREECE = greece.build(frames_by['poseidon'], mat, rgb, _kdg, random.Random(4)); T('greece built')
 if VIEW == 'euromir':
     import russia; TOWERS = russia.build(frames_by['euromir'], mat); T('towers %d' % len(TOWERS))
 if VIEW in ('iceland', 'bluefire'):
@@ -445,7 +451,7 @@ if VIEW in ('iceland', 'bluefire'):
     T('bents done'); iceland.village(VILLAGE[0], VILLAGE[1], ASSETS, mat, random.Random(5))
 if 'eurosat' in DATA: DOME = eurosat_dome(DATA['eurosat'])
 sys.path.insert(0, HERE); import france
-if VIEW not in ('iceland', 'bluefire', 'euromir') and 'eurosat' in DATA and os.path.isdir(os.path.join(ASSETS, 'tex', 'clay_plaster')):
+if VIEW not in ('iceland', 'bluefire', 'euromir', 'greece') and 'eurosat' in DATA and os.path.isdir(os.path.join(ASSETS, 'tex', 'clay_plaster')):
     _kd = KDTree(sum(len(f) for f in frames_by.values()))
     _n_ = 0
     for fr in frames_by.values():
@@ -504,6 +510,11 @@ elif VIEW == 'euromir':
     _fwn = fw.normalized(); vis = [i for i in range(8, len(em) - 8) if em[i][0].z > 4 and (em[i][0] - cam.location).normalized().dot(_fwn) > 0.88]
     k_tr = min(vis, key=lambda i: (em[i][0] - cam.location).length) if vis else len(em) // 2
     train.build(em, k_tr + 5, 4, DATA['euromir']['car'], mat, rgb, gap=2.4, seed=9)
+elif VIEW == 'greece':
+    # low on the far rim of the splash pool, facing the boat as it hits the water
+    gi, pc, ghd = GREECE; spt = frames_by['poseidon'][gi][0]; side = Vector((-ghd.y, ghd.x, 0))
+    cam.location = pc + ghd * 14 + side * 9 + Vector((0, 0, 1.6)); fw = Vector((spt.x, spt.y, 2.5)) - cam.location
+    cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 22
 elif VIEW == 'train':
     # close beside the train as it crests the lift, long lens, focus on the second car
     k = top - 3; cp, cr, cu = hero[k]; ct = (hero[k + 1][0] - cp).normalized()
@@ -532,7 +543,7 @@ hm.node_tree.links.new(pv.outputs['Volume'], hn['Material Output'].inputs['Volum
 
 T('camera set')
 # trees go in last, kept clear of the camera's foreground
-forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9), clear=(cam.location, 110 if VIEW in ('low', 'iceland', 'bluefire', 'euromir') else 0))
+forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9), clear=(cam.location, 110 if VIEW in ('low', 'iceland', 'bluefire', 'euromir', 'greece') else 0))
 
 T('forest done')
 # ---------- render

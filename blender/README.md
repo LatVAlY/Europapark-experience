@@ -25,6 +25,8 @@ What it builds: every track ride (rails, spine, ties, supports and concrete foot
 
 `--view euromir` shows the spinning coaster's mirrored glass towers standing inside its spirals; the tower positions are found from the track's tight helices (`blender/russia.py`).
 
+`--view greece` sits on the rim of the water coaster's splash pool as a boat hits the water: fine droplets, mist, rocks, a ruined Doric temple and an unbranded boat of riders (`blender/greece.py`).
+
 `--view low` stands in a meadow of scanned grass and shrubs beside the first drop, with the trees cleared from the foreground.
 
 Not yet: buildings, flat rides, realistic riders (they are stylised figures), and animation.
