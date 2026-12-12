@@ -6,6 +6,7 @@ Game coordinates are Y-up; Blender is Z-up, so a game point (x, y, z) becomes (x
 """
 import bpy, bmesh, json, math, os, random, sys
 from mathutils import Vector, Matrix
+from mathutils.kdtree import KDTree
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 def arg(name, default=None):
@@ -13,6 +14,9 @@ def arg(name, default=None):
 HERE = os.path.dirname(os.path.abspath(__file__))
 SHOT, OUT, PREVIEW = arg('--shot', 'silverstar'), os.path.abspath(arg('--out', os.path.join(HERE, 'renders', 'shot.png'))), '--preview' in argv
 DATA = json.load(open(os.path.join(HERE, 'tracks.json')))
+ASSETS = os.path.join(HERE, 'assets')
+HDRI = arg('--hdri', 'qwantani_sunset_puresky')
+HDRI_SUN_U = {'qwantani_sunset_puresky': 0.6, 'kloofendal_48d_partly_cloudy_puresky': 0.5}
 B = lambda p: Vector((p[0], -p[2], p[1]))
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -161,6 +165,20 @@ def hill(x, y):
     d = (Vector((x, y, 0)) - PARK).length
     t = min(1.0, max(0.0, (d - 650) / 900)); t = t * t * (3 - 2 * t)
     return t * (90 + 70 * _n(x, y)) + max(0.0, _n(x * 3, y * 3)) * 1.5
+def world_hdri(sun_rot, sun_elev=6.0):
+    """A Poly Haven sky, turned so its sun sits at sun_rot (degrees, 0 = +Y, clockwise), plus a matching sun lamp."""
+    w = bpy.data.worlds.new('World'); scene.world = w; w.use_nodes = True; N = w.node_tree.nodes; L = w.node_tree.links
+    env = N.new('ShaderNodeTexEnvironment'); env.image = bpy.data.images.load(os.path.join(ASSETS, 'hdri', HDRI + '_4k.hdr'))
+    mp = N.new('ShaderNodeMapping'); tc = N.new('ShaderNodeTexCoord')
+    u = HDRI_SUN_U.get(HDRI, 0.5); a0 = (u - 0.5) * math.tau          # equirect: angle of the HDRI's sun, measured atan2(y, -x)
+    d0 = Vector((-math.cos(a0), math.sin(a0), 0)); az = math.radians(sun_rot); d = Vector((math.sin(az), math.cos(az), 0))
+    mp.inputs['Rotation'].default_value[2] = math.atan2(d0.y, d0.x) - math.atan2(d.y, d.x)
+    L.new(tc.outputs['Generated'], mp.inputs['Vector']); L.new(mp.outputs['Vector'], env.inputs['Vector'])
+    bg = N['Background']; bg.inputs['Strength'].default_value = 1.0; L.new(env.outputs['Color'], bg.inputs['Color'])
+    sd = bpy.data.lights.new('Sun', 'SUN'); sd.energy = 2.2; sd.angle = math.radians(0.8); sd.color = (1.0, 0.72, 0.48)
+    so = bpy.data.objects.new('Sun', sd); scene.collection.objects.link(so); el = math.radians(sun_elev)
+    so.rotation_euler = (-Vector((d.x * math.cos(el), d.y * math.cos(el), math.sin(el)))).to_track_quat('-Z', 'Y').to_euler()
+
 def world(sun_elev=8.0, sun_rot=215.0):
     w = bpy.data.worlds.new('World'); scene.world = w; w.use_nodes = True; N = w.node_tree.nodes; L = w.node_tree.links
     sky = N.new('ShaderNodeTexSky')
@@ -177,6 +195,31 @@ def world(sun_elev=8.0, sun_rot=215.0):
     to_sun = Vector((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))
     so.rotation_euler = (-to_sun).to_track_quat('-Z', 'Y').to_euler()
 
+def ground_mat():
+    """Two scanned ground sets (grass with rock, forest floor) blended by large-scale noise so the tiling never shows."""
+    m = bpy.data.materials.new('ground'); m.use_nodes = True; nt = m.node_tree; N = nt.nodes; L = nt.links; p = N['Principled BSDF']
+    tc = N.new('ShaderNodeTexCoord'); mp = N.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (1 / 18, 1 / 18, 1 / 18)
+    L.new(tc.outputs['Object'], mp.inputs['Vector'])
+    def tex(name, kind, color=True):
+        t = N.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(os.path.join(ASSETS, 'tex', name, f'{name}_{kind}_2k.jpg'))
+        if not color: t.image.colorspace_settings.name = 'Non-Color'
+        L.new(mp.outputs['Vector'], t.inputs['Vector']); return t
+    nz = N.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 0.012; nz.inputs['Detail'].default_value = 4; L.new(tc.outputs['Object'], nz.inputs['Vector'])
+    ramp = N.new('ShaderNodeMapRange'); ramp.inputs['From Min'].default_value = 0.42; ramp.inputs['From Max'].default_value = 0.6; L.new(nz.outputs['Fac'], ramp.inputs['Value'])
+    out = {}
+    for kind, col in (('diff', True), ('rough', False), ('nor', False)):
+        a, b = tex('aerial_grass_rock', kind, col), tex('forrest_ground_01', kind, col)
+        mx = N.new('ShaderNodeMix'); mx.data_type = 'RGBA'; L.new(ramp.outputs['Result'], mx.inputs['Factor'])
+        L.new(a.outputs['Color'], mx.inputs['A']); L.new(b.outputs['Color'], mx.inputs['B']); out[kind] = mx
+    tint = N.new('ShaderNodeMix'); tint.data_type = 'RGBA'; tint.blend_type = 'MULTIPLY'; tint.inputs['Factor'].default_value = 0.85
+    tint.inputs['B'].default_value = (0.42, 0.75, 0.22, 1); L.new(out['diff'].outputs['Result'], tint.inputs['A'])
+    hue = N.new('ShaderNodeHueSaturation'); hue.inputs['Saturation'].default_value = 1.3; hue.inputs['Value'].default_value = 0.85
+    L.new(tint.outputs['Result'], hue.inputs['Color']); L.new(hue.outputs['Color'], p.inputs['Base Color'])
+    L.new(out['rough'].outputs['Result'], p.inputs['Roughness'])
+    nm = N.new('ShaderNodeNormalMap'); nm.inputs['Strength'].default_value = 1.2; L.new(out['nor'].outputs['Result'], nm.inputs['Color']); L.new(nm.outputs['Normal'], p.inputs['Normal'])
+    return m
+
+GROUND = [None]
 def ground(center, size=5200, n=260):
     bm = bmesh.new(); step = size / n; V = []
     for iy in range(n + 1):
@@ -188,8 +231,8 @@ def ground(center, size=5200, n=260):
     for iy in range(n):
         for ix in range(n):
             f = bm.faces.new((V[iy][ix], V[iy][ix + 1], V[iy + 1][ix + 1], V[iy + 1][ix])); f.smooth = True
-    me = bpy.data.meshes.new('Ground'); bm.to_mesh(me); bm.free(); g = new_obj('Ground', me)
-    g.data.materials.append(noise_mat('grass', (0.018, 0.05, 0.01, 1), (0.06, 0.12, 0.022, 1), 2.5, 0.9, 0.5))
+    me = bpy.data.meshes.new('Ground'); bm.to_mesh(me); bm.free(); g = new_obj('Ground', me); GROUND[0] = g
+    g.data.materials.append(ground_mat() if os.path.isdir(os.path.join(ASSETS, 'tex')) else noise_mat('grass', (0.018, 0.05, 0.01, 1), (0.06, 0.12, 0.022, 1), 2.5, 0.9, 0.5))
     # paths: worn gravel ribbon around the lake
     lake = Vector((-20, -40, 0))
     bpy.ops.mesh.primitive_circle_add(vertices=96, radius=82, fill_type='NGON', location=(lake.x, lake.y, -0.35)); lk = bpy.context.active_object; lk.name = 'Lake'
@@ -203,7 +246,13 @@ def forest(center, radius, count, keep_out):
     bark = mat('bark', 0x3a2a1c, 0.9); needles = noise_mat('needles', (0.02, 0.06, 0.03, 1), (0.05, 0.13, 0.05, 1), 6, 0.8, 0.8)
     leaves = noise_mat('leaves', (0.05, 0.12, 0.02, 1), (0.16, 0.26, 0.05, 1), 4, 0.7, 0.9)
     protos = []
-    for kind in range(3):
+    lib = [('fir_tree_01', 'fir_tree_01_a_LOD2'), ('fir_tree_01', 'fir_tree_01_b_LOD2'), ('fir_tree_01', 'fir_tree_01_c_LOD2'), ('pine_tree_01', 'pine_tree_01_b_LOD2')]
+    if all(os.path.exists(os.path.join(ASSETS, 'models', m, m + '.blend')) for m, _ in lib):
+        for m, name in lib:
+            with bpy.data.libraries.load(os.path.join(ASSETS, 'models', m, m + '.blend'), link=False) as (src, dst): dst.objects = [name]
+            o = dst.objects[0]; pc = bpy.data.collections.new('proto_' + name); coll.children.link(pc); pc.objects.link(o)
+            o.location = (0, 0, 0); protos.append(pc)
+    for kind in range(0 if protos else 3):
         parts = []
         bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.35, depth=6, location=(0, 0, 3)); tr = bpy.context.active_object; tr.data.materials.append(bark); parts.append(tr)
         if kind < 2:
@@ -224,15 +273,38 @@ def forest(center, radius, count, keep_out):
         for c in list(o.users_collection): c.objects.unlink(o)
         pc.objects.link(o); protos.append(pc)
     bpy.context.view_layer.layer_collection.children[coll.name].exclude = True
-    rnd = random.Random(42); placed = tries = 0
-    while placed < count and tries < count * 8:
-        tries += 1; a = rnd.random() * math.tau; dist = radius * math.sqrt(rnd.random())
-        p = Vector((center.x + math.cos(a) * dist, center.y + math.sin(a) * dist, 0)); p.z = hill(p.x, p.y) - 0.3
-        if (p - Vector((-20, -40, 0))).length < 95 or any((p - q).length < keep_out[1] for q in keep_out[0]): continue
-        inst = bpy.data.objects.new('tree', None); inst.instance_type = 'COLLECTION'
-        inst.instance_collection = protos[0 if rnd.random() < 0.45 else 1 if rnd.random() < 0.5 else 2]
-        scene.collection.objects.link(inst); placed += 1
-        inst.location = p; inst.rotation_euler = (0, 0, rnd.random() * math.tau); sc = 0.7 + rnd.random() * 0.9; inst.scale = (sc, sc, sc * (0.9 + rnd.random() * 0.4))
+    # density per ground vertex: forest outside the park, clearings from noise, nothing near tracks, the lake or paths
+    g = GROUND[0]; kd = KDTree(len(keep_out[0]))
+    for k, q in enumerate(keep_out[0]): kd.insert((q.x, q.y, 0), k)
+    kd.balance()
+    vg = g.vertex_groups.new(name='forest'); lake = Vector((-20, -40, 0))
+    for v in g.data.vertices:
+        x, y = v.co.x, v.co.y; dp = (Vector((x, y, 0)) - center).length
+        if dp > radius: continue
+        w = 0.25 + 0.75 * min(1.0, max(0.0, (dp - 380) / 400))           # sparse inside the park, dense forest outside
+        w *= min(1.0, max(0.0, (_n(x * 2.2, y * 2.2) + 0.45) * 1.6))     # clearings and meadows
+        if (Vector((x, y, 0)) - lake).length < 100: w = 0
+        _, _, dk = kd.find((x, y, 0))
+        if dk is not None and dk < keep_out[1]: w = 0
+        if w > 0.01: vg.add([v.index], w, 'REPLACE')
+    nt = bpy.data.node_groups.new('Forest', 'GeometryNodeTree')
+    nt.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry'); nt.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
+    N = nt.nodes; L = nt.links; gi = N.new('NodeGroupInput'); go = N.new('NodeGroupOutput')
+    dist = N.new('GeometryNodeDistributePointsOnFaces'); dist.inputs['Density'].default_value = count / (math.pi * radius * radius) * 2.2
+    attr = N.new('GeometryNodeInputNamedAttribute'); attr.data_type = 'FLOAT'; attr.inputs['Name'].default_value = 'forest'
+    mul = N.new('ShaderNodeMath'); mul.operation = 'MULTIPLY'; mul.inputs[1].default_value = dist.inputs['Density'].default_value
+    L.new(attr.outputs['Attribute'], mul.inputs[0]); L.new(mul.outputs[0], dist.inputs['Density'])
+    L.new(gi.outputs['Geometry'], dist.inputs['Mesh'])
+    ci = N.new('GeometryNodeCollectionInfo'); ci.inputs['Collection'].default_value = coll; ci.inputs['Separate Children'].default_value = True; ci.inputs['Reset Children'].default_value = True
+    inst = N.new('GeometryNodeInstanceOnPoints'); inst.inputs['Pick Instance'].default_value = True
+    rv = N.new('FunctionNodeRandomValue'); rv.data_type = 'INT'; rv.inputs['Max'].default_value = 99
+    rot = N.new('FunctionNodeRandomValue'); rot.data_type = 'FLOAT_VECTOR'; rot.inputs['Max'].default_value = (0.05, 0.05, math.tau); rot.inputs['Min'].default_value = (-0.05, -0.05, 0)
+    sc = N.new('FunctionNodeRandomValue'); sc.data_type = 'FLOAT'; sc.inputs['Min'].default_value = 0.75; sc.inputs['Max'].default_value = 1.5
+    L.new(dist.outputs['Points'], inst.inputs['Points']); L.new(ci.outputs['Instances'], inst.inputs['Instance'])
+    L.new(rv.outputs['Value'], inst.inputs['Instance Index']); L.new(rot.outputs['Value'], inst.inputs['Rotation']); L.new(sc.outputs['Value'], inst.inputs['Scale'])
+    join = N.new('GeometryNodeJoinGeometry'); L.new(gi.outputs['Geometry'], join.inputs['Geometry']); L.new(inst.outputs['Instances'], join.inputs['Geometry'])
+    L.new(join.outputs['Geometry'], go.inputs['Geometry'])
+    mod = g.modifiers.new('Forest', 'NODES'); mod.node_group = nt
 
 # ---------- build
 frames_by = {}
@@ -243,7 +315,7 @@ keep = [f[0] for fr in frames_by.values() for f in fr[::4]]
 ground(PARK)
 
 # keep the forest off the tracks (sampled every 4 m)
-forest(PARK, 2300, 5000 if PREVIEW else 14000, (keep, 10))
+forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9))
 # the train cresting the lift hill, and the camera
 top = max(range(len(hero)), key=lambda i: hero[i][0].z)
 build_train(hero, top + 6, 5, DATA[SHOT]['car'])
@@ -257,7 +329,7 @@ look = tp + tan * 10 + Vector((0, 0, -26))
 fw = (look - cam.location); cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler()
 cam_d.lens = 24
 view_az = math.degrees(math.atan2(fw.x, fw.y))
-world(sun_elev=5.0, sun_rot=view_az + 35)
+(world_hdri(view_az + 35, 6.0) if os.path.isdir(os.path.join(ASSETS, 'hdri')) else world(sun_elev=5.0, sun_rot=view_az + 35))
 
 # ---------- render
 r = scene.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y = (960, 540) if PREVIEW else (1920, 1080); r.filepath = OUT
@@ -270,7 +342,7 @@ except Exception as e: print('GPU setup failed', e)
 scene.view_settings.view_transform = 'AgX'
 try: scene.view_settings.look = 'AgX - Medium High Contrast'
 except TypeError: pass
-scene.view_settings.exposure = -0.5
+scene.view_settings.exposure = -0.2
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'park.blend'))
 bpy.ops.render.render(write_still=True)
 print('WROTE', OUT)
