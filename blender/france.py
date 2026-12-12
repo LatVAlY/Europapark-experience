@@ -89,7 +89,7 @@ def build(center, R, assets, mat, keep_kd, seed=11, avoid=(), cam=None):
     rnd = random.Random(seed)
     mats = {
         'plaster': [pbr('plaster%d' % k, assets, 'clay_plaster', 3.0, t) for k, t in enumerate(((0.86, 0.8, 0.68, 1), (0.84, 0.76, 0.62, 1), (0.8, 0.78, 0.74, 1), (0.88, 0.74, 0.6, 1)))],
-        'stone': mat('stone_trim', (0.78, 0.74, 0.66, 1), 0.7), 'slate': pbr('slate', assets, 'grey_roof_tiles', 2.5, (0.3, 0.33, 0.38, 1)),
+        'stone': mat('stone_trim', (0.56, 0.52, 0.46, 1), 0.75), 'slate': pbr('slate', assets, 'grey_roof_tiles', 2.5, (0.3, 0.33, 0.38, 1)),
         'glass': mat('window', (0.02, 0.025, 0.03, 1), 0.05, 0.0, 0.0, **{'Specular IOR Level': 0.9}), 'iron': mat('iron', (0.03, 0.06, 0.05, 1), 0.45, 0.8),
         'lantern': mat('lantern', (1, 0.9, 0.7, 1), 0.3, 0.0, 0.0, **{'Emission Color': (1, 0.82, 0.55, 1), 'Emission Strength': 4.0}),
         'cobble': pbr('cobbles', assets, 'cobblestone_square', 2.2),
@@ -135,11 +135,14 @@ def palm(p, mats, rnd):
     for f in range(14):  # fronds: arching, tapering leaf blades with a midrib
         a = f / 14 * math.tau + rnd.random() * 0.3; dirv = Vector((math.cos(a), math.sin(a), 0)); side = Vector((-dirv.y, dirv.x, 0))
         L = rnd.uniform(2.6, 3.6); up = rnd.uniform(0.3, 0.9); row = []
-        for j in range(9):
-            t = j / 8; c = top + dirv * L * t + Vector((0, 0, up * math.sin(t * 2.2) - 1.6 * t * t)); w = 0.55 * math.sin(math.pi * min(1, t * 1.15 + 0.05))
-            row.append((crown.verts.new(c - side * w - Vector((0, 0, 0.08 * w))), crown.verts.new(c), crown.verts.new(c + side * w - Vector((0, 0, 0.08 * w)))))
-        for j in range(8):
-            for i in range(2): crown.faces.new((row[j][i], row[j][i + 1], row[j + 1][i + 1], row[j + 1][i]))
+        rib = lambda t: top + dirv * L * t + Vector((0, 0, up * math.sin(t * 2.2) - 1.6 * t * t))
+        for j in range(26):  # a pair of narrow, drooping leaflets every few centimetres
+            t = 0.08 + j / 26 * 0.9; c = rib(t); fwd = (rib(min(1, t + 0.02)) - c).normalized(); ll = 0.75 * math.sin(math.pi * t) + 0.12
+            for sg in (-1, 1):
+                tip = c + side * sg * ll + fwd * 0.18 - Vector((0, 0, 0.35 * ll)); wv = fwd * 0.035
+                vs = [crown.verts.new(c - wv), crown.verts.new(c + wv), crown.verts.new(tip)]; crown.faces.new(vs)
+        mr = [crown.verts.new(rib(k / 10) + side * 0.015) for k in range(11)] + [crown.verts.new(rib(k / 10) - side * 0.015) for k in range(10, -1, -1)]
+        crown.faces.new(mr) if len(set(mr)) == len(mr) else None
     _mesh('palm_trunk', trunk, mats['bark']); o = _mesh('palm_crown', crown, mats['frond']); o.modifiers.new('s', 'SOLIDIFY').thickness = 0.01
     _mesh('planter', pot, mats['stone'])
 
@@ -163,36 +166,49 @@ def bench(p, yaw, mats):
     _mesh('bench_wood', wood, mats['wood']); _mesh('bench_iron', iron, mats['iron'])
 
 def person_protos(mat, rnd):
-    """A handful of walking and standing visitors in summer clothes, kept in a hidden collection for instancing."""
+    """Twelve visitors, each one smooth body grown from a joint skeleton (Skin + Subdivision), then coloured by region:
+    shoes, trousers or shorts, top, skin and hair. Kept in a hidden collection for instancing."""
     coll = bpy.data.collections.new('Visitors'); bpy.context.scene.collection.children.link(coll)
     tops = [0xf2efe8, 0x2b3a55, 0xb0302c, 0x4a7a4c, 0xe3c35a, 0x7a8fb0, 0x222222, 0xd7a08a, 0x6b4c8a]
     bottoms = [0x2a3346, 0xd9cdb5, 0x3c3c3c, 0x6d7f95, 0x5a4636]
     skins = [0xf0c8a8, 0xe0ac86, 0xc68a5e, 0x8d5a3a]; hairs = [0x2a1a10, 0x5a3a1a, 0xc9a050, 0x111111, 0x8a8a8a]
     for v in range(12):
-        parts = {}
-        def add(key, fn):
-            parts.setdefault(key, bmesh.new()); fn(parts[key])
-        stride = rnd.uniform(-0.28, 0.28) if v % 3 else 0.0; h = rnd.uniform(0.92, 1.06)
-        for s in (-1, 1):
-            hip = Vector((s * 0.1, 0, 0.92 * h)); foot = Vector((s * 0.11, s * stride, 0.05))
-            add('legs', lambda b, hip=hip, foot=foot: _cyl(b, foot, hip, 0.055, 0.085, 8))
-            add('shoe', lambda b, foot=foot: _box(b, foot + Vector((0, 0.05, -0.02)), (0.1, 0.26, 0.08)))
-            sh = Vector((s * 0.21, 0, 1.42 * h)); hand = Vector((s * 0.25, -s * stride * 0.8, 0.82 * h))
-            add('arms', lambda b, sh=sh, hand=hand: _cyl(b, hand, sh, 0.035, 0.05, 8))
-            add('skin', lambda b, hand=hand: bmesh.ops.create_uvsphere(b, u_segments=8, v_segments=6, radius=0.045, matrix=Matrix.Translation(hand)))
-        add('torso', lambda b: _cyl(b, Vector((0, 0, 0.9 * h)), Vector((0, 0, 1.45 * h)), 0.15, 0.2, 12))
-        add('skin', lambda b: _cyl(b, Vector((0, 0, 1.44 * h)), Vector((0, 0, 1.55 * h)), 0.05, 0.05, 8))
-        add('skin', lambda b: bmesh.ops.create_uvsphere(b, u_segments=14, v_segments=10, radius=0.105, matrix=Matrix.Translation(Vector((0, 0, 1.66 * h))) @ Matrix.Diagonal((0.95, 1.05, 1.15, 1))))
-        add('hair', lambda b: bmesh.ops.create_uvsphere(b, u_segments=14, v_segments=8, radius=0.11, matrix=Matrix.Translation(Vector((0, 0.015, 1.7 * h))) @ Matrix.Diagonal((1.0, 1.05, 0.95 if v % 2 else 1.25, 1))))
-        cmap = {'legs': bottoms[rnd.randrange(len(bottoms))], 'torso': tops[rnd.randrange(len(tops))], 'skin': skins[rnd.randrange(len(skins))], 'hair': hairs[rnd.randrange(len(hairs))], 'shoe': 0x1c1c1c}
-        cmap['arms'] = cmap['torso'] if rnd.random() < 0.4 else cmap['skin']
-        objs = []
-        for key, b in parts.items():
-            me = bpy.data.meshes.new('v%d_%s' % (v, key)); b.to_mesh(me); b.free()
-            for poly in me.polygons: poly.use_smooth = True
-            o = bpy.data.objects.new(me.name, me); o.data.materials.append(mat('cloth%x' % cmap[key], cmap[key], 0.8 if key != 'skin' else 0.5)); objs.append(o)
-        sub = bpy.data.collections.new('visitor%d' % v); coll.children.link(sub)
-        for o in objs: sub.objects.link(o)
+        h = rnd.uniform(0.94, 1.06); st = rnd.uniform(-0.22, 0.22) if v % 3 else 0.0; fem = v % 2 == 0
+        J = {}  # joint name -> (position, skin radius)
+        J['pelvis'] = (Vector((0, 0, 0.98 * h)), 0.15 if fem else 0.14); J['waist'] = (Vector((0, 0, 1.12 * h)), 0.12 if fem else 0.13)
+        J['chest'] = (Vector((0, 0, 1.32 * h)), 0.15); J['neck'] = (Vector((0, 0, 1.49 * h)), 0.055); J['head'] = (Vector((0, 0.01, 1.6 * h)), 0.105); J['crown'] = (Vector((0, 0, 1.74 * h)), 0.095)
+        for s_, n in ((-1, 'l'), (1, 'r')):
+            J['hip' + n] = (Vector((s_ * 0.09, 0, 0.93 * h)), 0.085); J['knee' + n] = (Vector((s_ * 0.1, s_ * st * 0.5, 0.5 * h)), 0.06)
+            J['ankle' + n] = (Vector((s_ * 0.1, s_ * st, 0.08)), 0.04); J['toe' + n] = (Vector((s_ * 0.1, s_ * st + 0.15, 0.04)), 0.045)
+            J['shoulder' + n] = (Vector((s_ * 0.19, 0, 1.43 * h)), 0.06); J['elbow' + n] = (Vector((s_ * 0.24, -s_ * st * 0.4, 1.15 * h)), 0.04)
+            J['hand' + n] = (Vector((s_ * 0.25, -s_ * st * 0.8, 0.9 * h)), 0.035)
+        E = [('pelvis', 'waist'), ('waist', 'chest'), ('chest', 'neck'), ('neck', 'head'), ('head', 'crown')]
+        for n in 'lr':
+            E += [('pelvis', 'hip' + n), ('hip' + n, 'knee' + n), ('knee' + n, 'ankle' + n), ('ankle' + n, 'toe' + n),
+                  ('chest', 'shoulder' + n), ('shoulder' + n, 'elbow' + n), ('elbow' + n, 'hand' + n)]
+        names = list(J); me = bpy.data.meshes.new('visitor%d' % v)
+        me.from_pydata([J[k][0] for k in names], [(names.index(a), names.index(b)) for a, b in E], [])
+        o = bpy.data.objects.new(me.name, me); bpy.context.scene.collection.objects.link(o)
+        sk = o.modifiers.new('skin', 'SKIN'); sk.use_smooth_shade = True
+        for k, sv in zip(names, me.skin_vertices[0].data): sv.radius = (J[k][1], J[k][1] * (1.25 if k in ('chest', 'pelvis', 'waist') else 1.0))
+        me.skin_vertices[0].data[names.index('pelvis')].use_root = True
+        o.modifiers.new('sub', 'SUBSURF').levels = 2
+        bpy.context.view_layer.objects.active = o
+        for m in list(o.modifiers): bpy.ops.object.modifier_apply(modifier=m.name)
+        top, bot = tops[rnd.randrange(len(tops))], bottoms[rnd.randrange(len(bottoms))]; skin = skins[rnd.randrange(len(skins))]; hair = hairs[rnd.randrange(len(hairs))]
+        shorts = rnd.random() < 0.4; sleeves = rnd.random() < 0.5
+        for c in (0x1c1c1c, bot, top, skin, hair): o.data.materials.append(mat('cloth%x' % c, c, 0.8 if c != skin else 0.5))
+        for poly in o.data.polygons:  # colour by region: 0 shoes, 1 trousers or shorts, 2 top, 3 skin, 4 hair
+            c = poly.center; z = c.z / h; arm = abs(c.x) > 0.17 and c.z > 0.8 * h
+            if c.z < 0.12: k = 0
+            elif arm: k = 2 if (sleeves or z > 1.25) else 3
+            elif z < 0.98: k = 3 if (shorts and z < 0.56) else 1
+            elif z < 1.46: k = 2
+            elif z > 1.7 or (z > 1.58 and c.y < -0.04): k = 4
+            else: k = 3
+            poly.material_index = k
+        for c in list(o.users_collection): c.objects.unlink(o)
+        sub = bpy.data.collections.new('visitor%d' % v); coll.children.link(sub); sub.objects.link(o)
     bpy.context.view_layer.layer_collection.children[coll.name].exclude = True
     return [c for c in coll.children]
 
