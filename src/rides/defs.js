@@ -9,7 +9,7 @@ export const TRACK_RIDES = [
     id: 'silverstar', name: 'Silver Star', area: 'france', kind: 'Hyper coaster',
     facts: { Opened: '2002', Maker: 'Bolliger & Mabillard', Height: '73 m', Drop: '67 m', 'Top speed': '127 km/h', Length: '1,620 m', 'G-force': 'up to 4 g' },
     blurb: 'For years the tallest coaster in Europe: a 73 m chain lift, a 67 m drop and airtime hills that throw you out of the seat.',
-    origin: [440, 140], rot: 0, track: 'steel', boxSpine: true, railColor: 0xc9ced4, spineColor: 0xc9ced4, supportColor: 0xc9ced4, supportR: 0.45, supportSpacing: 10,
+    origin: [440, 140], rot: 0, track: 'steel', boxSpine: true, aFrame: true, railColor: 0xc9ced4, spineColor: 0xc9ced4, supportColor: 0xc9ced4, supportR: 0.45, supportSpacing: 10,
     vehicle: 'hyper', cars: 5, carGap: 3.0, carOpts: { rows: 2, per: 4, trim: 0x2a4fa0, seat: 0x1b2a55 }, carColor: 0x9da6b0, stationRoof: 0x2a4fa0, friction: 0.010, exciteV: 22,
     layout() {
       const t = new Turtle(0, 1.5, 0, 0);

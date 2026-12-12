@@ -138,14 +138,21 @@ export class Ride {
         let side = 1; const c1 = pt.clone().addScaledVector(f.right, 2.2); if (inPath(c1.x, c1.z, pt.y + 1.0, s, 2.0)) { side = -1; c1.copy(pt).addScaledVector(f.right, -2.2); if (inPath(c1.x, c1.z, pt.y + 1.0, s, 2.0)) continue; }
         mats.push(['col', c1, ground, pt.y + 1.0]);
         mats.push(['beam', pt.clone(), f.right.clone().multiplyScalar(side), 2.6]);
+      } else if (d.aFrame && pt.y - ground > 12) { // two raked legs meeting under the track, with cross-braces (as in blender/build_scene.py)
+        const side = new THREE.Vector3(f.right.x, 0, f.right.z).normalize(), h = pt.y - ground, spread = 1.2 + 0.16 * h;
+        const heads = [-1, 1].map((k) => pt.clone().addScaledVector(side, 0.45 * k)), feet = [-1, 1].map((k) => new THREE.Vector3(pt.x, ground, pt.z).addScaledVector(side, spread * k));
+        if (feet.some((q) => inPath(q.x, q.z, pt.y, s, 2.0))) { if (!inPath(pt.x, pt.z, pt.y, s, 2.0)) mats.push(['col', pt.clone(), ground]); continue; }
+        for (let k = 0; k < 2; k++) mats.push(['leg', feet[k], heads[k], r * 1.15]);
+        for (const t of [0.2, 0.5, 0.8]) mats.push(['brace', feet[0].clone().lerp(heads[0], t), feet[1].clone().lerp(heads[1], t), r * 0.5]);
       } else if (!inPath(pt.x, pt.z, pt.y, s, 2.0)) mats.push(['col', pt.clone(), ground]);
     }
     const colGeo = new THREE.CylinderGeometry(1, 1, 1, st === 'wood' ? 4 : 10);
     const smat = st === 'wood' ? col(d.supportColor ?? 0xd8d8d0, 0.9, 0) : paint(d.supportColor ?? 0xd8d8d0, 0.5, 0.5);
-    const posts = mats.filter((x) => x[0] !== 'beam');
-    const im = new THREE.InstancedMesh(colGeo, st === 'wood' ? col(0xa8865a, 0.95) : smat, posts.length + mats.filter((x) => x[0] === 'beam').length);
+    const posts = mats.filter((x) => x[0] === 'col' || x[0] === 'post' || x[0] === 'leg');
+    const im = new THREE.InstancedMesh(colGeo, st === 'wood' ? col(0xa8865a, 0.95) : smat, mats.length);
     const m = new THREE.Matrix4(); let i = 0;
     for (const x of mats) {
+      if (x[0] === 'leg' || x[0] === 'brace') { const dir = x[2].clone().sub(x[1]); const len = dir.length(); m.compose(x[1].clone().add(x[2]).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()), new THREE.Vector3(x[3], len, x[3])); im.setMatrixAt(i++, m); continue; }
       if (x[0] === 'beam') { const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), x[2]); m.compose(x[1].clone().addScaledVector(x[2], x[3] / 2 - 0.2), q, new THREE.Vector3(0.18, x[3], 0.18)); im.setMatrixAt(i++, m); continue; }
       const top = x[3] ?? x[1].y; const h = top - x[2]; const rr = x[0] === 'post' ? r : r * (h > 30 ? 1.6 : h > 15 ? 1.25 : 1);
       m.compose(new THREE.Vector3(x[1].x, x[2] + h / 2, x[1].z), new THREE.Quaternion(), new THREE.Vector3(rr, h, rr)); im.setMatrixAt(i++, m);
@@ -169,7 +176,7 @@ export class Ride {
     }
     // footings
     const fg = new THREE.BoxGeometry(1.2, 0.4, 1.2); const fm = new THREE.InstancedMesh(fg, M.concrete, posts.length); i = 0;
-    for (const x of posts) { m.makeTranslation(x[1].x, x[2] + 0.15, x[1].z); fm.setMatrixAt(i++, m); }
+    for (const x of posts) { m.makeTranslation(x[1].x, (x[0] === 'leg' ? x[1].y : x[2]) + 0.15, x[1].z); fm.setMatrixAt(i++, m); }
     fm.receiveShadow = true; this.group.add(fm);
   }
   buildStation() {
