@@ -195,16 +195,21 @@ def build_coaster(rid, d, detail=True):
 def eurosat_dome(d):
     """The silver ball: a geodesic sphere covered in low triangular pyramids, sunk half into the ground, with a lattice mast."""
     pts = [B(p[0:3]) for p in d['pts']]; c = sum(pts, Vector()) / len(pts); c.z = 0
-    R = 24.0; bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=4, radius=R)
-    faces = list(bm.faces); res = bmesh.ops.poke(bm, faces=faces, offset=0.9, use_relative_offset=False)
-    me = bpy.data.meshes.new('Eurosat'); bm.to_mesh(me); bm.free(); o = new_obj('Eurosat', me, mat('dome', (0.62, 0.64, 0.67, 1), 0.28, 1.0))
+    R = 24.0; bm = bmesh.new(); bmesh.ops.create_icosphere(bm, subdivisions=5, radius=R)
+    faces = list(bm.faces); res = bmesh.ops.poke(bm, faces=faces, offset=0.4, use_relative_offset=False)
+    me = bpy.data.meshes.new('Eurosat'); bm.to_mesh(me); bm.free(); o = new_obj('Eurosat', me, mat('dome', (0.5, 0.52, 0.55, 1), 0.32, 1.0))
     o.location = (c.x, c.y, R * 0.45)
     # lattice mast in front of the ball
     side = (pts[0] - c); side.z = 0; side = side.normalized() if side.length > 0 else Vector((1, 0, 0))
     base = c + side * (R + 6)
-    bpy.ops.mesh.primitive_cone_add(vertices=4, radius1=2.4, radius2=0.5, depth=34, location=(base.x, base.y, 17)); m = bpy.context.active_object
-    bpy.ops.object.mode_set(mode='EDIT'); bpy.ops.mesh.subdivide(number_cuts=9); bpy.ops.object.mode_set(mode='OBJECT')
-    w = m.modifiers.new('lattice', 'WIREFRAME'); w.thickness = 0.12; m.data.materials.append(mat('mast', 0xe8eaee, 0.4, 0.8))
+    mm = mat('mast', 0xd8dade, 0.4, 0.8); H = 30.0
+    for k in range(4):  # four corner legs tapering in, with X bracing every 2.5 m
+        a = math.pi / 4 + k * math.pi / 2; a2 = a + math.pi / 2
+        f0 = lambda z, aa: base + Vector((math.cos(aa), math.sin(aa), 0)) * (2.2 - 1.8 * z / H) + Vector((0, 0, z))
+        cylinder_between('mast_leg', f0(0, a), f0(H, a), 0.1, mm, 6)
+        for z in [x * 2.5 for x in range(12)]:
+            cylinder_between('mast_x', f0(z, a), f0(z + 2.5, a2), 0.035, mm, 4); cylinder_between('mast_x', f0(z + 2.5, a), f0(z, a2), 0.035, mm, 4)
+            cylinder_between('mast_h', f0(z, a), f0(z, a2), 0.04, mm, 4)
     return c, R
 
 def build_train(frames, s0, cars, color, gap=3.0):
@@ -355,7 +360,7 @@ def forest(center, radius, count, keep_out, clear=None):
         w = 0.25 + 0.75 * min(1.0, max(0.0, (dp - 380) / 400))           # sparse inside the park, dense forest outside
         w *= min(1.0, max(0.0, (_n(x * 2.2, y * 2.2) + 0.45) * 1.6))     # clearings and meadows
         if (Vector((x, y, 0)) - lake).length < 100: w = 0
-        if 'DOME' in globals() and (Vector((x, y, 0)) - DOME[0]).length < DOME[1] + 12: w = 0
+        if 'DOME' in globals() and (Vector((x, y, 0)) - DOME[0]).length < DOME[1] + 70: w = 0
         if clear and clear[1] and (Vector((x, y, 0)) - Vector((clear[0].x, clear[0].y, 0))).length < clear[1]: w = 0
         _, _, dk = kd.find((x, y, 0))
         if dk is not None and dk < keep_out[1]: w = 0
@@ -422,6 +427,16 @@ for rid, d in DATA.items():
     frames_by[rid] = build_coaster(rid, d, detail=(rid == SHOT))
 hero = frames_by[SHOT]
 if 'eurosat' in DATA: DOME = eurosat_dome(DATA['eurosat'])
+sys.path.insert(0, HERE); import france
+if 'eurosat' in DATA and os.path.isdir(os.path.join(ASSETS, 'tex', 'clay_plaster')):
+    _kd = KDTree(sum(len(f) for f in frames_by.values()))
+    _n_ = 0
+    for fr in frames_by.values():
+        for f in fr: _kd.insert((f[0].x, f[0].y, 0), _n_); _n_ += 1
+    _kd.balance()
+    _tp = max(hero, key=lambda f: f[0].z)[0]; _away = Vector((DOME[0].x - _tp.x, DOME[0].y - _tp.y, 0)).normalized()
+    CAMSPOT = DOME[0] + _away * (DOME[1] + 40) + Vector((-_away.y, _away.x, 0)) * 10
+    france.build(DOME[0], DOME[1], ASSETS, mat, _kd, avoid=[(CAMSPOT, 16), (DOME[0] + _away * (DOME[1] + 20), 14)])
 keep = [f[0] for fr in frames_by.values() for f in fr[::4]]
 ground(PARK)
 
@@ -445,6 +460,12 @@ if VIEW == 'low':
     pitch = math.radians(18); fw = flat * math.cos(pitch) + Vector((0, 0, math.sin(pitch)))
     cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 16
     meadow(cam.location, 40 if PREVIEW else 60, 30 if PREVIEW else 60)
+elif VIEW == 'france':
+    # on the plaza, the dome ahead and the hyper coaster's lift rising behind it
+    dc, dr = DOME; away = Vector((dc.x - tp.x, dc.y - tp.y, 0)).normalized()
+    side = Vector((-away.y, away.x, 0))
+    cam.location = CAMSPOT + Vector((0, 0, 1.7))
+    fw = Vector((dc.x, dc.y, 14)) - cam.location; cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 20
 elif VIEW == 'train':
     # close beside the train as it crests the lift, long lens, focus on the second car
     k = top - 3; cp, cr, cu = hero[k]; ct = (hero[k + 1][0] - cp).normalized()
