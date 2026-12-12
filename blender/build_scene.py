@@ -1,0 +1,276 @@
+"""Builds the park's coasters in Blender from blender/tracks.json and renders a still with Cycles.
+
+  blender -b --python blender/build_scene.py -- --shot silverstar --out blender/renders/silverstar.png [--preview]
+
+Game coordinates are Y-up; Blender is Z-up, so a game point (x, y, z) becomes (x, -z, y).
+"""
+import bpy, bmesh, json, math, os, random, sys
+from mathutils import Vector, Matrix
+
+argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+def arg(name, default=None):
+    return argv[argv.index(name) + 1] if name in argv else default
+HERE = os.path.dirname(os.path.abspath(__file__))
+SHOT, OUT, PREVIEW = arg('--shot', 'silverstar'), os.path.abspath(arg('--out', os.path.join(HERE, 'renders', 'shot.png'))), '--preview' in argv
+DATA = json.load(open(os.path.join(HERE, 'tracks.json')))
+B = lambda p: Vector((p[0], -p[2], p[1]))
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+
+# ---------- materials
+def lin(c):
+    c /= 255.0
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+def rgb(hexv):
+    return (lin((hexv >> 16) & 255), lin((hexv >> 8) & 255), lin(hexv & 255), 1)
+_mats = {}
+def mat(name, color, rough=0.4, metal=0.0, coat=0.0, **extra):
+    key = (name, color, rough, metal, coat)
+    if key in _mats: return _mats[key]
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    p = m.node_tree.nodes['Principled BSDF']
+    p.inputs['Base Color'].default_value = rgb(color) if isinstance(color, int) else color
+    p.inputs['Roughness'].default_value = rough; p.inputs['Metallic'].default_value = metal
+    if coat: p.inputs['Coat Weight'].default_value = coat; p.inputs['Coat Roughness'].default_value = 0.08
+    for k, v in extra.items(): p.inputs[k].default_value = v
+    _mats[key] = m; return m
+
+def noise_mat(name, a, b, scale, rough, bump=0.4, detail=8):
+    """Two colours mixed by fractal noise, with matching bump: grass, soil, gravel."""
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; N = nt.nodes; L = nt.links
+    p = N['Principled BSDF']; p.inputs['Roughness'].default_value = rough
+    tc = N.new('ShaderNodeTexCoord'); n1 = N.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = scale; n1.inputs['Detail'].default_value = detail
+    n2 = N.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = scale * 0.04; n2.inputs['Detail'].default_value = 3
+    ramp = N.new('ShaderNodeValToRGB'); ramp.color_ramp.elements[0].color = a; ramp.color_ramp.elements[1].color = b
+    mix = N.new('ShaderNodeMath'); mix.operation = 'MULTIPLY_ADD'; mix.inputs[1].default_value = 0.55; mix.inputs[2].default_value = 0.0
+    L.new(tc.outputs['Object'], n1.inputs['Vector']); L.new(tc.outputs['Object'], n2.inputs['Vector'])
+    add = N.new('ShaderNodeMath'); add.operation = 'ADD'
+    L.new(n1.outputs['Fac'], mix.inputs[0]); L.new(mix.outputs[0], add.inputs[0]); L.new(n2.outputs['Fac'], add.inputs[1])
+    sub = N.new('ShaderNodeMath'); sub.operation = 'SUBTRACT'; sub.inputs[1].default_value = 0.35; L.new(add.outputs[0], sub.inputs[0])
+    L.new(sub.outputs[0], ramp.inputs['Fac']); L.new(ramp.outputs['Color'], p.inputs['Base Color'])
+    bp = N.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = bump; L.new(n1.outputs['Fac'], bp.inputs['Height']); L.new(bp.outputs['Normal'], p.inputs['Normal'])
+    return m
+
+# ---------- geometry helpers
+def new_obj(name, me, material=None):
+    o = bpy.data.objects.new(name, me); scene.collection.objects.link(o)
+    if material: o.data.materials.append(material)
+    return o
+
+def sweep(name, frames, profile, material, closed=True, smooth=True):
+    """frames: list of (pos, right, up) Blender vectors. profile: list of (u, v) in the right/up plane."""
+    bm = bmesh.new(); rings = []
+    for pos, r, u in frames:
+        rings.append([bm.verts.new(pos + r * a + u * b) for a, b in profile])
+    n = len(profile)
+    for i in range(len(rings) - 1):
+        A, Bv = rings[i], rings[i + 1]
+        for j in range(n if closed else n - 1):
+            k = (j + 1) % n
+            f = bm.faces.new((A[j], A[k], Bv[k], Bv[j])); f.smooth = smooth
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    return new_obj(name, me, material)
+
+def circle(r, n=10, cx=0.0, cy=0.0):
+    return [(cx + math.cos(-i / n * math.tau) * r, cy + math.sin(-i / n * math.tau) * r) for i in range(n)]
+def rect(w, h, cx=0.0, cy=0.0):
+    return [(cx - w / 2, cy - h / 2), (cx + w / 2, cy - h / 2), (cx + w / 2, cy + h / 2), (cx - w / 2, cy + h / 2)][::-1]
+
+def cylinder_between(name, a, b, r, material, verts=12):
+    d = b - a; L = d.length
+    if L < 0.05: return None
+    bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=r, depth=L, location=(a + b) / 2)
+    o = bpy.context.active_object; o.name = name
+    o.rotation_mode = 'QUATERNION'; o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(d.normalized())
+    o.data.materials.append(material); bpy.ops.object.shade_smooth(); return o
+
+# ---------- a coaster from the exported samples
+def build_coaster(rid, d, detail=True):
+    pts = d['pts']; steel = d['track'] not in ('wood',)
+    railM = mat(rid + '_rail', d['rail'], 0.28, 0.0, 0.7); spineM = mat(rid + '_spine', d['spine'], 0.32, 0.0, 0.6)
+    supM = mat(rid + '_sup', d['support'], 0.38, 0.0, 0.5)
+    frames = []
+    for p in pts:
+        pos, up, tan = B(p[0:3]), B(p[3:6]).normalized(), B(p[6:9]).normalized()
+        right = tan.cross(up).normalized(); frames.append((pos, right, up))
+    hang = d['track'] == 'suspended'
+    # two running rails, a spine under them and cross ties
+    for sx in (-0.6, 0.6):
+        sweep(rid + '_rail', frames, circle(0.085 if steel else 0.06, 10, sx, 0.0), railM)
+    if d['track'] == 'wood':
+        wood = mat(rid + '_wood', 0x8a6a46, 0.75)
+        sweep(rid + '_deck', frames, rect(1.9, 0.25, 0, -0.2), wood, smooth=False)
+    elif d['boxSpine']:
+        sweep(rid + '_spine', frames, rect(0.55, 0.85, 0, -0.65), spineM, smooth=False)
+    else:
+        sweep(rid + '_spine', frames, circle(0.24, 12, 0, -0.55), spineM)
+    if detail:  # ties every metre and a half as one mesh
+        bm = bmesh.new()
+        for i in range(0, len(frames), 2 if len(frames) < 900 else 1):
+            pos, r, u = frames[i]; t = (frames[min(i + 1, len(frames) - 1)][0] - pos)
+            t = t.normalized() if t.length > 1e-4 else Vector((1, 0, 0))
+            M = Matrix((r, u, t)).transposed().to_4x4(); M.translation = pos - u * 0.32
+            bmesh.ops.create_cube(bm, size=1.0, matrix=M @ Matrix.Diagonal((1.3, 0.12, 0.16, 1)))
+        me = bpy.data.meshes.new(rid + '_ties'); bm.to_mesh(me); bm.free(); new_obj(rid + '_ties', me, spineM)
+    # supports: columns from under the spine to the ground wherever the track is upright and off the ground
+    sp = max(6, int(d['supportSpacing'])); R = d['supportR']
+    for i in range(0, len(frames), sp):
+        pos, r, u = frames[i]
+        if pos.z < 2.5: continue
+        if hang:
+            top = pos + u * 1.6
+        else:
+            if u.z < 0.35: continue
+            top = pos - u * 1.1
+        if d['track'] == 'wood':
+            for sx in (-1.2, 1.2):
+                foot = top + r * sx; cylinder_between(rid + '_post', Vector((foot.x, foot.y, 0)), foot, 0.14, mat(rid + '_wood', 0x8a6a46, 0.75), 6)
+        else:
+            cylinder_between(rid + '_col', Vector((top.x, top.y, 0)), top, R, supM)
+            foot = bpy.data.meshes.new('foot'); bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=R * 2.2, depth=0.5, location=(top.x, top.y, 0.2))
+            bpy.context.active_object.data.materials.append(mat('concrete', 0xb8b3a8, 0.85))
+    return frames
+
+def build_train(frames, s0, cars, color, gap=3.0):
+    body = mat('car_paint', color, 0.22, 0.0, 1.0); seat = mat('seat', 0x1b2a55, 0.6); skin = mat('skin', 0xd9a37a, 0.6)
+    shirts = [0xd94f3d, 0x3d7dd9, 0xf2c14e, 0x5bb36a, 0x8e5bd9, 0xffffff, 0x222222, 0xe68a2e]
+    rnd = random.Random(7)
+    for c in range(cars):
+        i = max(0, min(len(frames) - 2, int(s0 - c * gap)))
+        pos, r, u = frames[i]; t = (frames[i + 1][0] - pos).normalized()
+        M = Matrix((r, u, t)).transposed().to_4x4(); M.translation = pos + u * 0.35
+        bpy.ops.mesh.primitive_cube_add(size=1); o = bpy.context.active_object; o.matrix_world = M @ Matrix.Diagonal((2.7, 0.45, 2.2, 1))
+        o.data.materials.append(body); bv = o.modifiers.new('bevel', 'BEVEL'); bv.width = 0.08; bv.segments = 4; bpy.ops.object.shade_smooth()
+        for row in (-0.5, 0.5):
+            for k in range(4):
+                x = (k - 1.5) * 0.62
+                P = M @ Vector((x, 0.55, row)); bpy.ops.mesh.primitive_cube_add(size=1, location=P); sb = bpy.context.active_object
+                sb.matrix_world = M @ Matrix.Translation((x, 0.85, row + 0.25)) @ Matrix.Diagonal((0.5, 0.75, 0.12, 1)); sb.data.materials.append(seat)
+                bpy.ops.mesh.primitive_uv_sphere_add(radius=0.13, location=M @ Vector((x, 1.35, row))); h = bpy.context.active_object; h.data.materials.append(skin); bpy.ops.object.shade_smooth()
+                bpy.ops.mesh.primitive_cube_add(size=1); b = bpy.context.active_object
+                b.matrix_world = M @ Matrix.Translation((x, 0.95, row)) @ Matrix.Diagonal((0.38, 0.6, 0.26, 1))
+                bv2 = b.modifiers.new('bevel', 'BEVEL'); bv2.width = 0.1; bv2.segments = 3
+                b.data.materials.append(mat('shirt', shirts[rnd.randrange(8)], 0.8))
+
+# ---------- world: sky, ground, lake, forest
+PARK = Vector((150, -60, 0))
+def _n(x, y):
+    return (math.sin(x * 0.0061 + 1.3) * math.cos(y * 0.0047 - 0.4) + 0.6 * math.sin(x * 0.013 - y * 0.009 + 2.1) + 0.3 * math.sin(x * 0.031 + y * 0.027))
+def hill(x, y):
+    d = (Vector((x, y, 0)) - PARK).length
+    t = min(1.0, max(0.0, (d - 650) / 900)); t = t * t * (3 - 2 * t)
+    return t * (90 + 70 * _n(x, y)) + max(0.0, _n(x * 3, y * 3)) * 1.5
+def world(sun_elev=8.0, sun_rot=215.0):
+    w = bpy.data.worlds.new('World'); scene.world = w; w.use_nodes = True; N = w.node_tree.nodes; L = w.node_tree.links
+    sky = N.new('ShaderNodeTexSky')
+    for t in ('MULTIPLE_SCATTERING', 'NISHITA', 'HOSEK_WILKIE'):
+        try: sky.sky_type = t; break
+        except TypeError: pass
+    try: sky.sun_elevation = math.radians(sun_elev); sky.sun_rotation = math.radians(sun_rot); sky.altitude = 300; sky.air_density = 1.2; sky.dust_density = 2.2
+    except AttributeError: pass
+    bg = N['Background']; bg.inputs['Strength'].default_value = 0.45; L.new(sky.outputs['Color'], bg.inputs['Color'])
+    # a sun lamp matched to the sky's sun, for crisp shadows
+    sd = bpy.data.lights.new('Sun', 'SUN'); sd.energy = 4.5; sd.angle = math.radians(0.6); sd.color = (1.0, 0.78, 0.55) if sun_elev < 15 else (1, 0.96, 0.9)
+    so = bpy.data.objects.new('Sun', sd); scene.collection.objects.link(so)
+    az = math.radians(sun_rot); el = math.radians(sun_elev)
+    to_sun = Vector((math.sin(az) * math.cos(el), math.cos(az) * math.cos(el), math.sin(el)))
+    so.rotation_euler = (-to_sun).to_track_quat('-Z', 'Y').to_euler()
+
+def ground(center, size=5200, n=260):
+    bm = bmesh.new(); step = size / n; V = []
+    for iy in range(n + 1):
+        row = []
+        for ix in range(n + 1):
+            x = center.x - size / 2 + ix * step; y = center.y - size / 2 + iy * step
+            row.append(bm.verts.new((x, y, hill(x, y))))
+        V.append(row)
+    for iy in range(n):
+        for ix in range(n):
+            f = bm.faces.new((V[iy][ix], V[iy][ix + 1], V[iy + 1][ix + 1], V[iy + 1][ix])); f.smooth = True
+    me = bpy.data.meshes.new('Ground'); bm.to_mesh(me); bm.free(); g = new_obj('Ground', me)
+    g.data.materials.append(noise_mat('grass', (0.018, 0.05, 0.01, 1), (0.06, 0.12, 0.022, 1), 2.5, 0.9, 0.5))
+    # paths: worn gravel ribbon around the lake
+    lake = Vector((-20, -40, 0))
+    bpy.ops.mesh.primitive_circle_add(vertices=96, radius=82, fill_type='NGON', location=(lake.x, lake.y, -0.35)); lk = bpy.context.active_object; lk.name = 'Lake'
+    lk.data.materials.append(mat('water', (0.02, 0.09, 0.1, 1), 0.02, 0.0, 0.0, **{'Transmission Weight': 0.9, 'IOR': 1.33}))
+    bpy.ops.mesh.primitive_torus_add(major_radius=86, minor_radius=4, major_segments=128, minor_segments=8, location=(lake.x, lake.y, -3.6)); t = bpy.context.active_object
+    t.data.materials.append(noise_mat('gravel', (0.36, 0.32, 0.26, 1), (0.6, 0.55, 0.47, 1), 18, 0.95, 0.3))
+
+def forest(center, radius, count, keep_out):
+    """Instanced firs and broadleaf trees on a ring around the park, kept off the tracks."""
+    coll = bpy.data.collections.new('TreeProtos'); scene.collection.children.link(coll)
+    bark = mat('bark', 0x3a2a1c, 0.9); needles = noise_mat('needles', (0.02, 0.06, 0.03, 1), (0.05, 0.13, 0.05, 1), 6, 0.8, 0.8)
+    leaves = noise_mat('leaves', (0.05, 0.12, 0.02, 1), (0.16, 0.26, 0.05, 1), 4, 0.7, 0.9)
+    protos = []
+    for kind in range(3):
+        parts = []
+        bpy.ops.mesh.primitive_cylinder_add(vertices=8, radius=0.35, depth=6, location=(0, 0, 3)); tr = bpy.context.active_object; tr.data.materials.append(bark); parts.append(tr)
+        if kind < 2:
+            for k in range(5):
+                bpy.ops.mesh.primitive_cone_add(vertices=14, radius1=3.6 - k * 0.6, depth=3.6, location=(0, 0, 3.5 + k * 2.3)); c = bpy.context.active_object
+                c.data.materials.append(needles); dm = c.modifiers.new('d', 'DISPLACE'); tx = bpy.data.textures.new('n', 'CLOUDS'); tx.noise_scale = 0.6; dm.texture = tx; dm.strength = 0.5; parts.append(c)
+        else:
+            for k in range(5):
+                bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=2.2 + random.random(), location=(random.uniform(-1.5, 1.5), random.uniform(-1.5, 1.5), 7 + random.uniform(-1, 2))); c = bpy.context.active_object
+                c.data.materials.append(leaves); dm = c.modifiers.new('d', 'DISPLACE'); tx = bpy.data.textures.new('n', 'CLOUDS'); tx.noise_scale = 0.8; dm.texture = tx; dm.strength = 0.9; bpy.ops.object.shade_smooth(); parts.append(c)
+        for p in parts:
+            bpy.context.view_layer.objects.active = p
+            for m in list(p.modifiers): bpy.ops.object.modifier_apply(modifier=m.name)
+        bpy.ops.object.select_all(action='DESELECT')
+        for p in parts: p.select_set(True)
+        bpy.context.view_layer.objects.active = parts[0]; bpy.ops.object.join(); o = bpy.context.active_object; o.name = 'tree%d' % kind
+        pc = bpy.data.collections.new('proto%d' % kind); coll.children.link(pc)
+        for c in list(o.users_collection): c.objects.unlink(o)
+        pc.objects.link(o); protos.append(pc)
+    bpy.context.view_layer.layer_collection.children[coll.name].exclude = True
+    rnd = random.Random(42); placed = tries = 0
+    while placed < count and tries < count * 8:
+        tries += 1; a = rnd.random() * math.tau; dist = radius * math.sqrt(rnd.random())
+        p = Vector((center.x + math.cos(a) * dist, center.y + math.sin(a) * dist, 0)); p.z = hill(p.x, p.y) - 0.3
+        if (p - Vector((-20, -40, 0))).length < 95 or any((p - q).length < keep_out[1] for q in keep_out[0]): continue
+        inst = bpy.data.objects.new('tree', None); inst.instance_type = 'COLLECTION'
+        inst.instance_collection = protos[0 if rnd.random() < 0.45 else 1 if rnd.random() < 0.5 else 2]
+        scene.collection.objects.link(inst); placed += 1
+        inst.location = p; inst.rotation_euler = (0, 0, rnd.random() * math.tau); sc = 0.7 + rnd.random() * 0.9; inst.scale = (sc, sc, sc * (0.9 + rnd.random() * 0.4))
+
+# ---------- build
+frames_by = {}
+for rid, d in DATA.items():
+    frames_by[rid] = build_coaster(rid, d, detail=(rid == SHOT))
+hero = frames_by[SHOT]
+keep = [f[0] for fr in frames_by.values() for f in fr[::4]]
+ground(PARK)
+
+# keep the forest off the tracks (sampled every 4 m)
+forest(PARK, 2300, 5000 if PREVIEW else 14000, (keep, 10))
+# the train cresting the lift hill, and the camera
+top = max(range(len(hero)), key=lambda i: hero[i][0].z)
+build_train(hero, top + 6, 5, DATA[SHOT]['car'])
+tp, tr_, tu = hero[top]
+tan = (hero[top + 1][0] - tp).normalized()
+cam_d = bpy.data.cameras.new('Cam'); cam_d.lens = 24; cam_d.dof.use_dof = False
+cam = bpy.data.objects.new('Cam', cam_d); scene.collection.objects.link(cam); scene.camera = cam
+side = tr_ if (tr_.z == 0 or True) else tr_
+cam.location = tp + tan * 25 + side * 95 + Vector((0, 0, -tp.z + 22)); cam.location.z = hill(cam.location.x, cam.location.y) + 28
+look = tp + tan * 10 + Vector((0, 0, -26))
+fw = (look - cam.location); cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler()
+cam_d.lens = 24
+view_az = math.degrees(math.atan2(fw.x, fw.y))
+world(sun_elev=5.0, sun_rot=view_az + 35)
+
+# ---------- render
+r = scene.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y = (960, 540) if PREVIEW else (1920, 1080); r.filepath = OUT
+cy = scene.cycles; cy.samples = 48 if PREVIEW else 256; cy.use_denoising = True; cy.max_bounces = 6
+try:
+    prefs = bpy.context.preferences.addons['cycles'].preferences; prefs.compute_device_type = 'METAL'; prefs.get_devices()
+    for dv in prefs.devices: dv.use = True
+    cy.device = 'GPU'
+except Exception as e: print('GPU setup failed', e)
+scene.view_settings.view_transform = 'AgX'
+try: scene.view_settings.look = 'AgX - Medium High Contrast'
+except TypeError: pass
+scene.view_settings.exposure = -0.5
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'park.blend'))
+bpy.ops.render.render(write_still=True)
+print('WROTE', OUT)

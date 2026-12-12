@@ -1,3 +1,6 @@
 node_modules/
 dist/
 plot.svg
+blender/park.blend*
+blender/renders/*.png
+blender/tracks.json
