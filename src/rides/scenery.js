@@ -5,6 +5,18 @@ import { M, col, glow } from '../core/mats.js';
 import { rng } from '../core/util.js';
 import { fx } from '../world/fx.js';
 
+let _gridTex;
+function towerGlass(R, h) {
+  if (!_gridTex) {
+    const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, '#a9c6ee'); gr.addColorStop(1, '#6f95c9'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    g.fillStyle = '#23406e'; g.fillRect(0, 0, 128, 7); g.fillRect(0, 0, 7, 128);
+    _gridTex = new THREE.CanvasTexture(c); _gridTex.colorSpace = THREE.SRGBColorSpace; _gridTex.wrapS = _gridTex.wrapT = THREE.RepeatWrapping; _gridTex.anisotropy = 8;
+  }
+  const t = _gridTex.clone(); t.needsUpdate = true; t.repeat.set(Math.round(2 * Math.PI * R / 1.6), Math.round(h / 3));
+  return new THREE.MeshStandardMaterial({ map: t, metalness: 0.9, roughness: 0.06, side: THREE.DoubleSide });
+}
+
 export function showBuildings(ride) {
   const tr = ride.track, out = [];
   for (const [a, b] of ride.darkR) {
@@ -72,8 +84,15 @@ export const SCENERY = {
     }
     const st = ride.stationFrame; centres.push([st.pos.x + 30, st.pos.z - 30], [st.pos.x + 60, st.pos.z - 50]);
     for (const [k, [x, z]] of centres.entries()) {
-      const h = 22 + (k % 3) * 6; const tower = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.5, h, 6), M.mirror); tower.position.set(x, h / 2, z); tower.castShadow = true; ride.group.add(tower);
-      const cap = new THREE.Mesh(new THREE.ConeGeometry(4.6, 4, 6), col(0xd4af37, 0.3, 1)); cap.position.set(x, h + 2, z); ride.group.add(cap);
+      // mirrored glass cylinders with a blue mullion grid, a flat rim and two ring catwalks (as in blender/russia.py)
+      const h = 22 + (k % 3) * 6, R = 4.5; const gm = towerGlass(R, h);
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(R, R, h, 24, 1, true), gm); tower.position.set(x, h / 2, z); tower.castShadow = true; ride.group.add(tower);
+      const frameM = col(0x2a4a7a, 0.35, 0.8);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(R + 0.5, R + 0.5, 0.8, 24), frameM); rim.position.set(x, h + 0.4, z); ride.group.add(rim);
+      for (const zz of [h * 0.45, h - 1.5]) {
+        const deck = new THREE.Mesh(new THREE.CylinderGeometry(R + 1.3, R + 1.3, 0.1, 24), frameM); deck.position.set(x, zz, z); ride.group.add(deck);
+        for (const hz of [0.55, 1.1]) { const rail = new THREE.Mesh(new THREE.TorusGeometry(R + 1.25, 0.03, 4, 32), frameM); rail.rotation.x = Math.PI / 2; rail.position.set(x, zz + hz, z); ride.group.add(rail); }
+      }
     }
     // the MIR space station replica
     const mir = new THREE.Group(); mir.position.set(st.pos.x - 15, 12, st.pos.z - 10);
@@ -88,16 +107,24 @@ export const SCENERY = {
     for (const [a, b] of ride.darkR) for (let s = a; s <= b; s += 2) { const i = Math.floor(s / tr.ds) * 3; dark.expandByPoint(new THREE.Vector3(tr.pos[i], tr.pos[i + 1], tr.pos[i + 2])); }
     const c = new THREE.Vector3(); let n = 0; for (const [a, b] of ride.darkR) for (let s = a; s <= b; s += 2) { const i = Math.floor(s / tr.ds) * 3; c.x += tr.pos[i]; c.z += tr.pos[i + 2]; n++; } c.divideScalar(n);
     let R = 0; for (const [a, b] of ride.darkR) for (let s = a; s <= b; s += 2) { const i = Math.floor(s / tr.ds) * 3; R = Math.max(R, Math.hypot(tr.pos[i] - c.x, tr.pos[i + 2] - c.z)); } R += 3.5; void dark;
-    let geo = new THREE.IcosahedronGeometry(R, 3);
+    let geo = new THREE.IcosahedronGeometry(R, 12);
     { // cut the shell open where the track passes through it, so trains enter and leave through a portal
       const sc = new THREE.Vector3(c.x, R * 0.5, c.z), near = []; for (let q = 0; q < tr.length; q += 1) { const i = Math.floor(q / tr.ds) * 3; const px = tr.pos[i] - sc.x, py = tr.pos[i + 1] - sc.y, pz = tr.pos[i + 2] - sc.z; if (Math.abs(Math.hypot(px, py, pz) - R) < 4) near.push(px, py + 1, pz); }
       const src = geo.toNonIndexed().attributes.position.array, keep = [];
       for (let k = 0; k < src.length; k += 9) { const cx = (src[k] + src[k + 3] + src[k + 6]) / 3, cy = (src[k + 1] + src[k + 4] + src[k + 7]) / 3, cz = (src[k + 2] + src[k + 5] + src[k + 8]) / 3; let hit = false;
         for (let n = 0; n < near.length && !hit; n += 3) if (Math.hypot(near[n] - cx, near[n + 1] - cy, near[n + 2] - cz) < 4.2) hit = true; if (!hit) for (let j = 0; j < 9; j++) keep.push(src[k + j]); }
       geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3)); geo.computeVertexNormals(); }
+    { // stud every panel: raise each triangle's centre into a low pyramid, as on the real ball (and the Blender model)
+      const src = geo.index ? geo.toNonIndexed().attributes.position.array : geo.attributes.position.array, out = new Float32Array(src.length * 3); let o = 0;
+      for (let k = 0; k < src.length; k += 9) {
+        const cx = (src[k] + src[k + 3] + src[k + 6]) / 3, cy = (src[k + 1] + src[k + 4] + src[k + 7]) / 3, cz = (src[k + 2] + src[k + 5] + src[k + 8]) / 3, L = Math.hypot(cx, cy, cz) || 1, h = 0.5;
+        const px = cx + cx / L * h, py = cy + cy / L * h, pz = cz + cz / L * h;
+        for (let e = 0; e < 3; e++) { const a = k + e * 3, b = k + ((e + 1) % 3) * 3; out.set([src[a], src[a + 1], src[a + 2], src[b], src[b + 1], src[b + 2], px, py, pz], o); o += 9; }
+      }
+      geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(out, 3)); geo.computeVertexNormals();
+    }
     ride.dome = { c: new THREE.Vector3(c.x, R * 0.5, c.z), R };
-    const sphere = new THREE.Mesh(geo, col(0xc8ccd2, 0.25, 0.9, { flatShading: true, side: THREE.DoubleSide })); sphere.position.set(c.x, R * 0.5, c.z); sphere.castShadow = true; ride.group.add(sphere);
-    const frame = new THREE.LineSegments(new THREE.WireframeGeometry(geo), new THREE.LineBasicMaterial({ color: 0x555a60 })); frame.position.copy(sphere.position); frame.scale.setScalar(1.002); ride.group.add(frame);
+    const sphere = new THREE.Mesh(geo, col(0xb8bdc4, 0.32, 1, { flatShading: true, side: THREE.DoubleSide })); sphere.position.set(c.x, R * 0.5, c.z); sphere.castShadow = true; ride.group.add(sphere);
     // stars and cabaret lights inside
     const r = rng(5); const pos = []; for (let i = 0; i < 900; i++) { const u = r() * 2 - 1, a = r() * Math.PI * 2, rr = R * 0.97; const y = Math.abs(u) * rr; pos.push(c.x + Math.sqrt(1 - u * u) * Math.cos(a) * rr, sphere.position.y + u * rr, c.z + Math.sqrt(1 - u * u) * Math.sin(a) * rr); void y; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
