@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { waterMaterial } from '../world/lake.js';
 import { M, col, glow } from '../core/mats.js';
 import { rider } from './vehicles.js';
-import { textSprite, clamp, smooth, damp, bake, VC_MAT } from '../core/util.js';
+import { textSprite, clamp, smooth, damp, bake, VC_MAT, boxWorldUV } from '../core/util.js';
+import { styleFacade } from '../world/buildings.js';
 import { AREAS } from '../world/layout.js';
 
 class Flat {
@@ -95,7 +96,7 @@ export class EuroTower extends Flat {
 export class Voletarium extends Flat {
   constructor(def, parent) {
     super(def, parent); const g = this.group;
-    const hall = new THREE.Mesh(new THREE.BoxGeometry(44, 18, 32), col(0xf3ead8, 0.8)); hall.position.y = 9; hall.castShadow = true; hall.receiveShadow = true; g.add(hall);
+    const hall = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(44, 18, 32), 6.5), styleFacade('german', 2)); hall.position.y = 9; /* timber-framed walls with windows, at real scale */ const plinth = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(44.4, 1.2, 32.4)), M.stone); plinth.position.y = 0.6; g.add(plinth); hall.castShadow = true; hall.receiveShadow = true; g.add(hall);
     const roof = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 44, 24, 1, false, 0, Math.PI), col(0x8a6a3a, 0.5, 0.4)); roof.rotation.z = Math.PI / 2; roof.rotation.y = Math.PI / 2; roof.position.y = 18; roof.scale.set(1, 1, 0.45); g.add(roof);
     // Kircher brothers' flying machine on the roof
     const wing = new THREE.Mesh(new THREE.BoxGeometry(30, 0.3, 5), col(0xd8c8a0, 0.8)); wing.position.set(0, 27, 0); wing.rotation.z = 0.08; g.add(wing);
