@@ -239,7 +239,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     mm.compose(Pb.set(x + tx * 2.2, 0, z + tz * 2.2), q4b, S1); benchM.setMatrixAt(i, mm); benchF.setMatrixAt(i, mm);
     if (i % 2 === 0) { mm.makeTranslation(x - tx * 1.1, 0, z - tz * 1.1); binM.setMatrixAt(nBin++, mm); } }); binM.count = nBin; benchF.castShadow = binM.castShadow = true; park.add(benchF, binM);
   lm.castShadow = true; park.add(lm, globeM, benchM);
-  park.userData.globes = globeM;
+  park.userData.globes = globeM; park.userData.fallLight = FALL_L;   /* the fountains' falling water follows the light of the time of day */
 
   // --- crowd
   const crowd = makeCrowd(park, pathPts, quality === 'low' ? 450 : quality === 'medium' ? 900 : 1600, quality);
@@ -277,17 +277,17 @@ function windMat(base, amp, uT, leafy = true) { // gentle per-tree sway in the v
 }
 const TREE_WIND = { value: 0 };
 // falling water: bright streaks racing downward with gaps between them, fading at the bottom where it breaks into the basin
-const FALL_T = { value: 0 };
+const FALL_T = { value: 0 }, FALL_L = { value: new THREE.Color(1, 1, 1) };
 let FOUNTAIN_STONE = null;
 let KERB_MAT = null, GRAVEL_MAT = null;
-const FALL_MAT = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: FALL_T },
+const FALL_MAT = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: FALL_T, uL: FALL_L },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform float uT; varying vec2 vUv;
+  fragmentShader: `uniform float uT; uniform vec3 uL; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
     void main(){ vec2 q = vec2(vUv.x * 60.0, vUv.y * 3.0 + uT * 2.6); float s = n(q) * 0.6 + n(q * vec2(2.3, 2.0) + 4.0) * 0.4;
       float a = smoothstep(0.42, 0.75, s) * (0.35 + 0.65 * vUv.y) * smoothstep(0.0, 0.12, vUv.y);
-      gl_FragColor = vec4(mix(vec3(0.75, 0.86, 0.92), vec3(1.0), s), a * 0.75); }` });
+      gl_FragColor = vec4(mix(vec3(0.75, 0.86, 0.92), vec3(1.0), s) * uL, a * 0.75); }` });
 // procedural foliage breakup in each crown's own space: many small leaf clumps with dark gaps between them, plus a crown
 // that darkens toward its underside and core (self-shadowing), so a smooth blob reads as a mass of leaves
 function leafClumps(mat, freq) {

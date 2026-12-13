@@ -83,7 +83,7 @@ async function boot() {
     const tmp = new THREE.Scene(); const sk = new Sky(); sk.scale.setScalar(10000); sk.material.uniforms.sunPosition.value.copy(T.night ? new THREE.Vector3(0, 0.05, -1) : sunDir); sk.material.uniforms.turbidity.value = T.turb; sk.material.uniforms.rayleigh.value = T.ray; tmp.add(sk);
     envRT = pmrem.fromScene(tmp); scene.environment = envRT.texture; scene.environmentIntensity = T.night ? 0.08 : i === 1 ? 0.6 : 1;
     FOLIAGE.sun.value.copy(T.night ? new THREE.Vector3(0, -1, 0) : sunDir); FOLIAGE.light.value.set(T.night ? 0x000000 : i === 1 ? 0xffb070 : 0xfff0c8).multiplyScalar(T.night ? 0 : 0.8);
-    if (park) { park.group.userData.globes.material.emissiveIntensity = T.night ? 1.6 : 0.3; park.group.userData.globes.material.emissive?.setHex(0xffc27a); /* warm globes, not blown-out squares */ park.lakeFx.setTod(i, sunDir); }
+    if (park) { park.group.userData.globes.material.emissiveIntensity = T.night ? 1.6 : 0.3; park.group.userData.fallLight?.value.setRGB(...(T.night ? [0.32, 0.27, 0.2] : i === 1 ? [0.95, 0.75, 0.55] : [1, 1, 1])); park.group.userData.globes.material.emissive?.setHex(0xffc27a); /* warm globes, not blown-out squares */ park.lakeFx.setTod(i, sunDir); }
     if (nightStars) nightStars.visible = T.night;
     post?.setLook(i); extras.setTod(i, sunDir);
     { const U = extras.clouds.material.uniforms; weather?.setBase({ sun: T.sunI, hemi: T.hemiI, env: scene.environmentIntensity, fog: new THREE.Color(T.fog), cover: U.uCover.value, lit: U.uLit.value.clone(), shade: U.uShade.value.clone(), opacity: U.uOpacity.value, night: !!T.night }); }
