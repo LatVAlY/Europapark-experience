@@ -70,7 +70,7 @@ export function createWeather({ scene, sun, hemi, extras, post, audio }) {
       scene.environmentIntensity = B.env * (1 - 0.35 * ov);
       // fog closes in and greys out
       const l = B.fog.r * 0.3 + B.fog.g * 0.55 + B.fog.b * 0.15; grey.setRGB(l * 0.78, l * 0.8, l * 0.84);
-      scene.fog.color.copy(tmp.copy(B.fog).lerp(grey, ov)); scene.fog.near = 700 - 620 * ov * (0.5 + S.rain * 0.5); scene.fog.far = 5200 - 3900 * ov * (0.4 + S.rain * 0.6);
+      scene.fog.color.copy(tmp.copy(B.fog).lerp(grey, ov)); scene.fog.near = 160 - 100 * ov * (0.5 + S.rain * 0.5); scene.fog.far = 2900 - 1700 * ov * (0.4 + S.rain * 0.6);
       // clouds thicken and darken
       const U = extras.clouds.material.uniforms; U.uCover.value = B.cover + ov * 0.62; if (B.lit) { U.uLit.value.copy(B.lit).multiplyScalar(1 - 0.5 * ov); U.uShade.value.copy(B.shade).multiplyScalar(1 - 0.45 * ov); } U.uOpacity.value = Math.min(1, (B.opacity ?? 0.85) + ov * 0.2);
       extras.flare.visible = !B.night && ov < 0.4;

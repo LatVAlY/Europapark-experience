@@ -56,7 +56,7 @@ async function boot() {
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a6b3a, 0.7); scene.add(hemi);
   const moon = new THREE.DirectionalLight(0x8fa8ff, 0); moon.position.set(-300, 400, 200); scene.add(moon);
-  scene.fog = new THREE.Fog(0xb8d0e6, 700, 5200);
+  scene.fog = new THREE.Fog(0xb8d0e6, 160, 2900);   // aerial perspective: the far hills fade blue-grey
   const pmrem = new THREE.PMREMGenerator(renderer); let envRT = null;
   const hdrOk = renderer.capabilities.isWebGL2 && !!renderer.getContext().getExtension('EXT_color_buffer_float');
   const post = hdrOk ? createPost(renderer, scene, camera, quality) : null; const extras = createSkyExtras(scene, sun);
