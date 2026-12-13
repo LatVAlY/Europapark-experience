@@ -49,6 +49,8 @@ async function boot() {
 
   // ---- sky, sun, time of day
   const sky = new Sky(); sky.scale.setScalar(20000); scene.add(sky);
+  // the analytic sky is far brighter than the scene, so the filmic tone curve bleaches it toward white; scale it into range so it stays blue
+  sky.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, '  gl_FragColor.rgb *= 0.62;\n}'); };
   const sunDir = new THREE.Vector3();
   const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true;
   const S = quality === 'low' ? 1024 : quality === 'high' ? 4096 : 2048; // medium and ultra: 2048 sun.shadow.mapSize.set(S, S);
