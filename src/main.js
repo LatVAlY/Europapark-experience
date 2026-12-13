@@ -62,7 +62,7 @@ async function boot() {
   const post = hdrOk ? createPost(renderer, scene, camera, quality) : null; const extras = createSkyExtras(scene, sun);
   let weather = null;
   const TOD = [
-    { name: 'Day', elev: 50, az: 215, turb: 2.5, ray: 1.0, sunI: 3.4, hemiI: 0.8, exp: 0.7, fog: 0xa9c6e6, night: false },
+    { name: 'Day', elev: 50, az: 215, turb: 1.6, ray: 1.7, sunI: 3.4, hemiI: 0.8, exp: 0.7, fog: 0xa9c6e6, night: false },
     { name: 'Golden hour', elev: 6, az: 255, turb: 7, ray: 2.6, sunI: 2.4, hemiI: 0.62, exp: 0.55, fog: 0xe2b38a, night: false },
     { name: 'Night', elev: -9, az: 250, turb: 1, ray: 0.3, sunI: 0, hemiI: 0.22, exp: 1.0, fog: 0x0e1630, night: true },
   ];

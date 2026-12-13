@@ -24,9 +24,12 @@ export function createSkyExtras(scene, sun) {
       void main(){
         vec2 uv = vUv * 3.0 + uOff;
         float a = texture2D(map, uv).a; float a2 = texture2D(map, uv * 2.3 + 0.37).a;
-        float d = clamp((a * 0.75 + a2 * 0.35) - 0.28 + uCover, 0.0, 1.0); d = smoothstep(0.0, 0.7, d);
-        float shade = texture2D(map, uv + vec2(0.012, 0.012)).a; // self-shadow offset toward the sun
-        vec3 col = mix(uLit, uShade, clamp(shade * 0.9, 0.0, 1.0) * d);
+        float a3 = texture2D(map, uv * 5.3 + 0.71).a;
+        // cumulus: crisp, cauliflower edges from a third octave eating into the outline, dense grey bases, bright sunlit rims
+        float raw = (a * 0.7 + a2 * 0.32 + (a3 - 0.5) * 0.22) - 0.28 + uCover; float d = smoothstep(0.02, 0.32, raw);
+        float shade = texture2D(map, uv + vec2(0.012, 0.012)).a * 0.7 + texture2D(map, uv * 2.3 + 0.37 + vec2(0.02, 0.02)).a * 0.3; // self-shadow toward the sun
+        float thick = smoothstep(0.1, 0.65, raw);
+        vec3 col = mix(uLit, uShade, clamp(shade * 0.75 + thick * 0.45 - 0.15, 0.0, 1.0));
         float fade = 1.0 - smoothstep(0.14, 0.36, length(vUv - 0.5));
         gl_FragColor = vec4(col, d * uOpacity * fade);
       }`,
@@ -45,7 +48,7 @@ export function createSkyExtras(scene, sun) {
     clouds, flare: flareHolder,
     setTod(i, sunDir) {
       const U = mat.uniforms;
-      if (i === 0) { U.uLit.value.set(1.0, 1.0, 1.0); U.uShade.value.set(0.66, 0.72, 0.82); U.uOpacity.value = 0.85; U.uCover.value = -0.1; }
+      if (i === 0) { U.uLit.value.set(1.0, 1.0, 1.0); U.uShade.value.set(0.66, 0.72, 0.82); U.uOpacity.value = 0.95; U.uCover.value = 0.1; }
       if (i === 1) { U.uLit.value.set(1.0, 0.72, 0.5); U.uShade.value.set(0.45, 0.35, 0.45); U.uOpacity.value = 0.95; U.uCover.value = 0.05; }
       if (i === 2) { U.uLit.value.set(0.16, 0.19, 0.28); U.uShade.value.set(0.05, 0.06, 0.1); U.uOpacity.value = 0.7; U.uCover.value = -0.05; }
       flareHolder.visible = i !== 2; this.sunDir = sunDir.clone();
