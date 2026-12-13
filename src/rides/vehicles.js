@@ -11,7 +11,7 @@ let G;
 function geos() {
   if (G) return G;
   G = {
-    torso: new THREE.CapsuleGeometry(0.2, 0.35, 2, 7), head: new THREE.SphereGeometry(0.13, 9, 7), hair: new THREE.SphereGeometry(0.138, 9, 5, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    torso: new THREE.CapsuleGeometry(0.2, 0.35, 2, 7), head: new THREE.SphereGeometry(0.13, 9, 7), hair: new THREE.SphereGeometry(0.142, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.64).scale(1, 1, 1.06),
     eye: new THREE.SphereGeometry(0.019, 5, 4), mouth: new THREE.BoxGeometry(0.055, 0.014, 0.01),
     arm: new THREE.CapsuleGeometry(0.055, 0.42, 1, 5), leg: new THREE.CapsuleGeometry(0.075, 0.4, 1, 5),
     seat: new THREE.BoxGeometry(0.5, 0.12, 0.5), back: new THREE.BoxGeometry(0.5, 0.7, 0.1), bar: new THREE.TorusGeometry(0.2, 0.035, 6, 12, Math.PI),
@@ -28,7 +28,7 @@ export function rider(r = R) {
   const sm = col(pick(shirt, r)), sk = col(pick(skins, r), 0.8), hm = col(pick(hair, r), 0.9), pm = col(pick([0x223355, 0x333333, 0x5a4a3a, 0x6688aa], r));
   const t = new THREE.Mesh(g.torso, sm); t.position.y = 0.42; p.add(t);
   const h = new THREE.Mesh(g.head, sk); h.position.y = 0.88; p.add(h);
-  const hh = new THREE.Mesh(g.hair, hm); hh.position.y = 0.9; hh.rotation.x = 0.38; p.add(hh);
+  const hh = new THREE.Mesh(g.hair, hm); hh.position.y = 0.895; hh.rotation.x = 0.5; p.add(hh);   // tilted back so it covers the nape: no skin showing through from behind
   for (const ex of [-0.045, 0.045]) { const e = new THREE.Mesh(g.eye, EYE); e.position.set(ex, 0.9, -0.118); p.add(e); }
   const mo = new THREE.Mesh(g.mouth, MOUTH); mo.position.set(0, 0.835, -0.115); p.add(mo);
   const arms = [];
