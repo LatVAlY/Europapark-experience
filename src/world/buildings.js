@@ -9,14 +9,21 @@ export const NIGHT_MATS = [];
 let winRects = null;
 let allRects = null;
 // surface relief drawn in code: plaster grain, faint courses, window panes set back and frames standing proud of the wall
-function reliefMap(rects, seed) {
+function reliefMap(rects, seed, kind) {
   const W = 256, H = 272, sx = W / 128, sy = H / 136, h = new Float32Array(W * H);
   let st = seed * 9301 + 49297; const rnd = () => ((st = (st * 9301 + 49297) % 233280) / 233280);
   const grid = (n) => { const g = new Float32Array((n + 1) * (n + 1)); for (let i = 0; i < g.length; i++) g[i] = rnd(); return (x, y) => { const fx = x * n / W, fy = y * n / H, ix = Math.floor(fx), iy = Math.floor(fy), u = fx - ix, v = fy - iy, a = g[iy * (n + 1) + ix], b = g[iy * (n + 1) + ix + 1], c = g[(iy + 1) * (n + 1) + ix], d = g[(iy + 1) * (n + 1) + ix + 1]; return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }; };
   const n1 = grid(8), n2 = grid(32), n3 = grid(96);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
     const course = Math.abs(((y / sy) % 17) - 8.5) > 8.0 ? -0.05 : 0;   // a fine horizontal joint every course
-    h[y * W + x] = 0.5 + 0.06 * n1(x, y) + 0.05 * n2(x, y) + 0.04 * n3(x, y) + course;
+    // the wall's own build: corrugated sheet ridges, vertical boards, clapboard or log courses, brick bond
+    const u = x / sx, v = y / sy; let prof = course;
+    if (kind === 'corr') prof = 0.09 * Math.sin(u * Math.PI / 2);                                  // 4-px pitch, as painted
+    else if (kind === 'vplank') prof = (u % 10) < 1.6 ? -0.12 : 0.02 * Math.sin(u * 0.6);          // board-and-batten gaps
+    else if (kind === 'hplank') prof = -0.1 * ((v % 17) / 17);                                    // overlapping clapboards
+    else if (kind === 'log') { const t = (v % 12) / 12; prof = 0.14 * Math.sqrt(Math.max(0, 1 - (2 * t - 1) ** 2)) - 0.07; }
+    else if (kind === 'brick') prof = ((v % 6) < 1 || ((u + (Math.floor(v / 6) % 2) * 7) % 14) < 1) ? -0.1 : 0;
+    h[y * W + x] = 0.5 + 0.06 * n1(x, y) + 0.05 * n2(x, y) + 0.04 * n3(x, y) + prof;
   }
   for (const [x, y, w, hh] of rects) {
     const x0 = Math.round(x * sx), y0 = Math.round(y * sy), x1 = Math.round((x + w) * sx), y1 = Math.round((y + hh) * sy), f = Math.round(4 * sx);
@@ -31,11 +38,11 @@ function reliefMap(rects, seed) {
   }
   g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
-function facade(key, draw) {
+function facade(key, draw, kind) {
   if (facadeCache[key]) return facadeCache[key];
   winRects = []; allRects = []; const t = canvasTex(128, 136, draw, { repeat: 1 }); const rects = winRects; const every = allRects; winRects = null; allRects = null;
   const glowT = canvasTex(128, 136, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 128, 136); g.fillStyle = '#ffcf7a'; for (const [x, y, w, h] of rects) g.fillRect(x, y, w, h); }, { repeat: 1 });
-  const nm = reliefMap(every, key.length * 7 + key.charCodeAt(0)); nm.repeat.copy(t.repeat); nm.offset.copy(t.offset);
+  const nm = reliefMap(every, key.length * 7 + key.charCodeAt(0), kind); nm.repeat.copy(t.repeat); nm.offset.copy(t.offset);
   const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, emissiveMap: glowT, emissive: 0xffc070, emissiveIntensity: 0, normalMap: nm, normalScale: new THREE.Vector2(0.9, 0.9) });
   NIGHT_MATS.push(m); return (facadeCache[key] = m);
 }
@@ -88,7 +95,7 @@ export function styleFacade(style, variant = 0) {
     adventure: [['#9a6a3a', '#8a5a2a'], (g) => { g.fillStyle = 'rgba(40,20,5,0.55)'; for (let x = 0; x < 128; x += 14) g.fillRect(x, 0, 3, 136); win(g, 44, 40, 40, 40, { frame: '#5a3a1e', glass: '#20160c', cross: false }); g.fillStyle = '#2e7d4f'; g.fillRect(0, 120, 128, 16); }],
     minimoys: [['#8a6a3a'], (g) => { g.fillStyle = 'rgba(30,60,20,0.4)'; for (let i = 0; i < 30; i++) { g.beginPath(); g.arc(Math.random() * 128, Math.random() * 136, 4 + Math.random() * 8, 0, 7); g.fill(); } win(g, 44, 40, 40, 44, { frame: '#5a3a1a', glass: '#f4d26b', arch: true, cross: false }); }],
   }[style] || [['#eee'], (g) => win(g, 40, 40, 48, 56)];
-  return facade(k, (g, w, h) => { const base = P[0][variant % P[0].length]; noiseFill(g, w, h, base, 0.06, 5, 3 + variant); P[1](g); });
+  return facade(k, (g, w, h) => { const base = P[0][variant % P[0].length]; noiseFill(g, w, h, base, 0.06, 5, 3 + variant); P[1](g); }, { iceland: 'corr', scandi: 'vplank', adventure: 'vplank', swiss: 'hplank', russian: 'log', dutch: 'brick' }[style]);
 }
 const ROOF = { grimm: [0x6a5a3a, 0x4a5a2a, 0x7a3a2a], adventure: [0x5a7a2a, 0x7a6a3a], spanish: [0xb5532d, 0xc0643a], luxembourg: [0x3d4552, 0x4a5260], german: [0xa63a2a, 0x8a3324], italian: [0xc0643a], dutch: [0x3b3b3b, 0x6a2d22], english: [0x4a4a4a, 0x5c4a3a], irish: [0x3a3a3a], french: [0x4d5866], swiss: [0x5a3a24], austrian: [0x7a2a1e, 0x4b4b4b], scandi: [0x2a2a2a, 0x3a5a2a], portuguese: [0xc0643a], greek: [0x1f5fa8], russian: [0x2f80c9, 0x3a8a3a], croatian: [0xc8643a], iceland: [0x4f7a5a, 0x7a8087, 0xb9bec2, 0x3a4a3e], minimoys: [0x6a8a2a] };
 
