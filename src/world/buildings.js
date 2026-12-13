@@ -176,7 +176,7 @@ export function building(b, style, x, z, ry, r, { w = 10, d = 9, floors = 2 } = 
       break;
     }
     case 'russian': {
-      b.add(prism(w + 1, w * 0.5, d + 1), roofMat(0x6a4a2a), T(0, h, 0));
+      b.add(prism(w + 1, w * 0.5, d + 1), roofMat([0x4d6a48, 0x5d5a55, 0x3e5c6e, 0x7a3a2c][v]), T(0, h, 0)); /* painted sheet-metal roofs in green, grey, blue or red, not the logs' brown */
       if (r() < 0.5) { b.add(geo('drum', () => new THREE.CylinderGeometry(1.4, 1.4, 4, 12)), M.white, T(0, h + w * 0.5 + 1, 0)); b.add(geo('onion', onion), roofMat([0x2f80c9, 0x3a9a4a, 0xd4af37, 0xc0392b][v]), T(0, h + w * 0.5 + 3, 0, 0, 1.8, 1.8, 1.8)); }
       break;
     }
