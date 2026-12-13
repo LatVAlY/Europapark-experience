@@ -134,7 +134,7 @@ export class Ride {
     const noSup = (s) => (!d.darkSupports && inRanges(this.darkR, s)) || inRanges(this.tunnelR, s) || (d.noSupport && d.noSupport(s, tr));
     // a support may not stand in the path of another part of the same track: riders passing below it need a clear envelope
     const env = []; { const g = tr.frame(); for (let q = 0; q < tr.length; q += 1.5) { tr.sample(q, g); env.push(g.pos.x, g.pos.y, g.pos.z); } }
-    const hangT = st === 'suspended';
+    const hangT = st === 'suspended'; const bents = [];
     const inPath = (x, z, yTop, s0, rad) => { for (let k = 0; k < env.length; k += 3) { const q = k / 3 * 1.5; let ds = Math.abs(q - s0); ds = Math.min(ds, tr.length - ds); if (ds < 9) continue;
       const dx = env[k] - x, dz = env[k + 2] - z; if (dx * dx + dz * dz > rad * rad) continue; const lo = env[k + 1] - (hangT ? 5 : 0.9); if (lo < yTop - 0.3) return true; } return false; };
     for (let s = 0; s < tr.length; s += spacing) {
@@ -146,7 +146,10 @@ export class Ride {
       if (pt.y < 1.0) continue;
       const ground = d.groundAt ? d.groundAt(pt.x, pt.z) : 0;
       if (st === 'wood') {
-        for (const sx of [-1.4, 1.4]) { const b = pt.clone().addScaledVector(f.right, sx); b.y = pt.y - 0.3; if (!inPath(b.x, b.z, b.y, s, 1.5)) mats.push(['post', b, ground]); }
+        const side = new THREE.Vector3(f.right.x, 0, f.right.z).normalize(), H = pt.y - 0.3 - ground;
+        const heads = [-1.2, 1.2].map((k) => pt.clone().addScaledVector(side, k).setY(pt.y - 0.3)), feet = heads.map((h, k) => new THREE.Vector3(h.x, ground, h.z).addScaledVector(side, (k ? 1 : -1) * 0.15 * H));
+        if (feet.some((q) => inPath(q.x, q.z, pt.y, s, 1.5))) { bents.push(null); continue; }
+        bents.push({ heads, feet, H, ground });
       } else if (susp) {
         let side = 1; const c1 = pt.clone().addScaledVector(f.right, 2.2); if (inPath(c1.x, c1.z, pt.y + 1.0, s, 2.0)) { side = -1; c1.copy(pt).addScaledVector(f.right, -2.2); if (inPath(c1.x, c1.z, pt.y + 1.0, s, 2.0)) continue; }
         mats.push(['col', c1, ground, pt.y + 1.0]);
@@ -191,6 +194,27 @@ export class Ride {
     const fg = new THREE.BoxGeometry(1.2, 0.4, 1.2); const fm = new THREE.InstancedMesh(fg, M.concrete, posts.length); i = 0;
     for (const x of posts) { m.makeTranslation(x[1].x, (x[0] === 'leg' ? x[1].y : x[2]) + 0.15, x[1].z); fm.setMatrixAt(i++, m); }
     fm.receiveShadow = true; this.group.add(fm);
+    if (bents.length) this.buildBents(bents, spacing);
+  }
+  // timber bents (blender/iceland.py): raked posts, a ledger every 2.4 m with X-bracing, and stringers joining one bent to the next
+  buildBents(bents, spacing) {
+    const segs = []; let prev = null;
+    for (const b of bents) {
+      if (!b) { prev = null; continue; }
+      const n = Math.max(1, Math.floor(b.H / 2.4)), lv = [];
+      for (let k = 0; k < 2; k++) segs.push([b.feet[k], b.heads[k], 0.16]);
+      for (let j = 0; j <= n; j++) { const t = j / n; const A = b.feet[0].clone().lerp(b.heads[0], t), B = b.feet[1].clone().lerp(b.heads[1], t); lv.push([A, B]); segs.push([A, B, 0.1]);
+        if (j) { segs.push([lv[j - 1][0], B, 0.07]); segs.push([lv[j - 1][1], A, 0.07]); } }
+      if (prev && prev.lv.length === lv.length && prev.feet[0].distanceTo(b.feet[0]) < spacing * 2.5)
+        for (let j = 0; j < lv.length; j++) { segs.push([prev.lv[j][0], lv[j][0], 0.08]); segs.push([prev.lv[j][1], lv[j][1], 0.08]); }
+      prev = { lv, feet: b.feet };
+    }
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), col(0xb08c5a, 0.85), segs.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(), sc = new THREE.Vector3();
+    segs.forEach(([A, B, w], i) => { d.copy(B).sub(A); const L = d.length(); q.setFromUnitVectors(Y, d.normalize()); m.compose(A.clone().add(B).multiplyScalar(0.5), q, sc.set(w, L, w)); im.setMatrixAt(i, m); });
+    im.castShadow = true; im.receiveShadow = true; this.group.add(im);
+    const fg = new THREE.BoxGeometry(0.9, 0.35, 0.9), fm = new THREE.InstancedMesh(fg, M.concrete, bents.filter(Boolean).length * 2); let i = 0;
+    for (const b of bents) if (b) for (const f of b.feet) { m.makeTranslation(f.x, b.ground + 0.12, f.z); fm.setMatrixAt(i++, m); }
+    fm.count = i; this.group.add(fm);
   }
   buildStation() {
     const d = this.def; if (d.noStation) return;
