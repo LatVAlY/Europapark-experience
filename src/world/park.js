@@ -1,4 +1,4 @@
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeVertices, mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // The park: ground and hills, the lake, promenades, themed areas, trees, lamps and the crowd.
 import * as THREE from 'three';
 import { Water } from 'three/examples/jsm/objects/Water.js';
@@ -248,10 +248,15 @@ function instTrees(parent, trees, tickers) {
 function makeCrowd(parent, pathPts, N, QUALITY) {
   const r = rng(99);
   // jointed guests: torso, head, hair, two legs and two arms that swing as they walk; some kids carry balloons
-  const torsoG = new THREE.CapsuleGeometry(0.2, 0.42, 1, 6); torsoG.scale(1, 1, 0.7); torsoG.translate(0, 1.2, 0);
-  const legG = new THREE.CapsuleGeometry(0.085, 0.72, 1, 5); legG.translate(0, -0.44, 0);
-  const armG = new THREE.CapsuleGeometry(0.06, 0.5, 1, 4); armG.translate(0, -0.3, 0);
-  const headG = new THREE.SphereGeometry(0.13, 8, 6); const hairG = new THREE.SphereGeometry(0.14, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  // body parts turned on a lathe from human profiles: hips, waist, chest and shoulders narrowing into the neck; thighs
+  // tapering to the knee and ankle with a foot; upper arm, forearm and a hand. Same pivots as before, so the gait still works.
+  const lathe = (pts, seg) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
+  const torsoG = lathe([[0.001, 0.86], [0.155, 0.88], [0.165, 0.98], [0.145, 1.12], [0.175, 1.3], [0.2, 1.42], [0.17, 1.48], [0.07, 1.52], [0.055, 1.58], [0.001, 1.6]], 12); torsoG.scale(1, 1, 0.62);
+  const legG = mergeGeometries([lathe([[0.001, 0.02], [0.09, 0], [0.08, -0.35], [0.058, -0.45], [0.064, -0.55], [0.045, -0.82], [0.001, -0.84]], 8).toNonIndexed(),
+    new THREE.BoxGeometry(0.09, 0.06, 0.22).translate(0, -0.85, 0.05).toNonIndexed()]);
+  const armG = mergeGeometries([lathe([[0.001, 0.02], [0.058, 0], [0.05, -0.28], [0.042, -0.32], [0.038, -0.55], [0.001, -0.58]], 7).toNonIndexed(),
+    new THREE.SphereGeometry(0.045, 6, 4).translate(0, -0.6, 0.01).toNonIndexed()]);
+  const headG = new THREE.SphereGeometry(0.115, 10, 8); headG.scale(0.92, 1.12, 1.0); const hairG = new THREE.SphereGeometry(0.14, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.55);
   const balloonG = new THREE.SphereGeometry(0.28, 10, 8); balloonG.scale(1, 1.2, 1); const stringG = new THREE.CylinderGeometry(0.005, 0.005, 1.1, 3); stringG.translate(0, 0.55, 0);
   const mk = (g, rough = 0.8) => new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: rough }), N);
   const torso = mk(torsoG), head = mk(headG), hair = mk(hairG, 0.9), legL = mk(legG, 0.9), legR = mk(legG, 0.9), armL = mk(armG), armR = mk(armG);
