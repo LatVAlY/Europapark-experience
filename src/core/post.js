@@ -60,7 +60,7 @@ export function createPost(renderer, scene, camera, quality) {
     ao.updateGtaoMaterial({ radius: 1.6, distanceExponent: 1.4, thickness: 1.5, scale: 1.0, samples: quality === 'ultra' ? 16 : 8, distanceFallOff: 1, screenSpaceRadius: false });
     ao.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     // keep signs (sprites) out of the AO depth and normal passes so they are not darkened
-    const ov = ao.overrideVisibility.bind(ao); ao.overrideVisibility = function () { ov(); this.scene.traverse((o) => { if (o.isSprite) o.visible = false; }); };
+    const ov = ao.overrideVisibility.bind(ao); ao.overrideVisibility = function () { ov(); this.scene.traverse((o) => { if (o.isSprite || o.userData.noAO) o.visible = false; }); };   // also cut-out foliage, whose holes the override material cannot see
     composer.addPass(ao);
   }
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.55, 0.9);

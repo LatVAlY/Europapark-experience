@@ -231,7 +231,10 @@ function leafClumps(mat, freq) {
       { vec3 q = vLcP * ${freq.toFixed(1)}; float n = lcN(q) * 0.6 + lcN(q * 2.3) * 0.3 + lcN(q * 5.1) * 0.1;
         float clump = smoothstep(0.28, 0.72, n);
         float ao = mix(0.55, 1.0, smoothstep(-0.7, 0.7, vLcP.y)) * mix(0.75, 1.0, smoothstep(0.55, 0.95, length(vLcP)));
-        diffuseColor.rgb *= mix(0.45, 1.2, clump) * ao; }`);
+        diffuseColor.rgb *= mix(0.45, 1.2, clump) * ao; }`).replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      ${freq < 9.0 ? `{ // ragged leafy outline: toward the silhouette, holes open between the leaf clumps
+        float rim = 1.0 - abs(dot(normal, normalize(vViewPosition))); vec3 q2 = vLcP * ${(freq * 2.6).toFixed(1)};
+        float h = lcN(q2) * 0.65 + lcN(q2 * 2.7) * 0.35; if (rim > 0.5 && h < (rim - 0.5) * 2.4) discard; }` : ''}`);
   };
   const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|lc' + freq; mat.needsUpdate = true;
 }
@@ -263,7 +266,7 @@ function instTrees(parent, trees, tickers) {
   for (const all of cells.values()) {
   const nD = all.filter((t) => t[0] === 0).length, nF = all.length - nD;
   const trunks = new THREE.InstancedMesh(trunkG, M.bark, all.length);
-  const leaves = new THREE.InstancedMesh(leafG, leafM, Math.max(1, nD * 5));
+  const leaves = new THREE.InstancedMesh(leafG, leafM, Math.max(1, nD * 5)); leaves.userData.noAO = true;
   const cones = new THREE.InstancedMesh(tierG, firM, Math.max(1, nF * 4));
   let li = 0, ci = 0;
   all.forEach(([type, x, z, s, v], i) => {
