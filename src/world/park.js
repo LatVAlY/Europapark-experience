@@ -223,7 +223,10 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
 
   // --- lamps and benches along the promenades
   const lampPos = []; for (const pts of pathPts) for (let i = 0; i < pts.length; i += 11) { const p = pts[i]; const q = pts[Math.min(pts.length - 1, i + 1)]; const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1; lampPos.push([p.x - dz / l * 5, p.z + dx / l * 5, dx / l, dz / l]); }
-  const lampG = new THREE.CylinderGeometry(0.08, 0.12, 4.5, 6); const lm = new THREE.InstancedMesh(lampG, col(0x1d2a3a, 0.5, 0.6), lampPos.length);
+  // cast-iron lamp standard: a flared, moulded base, slim shaft with collars, and a lantern cage with a domed cap and finial round the globe
+  const lampG = mergeGeometries([new THREE.LatheGeometry([[0.001, 0], [0.24, 0], [0.24, 0.08], [0.19, 0.16], [0.2, 0.28], [0.12, 0.42], [0.1, 0.62], [0.13, 0.7], [0.08, 0.8], [0.07, 3.85], [0.11, 3.95], [0.11, 4.05], [0.07, 4.12], [0.16, 4.24], [0.001, 4.27]].map(([r, y]) => new THREE.Vector2(r, y)), 10).toNonIndexed(),
+    ...[0, 1, 2, 3].map((k) => new THREE.BoxGeometry(0.03, 0.78, 0.03).translate(Math.cos(k * Math.PI / 2 + 0.785) * 0.36, 4.62, Math.sin(k * Math.PI / 2 + 0.785) * 0.36).toNonIndexed()),
+    new THREE.ConeGeometry(0.46, 0.32, 10).translate(0, 5.16, 0).toNonIndexed(), new THREE.SphereGeometry(0.06, 8, 6).translate(0, 5.37, 0).toNonIndexed()]); lampG.translate(0, -2.25, 0); const lm = new THREE.InstancedMesh(lampG, col(0x1d2a3a, 0.5, 0.6), lampPos.length);
   const globeM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.32, 10, 8), glow(0xfff2c8, 0.4), lampPos.length);
   // park benches: three seat slats and two back slats in wood on cast-iron end frames, facing the promenade; a litter bin by every other lamp
   const slats = mergeGeometries([0, 1, 2].map((k) => new THREE.BoxGeometry(1.8, 0.045, 0.12).translate(0, 0.45, -0.17 + k * 0.15)).concat([0, 1].map((k) => new THREE.BoxGeometry(1.8, 0.11, 0.035).rotateX(-0.22).translate(0, 0.66 + k * 0.17, -0.3 - k * 0.04))));
