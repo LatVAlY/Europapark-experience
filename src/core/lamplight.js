@@ -8,7 +8,7 @@ const WEAR = `
   float wHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
   float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1, 1)), f.x), f.y); }`;
-export function lampPools(mat, { wear = false } = {}) {
+export function lampPools(mat, { wear = false, wall = false } = {}) {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     prev?.(sh, r); sh.uniforms.lpPos = LAMPS.pos; sh.uniforms.lpOn = LAMPS.on;
@@ -23,10 +23,10 @@ export function lampPools(mat, { wear = false } = {}) {
         diffuseColor.rgb *= mix(vec3(0.6, 0.58, 0.54), vec3(1.1, 1.08, 1.04), smoothstep(0.25, 0.75, n)); }`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
       if (lpOn > 0.0) { float a = 0.0;
         for (int i = 0; i < ${N_LAMPS}; i++) { vec3 d = vLpW - lpPos[i]; float r2 = dot(d.xz, d.xz);   // ground distance from the post
-          a += 1.0 / (1.0 + r2 * 0.12) * (1.0 - smoothstep(25.0, 70.0, r2)); }
+          a += 1.0 / (1.0 + r2 * 0.12) * (1.0 - smoothstep(25.0, 70.0, r2)); }${wall ? '\n        a *= 0.55 * (1.0 - smoothstep(1.0, 9.0, vLpW.y)) + 0.1;   // on walls: a wash of light that fades up the facade' : ''}
         totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.74, 0.42) * a * lpOn * 4.0; }`);
   };
-  const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + (wear ? '|lpw' : '|lp'); mat.needsUpdate = true;
+  const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + (wear ? '|lpw' : wall ? '|lpwall' : '|lp'); mat.needsUpdate = true;
 }
 // fill the uniform array with the lamps nearest the camera
 const tmp = [];
