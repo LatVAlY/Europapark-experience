@@ -230,8 +230,13 @@ export function castle(parent, x, z, ry = 0, s = 1, roofC = 0x4d5866) {
   const fm = styleFacade('french', 0); const keep = new THREE.Mesh(scaledBox(22, 14, 14), fm); keep.position.y = 7; g.add(keep);
   const mroof = new THREE.Mesh(new THREE.CylinderGeometry(7, 9, 6, 4), roofMat(roofC)); mroof.rotation.y = Math.PI / 4; mroof.scale.set(1.6, 1, 1); mroof.position.y = 17; g.add(mroof);
   for (const [tx, tz] of [[-12, -7], [12, -7], [-12, 7], [12, 7]]) {
-    const t = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.8, 18, 14), M.stone); t.position.set(tx, 9, tz); g.add(t);
-    const c = new THREE.Mesh(new THREE.ConeGeometry(3.2, 7, 14), roofMat(roofC)); c.position.set(tx, 21.5, tz); g.add(c);
+    const tg = new THREE.CylinderGeometry(2.6, 2.8, 18, 18); { const uv = tg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 4.5); }   /* ashlar at real size, not stretched round the tower */
+    const t = new THREE.Mesh(tg, M.stone); t.position.set(tx, 9, tz); g.add(t);
+    // a corbelled parapet ring with merlons and crenels, the conical roof set back behind it, and arrow slits in the shaft
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(3.15, 2.75, 1.2, 18), M.stone); ring.position.set(tx, 18.3, tz); g.add(ring);
+    for (let k = 0; k < 10; k++) { const a = k / 10 * Math.PI * 2; const m = new THREE.Mesh(new THREE.BoxGeometry(0.9, 1.1, 0.5), M.stone); m.position.set(tx + Math.cos(a) * 2.95, 19.45, tz + Math.sin(a) * 2.95); m.rotation.y = -a; g.add(m); }
+    for (let k = 0; k < 4; k++) { const a = k / 4 * Math.PI * 2 + 0.4; const sl = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.4, 0.3), M.darkWood); sl.position.set(tx + Math.cos(a) * 2.68, 10 + (k % 2) * 3.5, tz + Math.sin(a) * 2.68); sl.rotation.y = -a; g.add(sl); }
+    const c = new THREE.Mesh(new THREE.ConeGeometry(2.7, 7, 18), roofMat(roofC)); c.position.set(tx, 22.2, tz); g.add(c);
   }
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); parent.add(g); return g;
 }
