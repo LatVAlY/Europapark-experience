@@ -158,3 +158,11 @@ export function bake(root, { skip = () => false, vertexColorKey = null } = {}) {
   return out;
 }
 export const VC_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.65, metalness: 0.15 });
+// give a BoxGeometry real-world texture scale: each face's UVs span its size in metres divided by the tile size,
+// so a paving or plank texture keeps the same slab size on a 2 m step and a 60 m platform
+export function boxWorldUV(geo, tile = 4) {
+  const { width: W, height: H, depth: D } = geo.parameters, uv = geo.attributes.uv, per = uv.count / 6;
+  const dims = [[D, H], [D, H], [W, D], [W, D], [W, H], [W, H]];
+  for (let f = 0; f < 6; f++) for (let i = 0; i < per; i++) { const k = f * per + i; uv.setXY(k, uv.getX(k) * dims[f][0] / tile, uv.getY(k) * dims[f][1] / tile); }
+  uv.needsUpdate = true; return geo;
+}

@@ -10,7 +10,7 @@ import { fx } from '../world/fx.js';
 import { SCENERY, showBuildings } from './scenery.js';
 import { guest } from '../world/queues.js';
 import { NIGHT_MATS } from '../world/buildings.js';
-import { rng } from '../core/util.js';
+import { rng, boxWorldUV } from '../core/util.js';
 
 const V = () => new THREE.Vector3();
 
@@ -223,7 +223,7 @@ export class Ride {
     const f = tr.frame(); tr.sample(s0 + len / 2, f);
     const grp = new THREE.Group(); grp.position.copy(f.pos); const ang = Math.atan2(f.tan.x, -f.tan.z); grp.rotation.y = -ang;
     const w = d.stationW ?? 12, roofC = d.stationRoof ?? 0x9b2d2d, base = f.pos.y;
-    const plat = new THREE.Mesh(new THREE.BoxGeometry(w, Math.max(0.4, base + 0.2), len), M.paving); plat.position.y = -(base + 0.2) / 2 - 0.25; plat.position.x = 0; grp.add(plat);
+    const plat = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(w, Math.max(0.4, base + 0.2), len)), M.paving); plat.position.y = -(base + 0.2) / 2 - 0.25; plat.position.x = 0; grp.add(plat);
     plat.scale.x = 1; plat.receiveShadow = true;
     // if another part of the layout passes through the station's roof space, leave the roof and its columns off
     let clear = true; { grp.updateMatrix(); const inv = grp.matrix.clone().invert(), g = tr.frame(), q = V(), mid = s0 + len / 2;
