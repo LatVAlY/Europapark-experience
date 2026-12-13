@@ -44,7 +44,10 @@ export const tex = {
       } g.putImageData(img, 0, 0);
     }, { srgb: false }); return t;
   }),
-  bark: () => once('bark', () => canvasTex(64, 128, (g, w, h) => { noiseFill(g, w, h, '#5a4330', 0.25, 6, 13); })),
+  // grey-brown bark with vertical fissures and lichen patches
+  bark: () => once('bark', () => canvasTex(64, 128, (g, w, h) => { noiseFill(g, w, h, '#6e604f', 0.22, 6, 13); const r = rng(9);
+    for (let i = 0; i < 26; i++) { const x = r() * w; g.strokeStyle = `rgba(30,22,15,${0.35 + r() * 0.35})`; g.lineWidth = 1 + r() * 1.5; g.beginPath(); g.moveTo(x, 0); for (let y = 0; y <= h; y += 16) g.lineTo(x + (r() - 0.5) * 4, y); g.stroke(); }
+    for (let i = 0; i < 8; i++) { g.fillStyle = `rgba(150,160,110,${0.15 + r() * 0.2})`; g.beginPath(); g.ellipse(r() * w, r() * h, 3 + r() * 6, 2 + r() * 8, 0, 0, 7); g.fill(); } })),
   rock: () => once('rock', () => canvasTex(256, 256, (g, w, h) => noiseFill(g, w, h, '#8b8478', 0.35, 2, 17))),
   lava: () => once('lava', () => canvasTex(256, 256, (g, w, h) => noiseFill(g, w, h, '#3a3533', 0.3, 3, 19))),
 };

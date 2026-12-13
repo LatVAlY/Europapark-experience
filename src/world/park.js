@@ -237,7 +237,12 @@ function leafClumps(mat, freq) {
 }
 function instTrees(parent, trees, tickers) {
   const r0 = rng(5);
-  const trunkG = new THREE.CylinderGeometry(0.22, 0.42, 1, 7); trunkG.translate(0, 0.5, 0);
+  // trunk with a flared root collar, tapering up and forking into three limbs that reach into the crown
+  const trunkG = (() => { const parts = [];
+    const stem = new THREE.LatheGeometry([[0.62, 0], [0.42, 0.06], [0.33, 0.25], [0.27, 0.6], [0.22, 0.9], [0.16, 1.02], [0.001, 1.06]].map(([r, y]) => new THREE.Vector2(r, y)), 9); parts.push(stem.toNonIndexed());
+    for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4, L = 0.75 - k * 0.08; const lb = new THREE.CylinderGeometry(0.06, 0.13, L, 6); lb.translate(0, L / 2, 0);
+      lb.rotateZ(0.75 + k * 0.12); lb.rotateY(a); lb.translate(0, 0.7 + k * 0.08, 0); parts.push(lb.toNonIndexed()); }
+    const g = mergeGeometries(parts); g.computeVertexNormals(); return g; })();
   // broadleaf clump: a lumpy, noise-displaced sphere, smooth shaded so it reads as foliage rather than a gem
   let leafG = mergeVertices(new THREE.IcosahedronGeometry(1, 1)); { const p = leafG.attributes.position; const v = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = 0.82 + 0.18 * Math.sin(v.x * 5.1 + v.y * 3.3) * Math.cos(v.z * 4.7 - v.y * 2.1) + 0.06 * Math.sin(v.x * 11 + v.z * 9); v.multiplyScalar(n); v.y *= v.y < 0 ? 0.6 : 0.95; p.setXYZ(i, v.x, v.y, v.z); }
