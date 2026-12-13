@@ -126,6 +126,8 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, pathMat); m.receiveShadow = true; park.add(m);
   }
+  FOUNTAIN_STONE ??= (() => { const tint = (c) => { const m = M.stone.clone(); m.color.setHex(c); return m; }; const marble = tint(0xf4f0e6), basalt = tint(0x9a9a96), sand = tint(0xe0c9a0);
+    return { default: M.stone, greek: marble, italian: marble, portuguese: marble, spanish: sand, french: tint(0xe8e0cf), iceland: basalt, scandi: basalt, russian: tint(0xd8cdb8), croatian: sand, english: tint(0xc9c2b2) }; })();
   // --- plazas
   for (const a of AREAS) {
     const plG = new THREE.CircleGeometry(22, 40); { const uv = plG.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 11, uv.getY(i) * 11); }   // one tile per 4 m: real-size slabs, not 5 m ones
@@ -153,13 +155,20 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     const sign = textSprite(a.en === a.name ? a.name : `${a.name} · ${a.en}`, { size: 60, scale: 2.1, bg: 'rgba(25,35,80,0.9)' }); sign.position.set(0, 13, 0); gate.add(sign);
     for (let i = 0; i < 6; i++) { const ang = i / 6 * Math.PI * 2 + 0.3; tickers.push(flagPole(park, a.c[0] + Math.cos(ang) * 20, a.c[1] + Math.sin(ang) * 20, a).userData.tick); }
     // central fountain / statue
-    const fb = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.4, 0.8, 24), M.stone); fb.position.set(a.c[0], 0.4, a.c[1]); park.add(fb);
+    // each country's fountain in its own stone: white marble in the south, dark basalt in the north, warm sandstone elsewhere
+    const fStone = FOUNTAIN_STONE[a.style] ?? FOUNTAIN_STONE.default;
+    const fb = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.4, 0.8, 24), fStone); fb.position.set(a.c[0], 0.4, a.c[1]); park.add(fb);
     const fw = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 0.2, 24), waterMaterial({ flat: 0.5 })); fw.userData.keep = true; fw.position.set(a.c[0], 0.75, a.c[1]); park.add(fw);
-    const fc = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 3, 10), M.stone); fc.position.set(a.c[0], 1.9, a.c[1]); park.add(fc);
-    const bowl = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.stone); bowl.position.set(a.c[0], 3.6, a.c[1]); park.add(bowl);
+    const fc = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 3, 10), fStone); fc.position.set(a.c[0], 1.9, a.c[1]); park.add(fc);
+    const bowl = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), fStone); bowl.position.set(a.c[0], 3.6, a.c[1]); park.add(bowl);
     // running water: a broken sheet spilling over the bowl's rim into the basin, and a jet rising from the centre
     { const curt = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 2.1, 2.8, 32, 1, true), FALL_MAT); curt.position.set(a.c[0], 2.25, a.c[1]); curt.userData.keep = true; park.add(curt);
-      const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.14, 1.6, 10, 1, true), FALL_MAT); jet.position.set(a.c[0], 4.4, a.c[1]); jet.userData.keep = true; park.add(jet); }
+      const tiered = ['italian', 'french', 'austrian', 'german', 'spanish', 'luxembourg'].includes(a.style);
+      if (tiered) { // a second, smaller bowl on a column above the first, spilling into it
+        const c2 = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 1.4, 10), fStone); c2.position.set(a.c[0], 4.3, a.c[1]); park.add(c2);
+        const b2 = new THREE.Mesh(new THREE.SphereGeometry(0.85, 16, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), fStone); b2.position.set(a.c[0], 5.2, a.c[1]); park.add(b2);
+        const cu2 = new THREE.Mesh(new THREE.CylinderGeometry(0.87, 1.3, 1.5, 24, 1, true), FALL_MAT); cu2.position.set(a.c[0], 4.45, a.c[1]); cu2.userData.keep = true; park.add(cu2); }
+      const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.14, 1.6, 10, 1, true), FALL_MAT); jet.position.set(a.c[0], tiered ? 6.0 : 4.4, a.c[1]); jet.userData.keep = true; park.add(jet); }
   }
   landmarks(park, tickers); newLandmarks(park, tickers); newAreas(park);
 
@@ -236,6 +245,7 @@ function windMat(base, amp, uT, leafy = true) { // gentle per-tree sway in the v
 const TREE_WIND = { value: 0 };
 // falling water: bright streaks racing downward with gaps between them, fading at the bottom where it breaks into the basin
 const FALL_T = { value: 0 };
+let FOUNTAIN_STONE = null;
 const FALL_MAT = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: FALL_T },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `uniform float uT; varying vec2 vUv;
