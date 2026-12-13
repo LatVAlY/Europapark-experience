@@ -52,6 +52,19 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   groundGeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
   groundGeo.computeVertexNormals();
   const groundMat = M.grass.clone(); groundMat.vertexColors = true; groundMat.userData.noWeather = true;
+  // on the hills the ground is not lawn but the Black Forest seen from afar: a dense, dark, mottled canopy of crowns
+  { const prev = groundMat.onBeforeCompile; groundMat.onBeforeCompile = (sh, r) => { prev?.(sh, r);
+      sh.vertexShader = 'varying vec3 vCnW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vCnW = (modelMatrix * vec4(position, 1.0)).xyz;');
+      sh.fragmentShader = `varying vec3 vCnW;
+        float cnH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+        float cnN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cnH(i), cnH(i + vec2(1, 0)), f.x), mix(cnH(i + vec2(0, 1)), cnH(i + vec2(1, 1)), f.x), f.y); }
+        ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+        { vec2 q = vCnW.xz; float k = clamp((length(vec2((q.x - 40.0) / 1.1, q.y + 10.0)) - 700.0) / 900.0, 0.0, 1.0); float f = clamp(k * 3.0, 0.0, 1.0);
+          if (f > 0.0) { float n = cnN(q / 6.0) * 0.55 + cnN(q / 2.1) * 0.3 + cnN(q / 0.8) * 0.15; float clear = smoothstep(0.7, 0.8, cnN(q / 70.0 + 7.0));
+            vec3 canopy = mix(vec3(0.018, 0.04, 0.026), vec3(0.06, 0.105, 0.055), smoothstep(0.3, 0.75, n));
+            vec3 meadow = vec3(0.12, 0.18, 0.07) * (0.8 + n * 0.4);
+            diffuseColor.rgb = mix(diffuseColor.rgb, mix(canopy, meadow, clear * 0.8), f * 0.92); } }`); };
+    const key = groundMat.customProgramCacheKey?.bind(groundMat); groundMat.customProgramCacheKey = () => (key ? key() : '') + '|cn'; }
   const ground = new THREE.Mesh(groundGeo, groundMat); ground.receiveShadow = true; ground.userData.keep = true; park.add(ground);
 
   // --- the Black Forest on the hills: thousands of dark firs in one instanced mesh, denser in patches
@@ -62,9 +75,9 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     const fim = new THREE.InstancedMesh(fg, new THREE.MeshStandardMaterial({ roughness: 1, side: THREE.DoubleSide }), N); const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), s4 = new THREE.Vector3(), p4 = new THREE.Vector3(), c4 = new THREE.Color(); let n = 0;
     for (let tries = 0; n < N && tries < N * 12; tries++) { const a = r0() * Math.PI * 2, d = 760 + r0() * r0() * 1300, x = 40 + Math.cos(a) * d * 1.1, z = -10 + Math.sin(a) * d;
       if (fbm(x / 160, z / 160, 3) + r0() * 0.5 < 0.05) continue; // clearings and meadows between the stands
-      const h = 16 + r0() * 14; p4.set(x, hillH(x, z) - 1, z); s4.set(h * 0.3, h * 0.42, h * 0.3); q4.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r0() * 6.28); m4.compose(p4, q4, s4); fim.setMatrixAt(n, m4);
-      const g = 0.75 + r0() * 0.5; fim.setColorAt(n, c4.setRGB(0.07 * g, 0.2 * g, 0.12 * g)); n++; }
-    fim.count = n; fim.frustumCulled = false; fim.userData.keep = true; fim.material.userData.noWet = true; park.add(fim); }
+      const h = 16 + r0() * 14, slim = 0.22 + r0() * 0.16; p4.set(x, hillH(x, z) - 1, z); s4.set(h * slim, h * 0.42, h * slim); q4.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r0() * 6.28); m4.compose(p4, q4, s4); fim.setMatrixAt(n, m4);
+      const g = 0.7 + r0() * 0.6, hu = r0(); fim.setColorAt(n, c4.setRGB((0.04 + hu * 0.03) * g, (0.1 + hu * 0.04) * g, (0.07 - hu * 0.02) * g)); n++; }
+    fim.count = n; fim.frustumCulled = false; fim.userData.keep = true; fim.material.userData.noWet = true; leafClumps(fim.material, 6.0); park.add(fim); }
 
   // --- the lake
   const shape = new THREE.Shape(); for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2, rr = lakeR(a) + 2; const px = LAKE.c[0] + Math.cos(a) * rr, pz = LAKE.c[1] + Math.sin(a) * rr; i ? shape.lineTo(px, -pz) : shape.moveTo(px, -pz); }
