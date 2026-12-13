@@ -10,13 +10,13 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
 const GradeShader = {
   uniforms: {
-    tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) },
+    tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uSunPos: { value: new THREE.Vector2(0.5, 0.8) }, uRays: { value: 0 }, uRayCol: { value: new THREE.Vector3(1, 0.9, 0.75) },
     uVignette: { value: 0.32 }, uCA: { value: 0.0015 }, uGrain: { value: 0.035 }, uSat: { value: 1.08 }, uContrast: { value: 1.06 },
     uTint: { value: new THREE.Vector3(1, 1, 1) }, uShadowTint: { value: new THREE.Vector3(0.0, 0.0, 0.0) }, uFlash: { value: 0 }, uGLoc: { value: 0 },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
   fragmentShader: `
-    uniform sampler2D tDiffuse; uniform float uTime, uSpeed, uVignette, uCA, uGrain, uSat, uContrast, uFlash, uGLoc; uniform vec2 uRes; uniform vec3 uTint, uShadowTint;
+    uniform sampler2D tDiffuse; uniform vec2 uSunPos; uniform float uRays; uniform vec3 uRayCol; uniform float uTime, uSpeed, uVignette, uCA, uGrain, uSat, uContrast, uFlash, uGLoc; uniform vec2 uRes; uniform vec3 uTint, uShadowTint;
     varying vec2 vUv;
     float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     void main(){
@@ -30,6 +30,10 @@ const GradeShader = {
         for (int i = 1; i <= 8; i++) { float f = float(i) / 8.0; acc += texture2D(tDiffuse, vUv - c * k * f).rgb * (1.0 - f * 0.5); wsum += 1.0 - f * 0.5; }
         col = acc / wsum;
       }
+      // crepuscular rays: march from each pixel toward the sun on screen, gathering the bright sky seen between trees and buildings
+      if (uRays > 0.001) { vec2 dl = (vUv - uSunPos) / 28.0; vec2 sp = vUv; float ill = 0.0, dec = 1.0;
+        for (int i = 0; i < 28; i++) { sp -= dl; vec3 sc = texture2D(tDiffuse, clamp(sp, 0.0, 1.0)).rgb; ill += max(0.0, dot(sc, vec3(0.333)) - 0.72) * dec; dec *= 0.93; }
+        col += uRayCol * ill * uRays * 0.09; }
       // grade: split-tone, saturation, contrast around mid-grey
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
       col += uShadowTint * (1.0 - smoothstep(0.0, 0.45, l));

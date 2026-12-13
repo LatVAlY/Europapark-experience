@@ -51,7 +51,7 @@ async function boot() {
   const sky = new Sky(); sky.scale.setScalar(20000); scene.add(sky);
   // the analytic sky is far brighter than the scene, so the filmic tone curve bleaches it toward white; scale it into range so it stays blue
   sky.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, '  gl_FragColor.rgb *= 0.62;\n}'); };
-  const sunDir = new THREE.Vector3();
+  const sunDir = new THREE.Vector3(), rayTmp = new THREE.Vector3();
   const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true;
   const S = quality === 'low' ? 1024 : quality === 'high' ? 4096 : 2048; // medium and ultra: 2048 sun.shadow.mapSize.set(S, S);
   const sc = sun.shadow.camera; sc.left = -150; sc.right = 150; sc.top = 150; sc.bottom = -150; sc.near = 1; sc.far = 1200; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
@@ -557,6 +557,11 @@ async function boot() {
           if (state.qStep === 1 && post) { state.noPost = true; renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25)); renderer.setSize(innerWidth, innerHeight); }
           else { state.qStep = 2; state.noPost = true; if (grass.mesh) grass.mesh.visible = false; renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); }
           toast('<span style="font-size:.6em">Graphics lowered for smoother play</span>'); } } }
+    if (post && !state.noPost) { // where the sun is on screen, and how strong its shafts are at this time of day
+      const G = post.grade.uniforms, sp = rayTmp.copy(camera.position).addScaledVector(sunDir, 3000).project(camera), on = sp.z < 1 && !state.night && sunDir.y > -0.02;
+      const edge = on ? Math.max(0, 1 - Math.max(0, Math.hypot(sp.x, sp.y) - 1) * 1.5) : 0; G.uSunPos.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5);
+      const want = edge * (state.tod === 1 ? 0.55 : 0.18) * (1 - (weather?.state.ov ?? 0)); G.uRays.value += (want - G.uRays.value) * Math.min(1, dt * 3);
+      G.uRayCol.value.set(...(state.tod === 1 ? [1, 0.72, 0.45] : [1, 0.94, 0.85])); }
     if (post && !state.noPost) { post.setG(riding && state.camMode === 0 ? (riding.kind === 'track' ? riding.gf.vert : riding.g ?? 1) : 1, dt); post.render(dt, sAmt); } else renderer.render(scene, camera);
   }
   // on-ride photo: a camera in front of the car looking back at the riders, like the real ride photos
