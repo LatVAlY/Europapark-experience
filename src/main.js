@@ -19,6 +19,7 @@ import { createWeather, WEATHER } from './world/weather.js';
 import { createAvatar } from './world/avatar.js';
 import { WATER } from './world/lake.js';
 import { weatherAll } from './core/weathering.js';
+import { FOLIAGE } from './world/park.js';
 import { loadCarModels } from './rides/carmodel.js';
 import { createNet } from './net/net.js';
 import { runPadPage } from './net/padpage.js';
@@ -78,6 +79,7 @@ async function boot() {
     if (envRT) envRT.dispose();
     const tmp = new THREE.Scene(); const sk = new Sky(); sk.scale.setScalar(10000); sk.material.uniforms.sunPosition.value.copy(T.night ? new THREE.Vector3(0, 0.05, -1) : sunDir); sk.material.uniforms.turbidity.value = T.turb; sk.material.uniforms.rayleigh.value = T.ray; tmp.add(sk);
     envRT = pmrem.fromScene(tmp); scene.environment = envRT.texture; scene.environmentIntensity = T.night ? 0.08 : i === 1 ? 0.6 : 1;
+    FOLIAGE.sun.value.copy(T.night ? new THREE.Vector3(0, -1, 0) : sunDir); FOLIAGE.light.value.set(T.night ? 0x000000 : i === 1 ? 0xffb070 : 0xfff0c8).multiplyScalar(T.night ? 0 : 0.8);
     if (park) { park.group.userData.globes.material.emissiveIntensity = T.night ? 4 : 0.3; park.lakeFx.setTod(i, sunDir); }
     if (nightStars) nightStars.visible = T.night;
     post?.setLook(i); extras.setTod(i, sunDir);

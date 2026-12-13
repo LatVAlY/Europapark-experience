@@ -176,9 +176,20 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   return { group: park, tick: (dt, t) => tickers.forEach((f) => f(dt, t)), lake, lakeFx };
 }
 
-function windMat(base, amp, uT) { // gentle per-tree sway in the vertex shader, phase from the instance position
-  base.onBeforeCompile = (sh) => { sh.uniforms.uWind = uT;
-    sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+// light shining through leaves: looking toward the sun, foliage glows with its own colour (set from main.js per time of day)
+export const FOLIAGE = { sun: { value: new THREE.Vector3(0.4, 0.8, 0.3) }, light: { value: new THREE.Color(1, 0.9, 0.7) } };
+function windMat(base, amp, uT, leafy = true) { // gentle per-tree sway in the vertex shader, phase from the instance position
+  base.userData.noWeather = true;
+  base.onBeforeCompile = (sh) => { sh.uniforms.uWind = uT; sh.uniforms.fSun = FOLIAGE.sun; sh.uniforms.fLight = FOLIAGE.light;
+    if (leafy) sh.fragmentShader = 'uniform vec3 fSun; uniform vec3 fLight; varying vec3 vLeafW;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { vec3 vd = normalize(vLeafW - cameraPosition); float bs = pow(max(dot(vd, normalize(fSun)), 0.0), 5.0);
+        totalEmissiveRadiance += diffuseColor.rgb * fLight * (0.15 + 1.6 * bs); }`);
+    sh.vertexShader = 'uniform float uWind;\nvarying vec3 vLeafW;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+      { vec4 lw = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        lw = instanceMatrix * lw;
+      #endif
+        vLeafW = (modelMatrix * lw).xyz; }`).replace('#include <begin_vertex>', `#include <begin_vertex>
       vec3 ip = vec3(instanceMatrix[3][0], 0.0, instanceMatrix[3][2]);
       float wk = max(position.y + 0.6, 0.0) * ${amp.toFixed(3)};
       transformed.x += sin(uWind * 1.4 + ip.x * 0.09 + ip.z * 0.05) * wk + sin(uWind * 3.7 + ip.z * 0.3) * wk * 0.25;
