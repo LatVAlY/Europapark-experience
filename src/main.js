@@ -101,7 +101,7 @@ async function boot() {
   const flats = FLAT_RIDES.map((d) => new d.cls(d, scene));
   await progress('Planting trees and opening the shops…', 0.7);
   park = buildPark(scene, { rides, flats, quality, renderer, sunDir });
-  for (const m of [park.groundMat, M.paving, M.cobble, M.stone]) if (m) lampPools(m);   // warm pools under the lamps at night
+  for (const m of [park.groundMat, M.paving, M.cobble, M.stone]) if (m) lampPools(m, { wear: m !== park.groundMat });   // warm pools under the lamps at night
   if (quality !== 'low') { // world-space weathering on everything built, but not on vehicles, riders, water or the ground
     const clean = new Set(); for (const r of [...rides, ...flats]) for (const c of r.cars || []) c.traverse((o) => clean.add(o));
     const skip = (o) => clean.has(o) || o.userData.noWeather || o === park.lake || /water|grass|sky|cloud|ground|lake/i.test(o.name || '');
