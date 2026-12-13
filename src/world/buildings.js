@@ -227,7 +227,11 @@ export function lighthouse(parent, x, z, h = 26) {
 }
 export function castle(parent, x, z, ry = 0, s = 1, roofC = 0x4d5866) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; g.scale.setScalar(s);
-  const fm = styleFacade('french', 0); const keep = new THREE.Mesh(scaledBox(22, 14, 14), fm); keep.position.y = 7; g.add(keep);
+  // the keep: dressed limestone in courses, one tall round-arched window per 4.5 m bay and storey, not a house front
+  const fm = facade('castle', (g2, w, h) => { noiseFill(g2, w, h, '#cdc3ae', 0.1, 5, 77); g2.strokeStyle = 'rgba(90,80,62,0.45)'; g2.lineWidth = 1;
+    for (let y = 0; y < h; y += 11) { g2.beginPath(); g2.moveTo(0, y); g2.lineTo(w, y); g2.stroke(); for (let x = (y / 11 % 2) * 14; x < w; x += 28) { g2.beginPath(); g2.moveTo(x, y); g2.lineTo(x, y + 11); g2.stroke(); } }
+    win(g2, 46, 22, 36, 92, { arch: true, frame: '#a39a86', glass: '#2a3540', cross: true }); g2.fillStyle = 'rgba(0,0,0,0.25)'; g2.fillRect(42, 116, 44, 5); }, 'brick');
+  const keep = new THREE.Mesh(scaledBox(22, 14, 14, 4.5, 7), fm); keep.position.y = 7; g.add(keep);
   const mroof = new THREE.Mesh(new THREE.CylinderGeometry(7, 9, 6, 4), roofMat(roofC)); mroof.rotation.y = Math.PI / 4; mroof.scale.set(1.6, 1, 1); mroof.position.y = 17; g.add(mroof);
   for (const [tx, tz] of [[-12, -7], [12, -7], [-12, 7], [12, 7]]) {
     const tg = new THREE.CylinderGeometry(2.6, 2.8, 18, 18); { const uv = tg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 4, uv.getY(i) * 4.5); }   /* ashlar at real size, not stretched round the tower */
