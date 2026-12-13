@@ -4164,8 +4164,10 @@ void main() {
         vec3 bed = mix(vec3(0.62, 0.56, 0.42), vec3(0.42, 0.4, 0.33), grain); bed = mix(bed, vec3(0.2, 0.22, 0.2), stones * 0.7); bed = mix(bed, vec3(0.16, 0.28, 0.16), smoothstep(1.2, 3.5, dd) * vnoise(bp * 0.25 + 20.0));
         float ca = caustic(bp, uTime); float sunUp = clamp(uSun.y * 3.0, 0.0, 1.0);
         vec3 light = vec3(uAmb) + uSunCol * sunUp * uDim * (0.55 + 1.5 * ca) * exp(-dd * 0.18);
-        vec3 absorb = exp(-vec3(0.5, 0.11, 0.075) * (dd + tHit) * 0.75);
-        vec3 body = vec3(0.03, 0.2, 0.22) * (uAmb + sunUp * uDim * 0.7);
+        // pools are clear and turquoise; the park lake is a natural one: algae-green and murky, so the bed fades within a metre or two
+        bool lakeW = uFlat <= 0.0;
+        vec3 absorb = lakeW ? exp(-vec3(0.95, 0.42, 0.5) * (dd + tHit) * 0.9) : exp(-vec3(0.5, 0.11, 0.075) * (dd + tHit) * 0.75);
+        vec3 body = (lakeW ? vec3(0.025, 0.075, 0.06) : vec3(0.03, 0.2, 0.22)) * (uAmb + sunUp * uDim * 0.7);
         vec3 under = bed * light * absorb + body * (1.0 - absorb.g);
         // what the surface mirrors
         vec3 Rf = reflect(-V, N); Rf.y = abs(Rf.y); vec3 skyc = mix(uHor, uSky, pow(Rf.y, 0.45)) * mix(1.0, 0.55, 1.0 - uDim);
