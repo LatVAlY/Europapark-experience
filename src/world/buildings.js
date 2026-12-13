@@ -1,5 +1,6 @@
 // Themed architecture for each country. Buildings are merged per area (Batcher) to keep draw calls low.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { canvasTex, mtx, rng, noiseFill } from '../core/util.js';
 import { col, roofMat, M, glow } from '../core/mats.js';
 
@@ -221,12 +222,20 @@ export function windmill(parent, x, z, ry = 0) {
 }
 export function temple(parent, x, z, ry = 0, s = 1) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry; g.scale.setScalar(s);
-  const base = new THREE.Mesh(new THREE.BoxGeometry(18, 1.5, 28), M.white); base.position.y = 0.75; g.add(base);
-  const colG = new THREE.CylinderGeometry(0.7, 0.8, 9, 14);
-  for (let i = 0; i < 6; i++) for (const zz of [-12.5, 12.5]) { const c = new THREE.Mesh(colG, M.white); c.position.set(-7.5 + i * 3, 6, zz); g.add(c); }
-  for (let i = 1; i < 8; i++) for (const xx of [-7.5, 7.5]) { const c = new THREE.Mesh(colG, M.white); c.position.set(xx, 6, -12.5 + i * 3.125); g.add(c); }
-  const ent = new THREE.Mesh(new THREE.BoxGeometry(18, 1.4, 28), M.white); ent.position.y = 11.2; g.add(ent);
-  const roof = new THREE.Mesh(prism(19, 3.2, 29), roofMat(0xc0643a)); roof.position.y = 11.9; g.add(roof);
+  // weathered Pentelic marble, warm and streaked, on a three-stepped base
+  const mb = new THREE.MeshStandardMaterial({ color: 0xece3d2, map: M.plaster.map, roughness: 0.55 });
+  for (let k = 0; k < 3; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(19.6 - k * 0.8, 0.5, 29.6 - k * 0.8), mb); st.position.y = 0.25 + k * 0.5; g.add(st); }
+  // Doric column: twenty concave flutes tapering upward, a curved echinus and a square abacus on top
+  const colG = (() => { const sh = new THREE.CylinderGeometry(0.66, 0.8, 8.2, 80, 6), p = sh.attributes.position;
+      for (let i = 0; i < p.count; i++) { const x = p.getX(i), zz = p.getZ(i), r = Math.hypot(x, zz); if (r < 0.01) continue; const a = Math.atan2(zz, x), k = 1 - 0.055 * (0.5 + 0.5 * Math.cos(a * 20)); p.setX(i, x * k); p.setZ(i, zz * k); }
+      sh.computeVertexNormals(); sh.translate(0, 4.1, 0);
+      const ech = new THREE.LatheGeometry([[0.66, 0], [0.84, 0.18], [0.9, 0.34], [0.001, 0.36]].map(([r, y]) => new THREE.Vector2(r, y)), 24); ech.translate(0, 8.2, 0);
+      const ab = new THREE.BoxGeometry(1.9, 0.32, 1.9); ab.translate(0, 8.72, 0);
+      return mergeGeometries([sh.toNonIndexed(), ech.toNonIndexed(), ab.toNonIndexed()]); })();
+  for (let i = 0; i < 6; i++) for (const zz of [-12.5, 12.5]) { const c = new THREE.Mesh(colG, mb); c.position.set(-7.5 + i * 3, 1.5, zz); g.add(c); }
+  for (let i = 1; i < 8; i++) for (const xx of [-7.5, 7.5]) { const c = new THREE.Mesh(colG, mb); c.position.set(xx, 1.5, -12.5 + i * 3.125); g.add(c); }
+  const ent = new THREE.Mesh(new THREE.BoxGeometry(18, 1.4, 28), mb); ent.position.y = 11.6; g.add(ent);
+  const roof = new THREE.Mesh(prism(19, 3.2, 29), roofMat(0xc0643a)); roof.position.y = 12.3; g.add(roof);
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); parent.add(g); return g;
 }
 export function lighthouse(parent, x, z, h = 26) {
