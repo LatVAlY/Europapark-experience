@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { Water } from 'three/examples/jsm/objects/Water.js';
 import { AREAS, PATHS, LAKE, ENTRANCE } from './layout.js';
 import { makeLake, waterMaterial } from './lake.js';
-import { building, windmill, temple, lighthouse, castle, mountain, onionChurch, flagPole, styleFacade, onion } from './buildings.js';
+import { building, windmill, temple, lighthouse, castle, mountain, onionChurch, flagPole, styleFacade, onion, mushMat } from './buildings.js';
 import { Batcher, rng, mtx, textSprite, textPlane, fbm, clamp, bake, VC_MAT } from '../core/util.js';
 import { M, col, glow, roofMat, tex } from '../core/mats.js';
 
@@ -85,7 +85,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   // --- the lake
   const shape = new THREE.Shape(); for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2, rr = lakeR(a) + 2; const px = LAKE.c[0] + Math.cos(a) * rr, pz = LAKE.c[1] + Math.sin(a) * rr; i ? shape.lineTo(px, -pz) : shape.moveTo(px, -pz); }
   const lakeGeo = new THREE.ShapeGeometry(shape, 12);
-  const lakeFx = makeLake(lakeGeo, LAKE, sunDir); const lake = lakeFx.mesh; park.add(lake); tickers.push((dt) => lakeFx.tick(dt));
+  const lakeFx = makeLake(lakeGeo, LAKE, sunDir); const lake = lakeFx.mesh; park.add(lake); tickers.push((dt) => { lakeFx.tick(dt); FALL_T.value += dt; });
   // stone rim
   const rim = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2, rr = lakeR(a) + 2.5; rim.push(new THREE.Vector3(LAKE.c[0] + Math.cos(a) * rr, 0.15, LAKE.c[1] + Math.sin(a) * rr)); }
   const rimM = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 200, 0.6, 6, true), M.stone); rimM.scale.y = 0.6; park.add(rimM);
@@ -157,6 +157,9 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     const fw = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 0.2, 24), waterMaterial({ flat: 0.5 })); fw.userData.keep = true; fw.position.set(a.c[0], 0.75, a.c[1]); park.add(fw);
     const fc = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.8, 3, 10), M.stone); fc.position.set(a.c[0], 1.9, a.c[1]); park.add(fc);
     const bowl = new THREE.Mesh(new THREE.SphereGeometry(1.6, 16, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), M.stone); bowl.position.set(a.c[0], 3.6, a.c[1]); park.add(bowl);
+    // running water: a broken sheet spilling over the bowl's rim into the basin, and a jet rising from the centre
+    { const curt = new THREE.Mesh(new THREE.CylinderGeometry(1.62, 2.1, 2.8, 32, 1, true), FALL_MAT); curt.position.set(a.c[0], 2.25, a.c[1]); curt.userData.keep = true; park.add(curt);
+      const jet = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.14, 1.6, 10, 1, true), FALL_MAT); jet.position.set(a.c[0], 4.4, a.c[1]); jet.userData.keep = true; park.add(jet); }
   }
   landmarks(park, tickers); newLandmarks(park, tickers); newAreas(park);
 
@@ -231,6 +234,16 @@ function windMat(base, amp, uT, leafy = true) { // gentle per-tree sway in the v
   return base;
 }
 const TREE_WIND = { value: 0 };
+// falling water: bright streaks racing downward with gaps between them, fading at the bottom where it breaks into the basin
+const FALL_T = { value: 0 };
+const FALL_MAT = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: FALL_T },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform float uT; varying vec2 vUv;
+    float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
+    void main(){ vec2 q = vec2(vUv.x * 60.0, vUv.y * 3.0 + uT * 2.6); float s = n(q) * 0.6 + n(q * vec2(2.3, 2.0) + 4.0) * 0.4;
+      float a = smoothstep(0.42, 0.75, s) * (0.35 + 0.65 * vUv.y) * smoothstep(0.0, 0.12, vUv.y);
+      gl_FragColor = vec4(mix(vec3(0.75, 0.86, 0.92), vec3(1.0), s), a * 0.75); }` });
 // procedural foliage breakup in each crown's own space: many small leaf clumps with dark gaps between them, plus a crown
 // that darkens toward its underside and core (self-shadowing), so a smooth blob reads as a mass of leaves
 function leafClumps(mat, freq) {
