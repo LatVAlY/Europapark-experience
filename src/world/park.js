@@ -113,7 +113,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
 
   // --- promenades
   KERB_MAT ??= (() => { const m = M.stone.clone(); m.color.setHex(0xb8b2a6); m.side = THREE.DoubleSide; return m; })();
-  GRAVEL_MAT ??= new THREE.MeshStandardMaterial({ map: canvasTex(128, 128, (g, w, h) => { noiseFill(g, w, h, '#9a8e78', 0.25, 1, 91); const r = rng(92); for (let i = 0; i < 500; i++) { const c = 110 + r() * 90; g.fillStyle = `rgba(${c},${c - 6},${c - 18},0.9)`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); } }), roughness: 1, side: THREE.DoubleSide });
+  GRAVEL_MAT ??= new THREE.MeshStandardMaterial({ map: canvasTex(128, 128, (g, w, h) => { noiseFill(g, w, h, '#b9ad94', 0.18, 1, 91); const r = rng(92); for (let i = 0; i < 500; i++) { const c = 150 + r() * 60; g.fillStyle = `rgba(${c},${c - 6},${c - 18},0.6)`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); } }), roughness: 1, side: THREE.DoubleSide });
   const pathMat = M.paving; const pathPts = [];
   for (const line of PATHS) {
     const curve = new THREE.CatmullRomCurve3(line.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
