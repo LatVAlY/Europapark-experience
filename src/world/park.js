@@ -129,6 +129,17 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   FOUNTAIN_STONE ??= (() => { const tint = (c) => { const m = M.stone.clone(); m.color.setHex(c); return m; }; const marble = tint(0xf4f0e6), basalt = tint(0x9a9a96), sand = tint(0xe0c9a0);
     return { default: M.stone, greek: marble, italian: marble, portuguese: marble, spanish: sand, french: tint(0xe8e0cf), iceland: basalt, scandi: basalt, russian: tint(0xd8cdb8), croatian: sand, english: tint(0xc9c2b2) }; })();
   // --- plazas
+  // flower beds: stone-edged planters around the inside of each plaza, kept off the paths that enter it, planted thick with blooms
+  { const rB = rng(808), beds = [];
+    const nearPath = (x, z) => pathPts.some((pts) => pts.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 30));
+    for (const a of AREAS) for (let k = 0; k < 8; k++) { const ang = k / 8 * Math.PI * 2 + 0.2, x = a.c[0] + Math.cos(ang) * 18.5, z = a.c[1] + Math.sin(ang) * 18.5; if (!nearPath(x, z)) beds.push([x, z]); }
+    const edge = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.7, 1.8, 0.5, 20, 1, true), FOUNTAIN_STONE.default, beds.length), soil = new THREE.InstancedMesh(new THREE.CircleGeometry(1.65, 20).rotateX(-Math.PI / 2), col(0x3a2a1c, 1), beds.length);
+    const leafC = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.3, 1), col(0x3f6e2a, 0.8), beds.length * 18), bloom = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.1, 1), new THREE.MeshStandardMaterial({ roughness: 0.6 }), beds.length * 60);
+    const m4 = new THREE.Matrix4(), c4 = new THREE.Color(), pal = [0xe8304a, 0xf6c12e, 0xf27ab0, 0xffffff, 0x8a5ad8, 0xff8a2a]; let nl = 0, nb = 0;
+    beds.forEach(([x, z], i) => { m4.makeTranslation(x, 0.25, z); edge.setMatrixAt(i, m4); m4.makeTranslation(x, 0.42, z); soil.setMatrixAt(i, m4); const p1 = pal[Math.floor(rB() * pal.length)], p2 = pal[Math.floor(rB() * pal.length)];
+      for (let j = 0; j < 18; j++) { const a = rB() * 6.28, d = Math.sqrt(rB()) * 1.4; m4.makeTranslation(x + Math.cos(a) * d, 0.55, z + Math.sin(a) * d); leafC.setMatrixAt(nl++, m4); }
+      for (let j = 0; j < 60; j++) { const a = rB() * 6.28, d = Math.sqrt(rB()) * 1.5; m4.makeTranslation(x + Math.cos(a) * d, 0.72 + rB() * 0.2, z + Math.sin(a) * d); bloom.setMatrixAt(nb, m4); bloom.setColorAt(nb++, c4.setHex(rB() < 0.6 ? p1 : p2)); } });
+    for (const o of [edge, soil, leafC, bloom]) { o.receiveShadow = true; o.userData.keep = true; park.add(o); } edge.castShadow = leafC.castShadow = true; }
   for (const a of AREAS) {
     const plG = new THREE.CircleGeometry(22, 40); { const uv = plG.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 11, uv.getY(i) * 11); }   // one tile per 4 m: real-size slabs, not 5 m ones
     const pl = new THREE.Mesh(plG, ['italian', 'croatian', 'french', 'english'].includes(a.style) ? M.cobble : M.paving); pl.rotation.x = -Math.PI / 2; pl.position.set(a.c[0], 0.08, a.c[1]); pl.receiveShadow = true; park.add(pl);
