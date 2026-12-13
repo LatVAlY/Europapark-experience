@@ -222,12 +222,19 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   instTrees(park, trees, tickers);
 
   // --- lamps and benches along the promenades
-  const lampPos = []; for (const pts of pathPts) for (let i = 0; i < pts.length; i += 11) { const p = pts[i]; const q = pts[Math.min(pts.length - 1, i + 1)]; const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1; lampPos.push([p.x - dz / l * 5, p.z + dx / l * 5]); }
+  const lampPos = []; for (const pts of pathPts) for (let i = 0; i < pts.length; i += 11) { const p = pts[i]; const q = pts[Math.min(pts.length - 1, i + 1)]; const dx = q.x - p.x, dz = q.z - p.z, l = Math.hypot(dx, dz) || 1; lampPos.push([p.x - dz / l * 5, p.z + dx / l * 5, dx / l, dz / l]); }
   const lampG = new THREE.CylinderGeometry(0.08, 0.12, 4.5, 6); const lm = new THREE.InstancedMesh(lampG, col(0x1d2a3a, 0.5, 0.6), lampPos.length);
   const globeM = new THREE.InstancedMesh(new THREE.SphereGeometry(0.32, 10, 8), glow(0xfff2c8, 0.4), lampPos.length);
-  const benchM = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, 0.5, 0.6), M.wood, lampPos.length);
+  // park benches: three seat slats and two back slats in wood on cast-iron end frames, facing the promenade; a litter bin by every other lamp
+  const slats = mergeGeometries([0, 1, 2].map((k) => new THREE.BoxGeometry(1.8, 0.045, 0.12).translate(0, 0.45, -0.17 + k * 0.15)).concat([0, 1].map((k) => new THREE.BoxGeometry(1.8, 0.11, 0.035).rotateX(-0.22).translate(0, 0.66 + k * 0.17, -0.3 - k * 0.04))));
+  const frames = mergeGeometries([-0.8, 0.8].flatMap((x) => [new THREE.BoxGeometry(0.06, 0.45, 0.06).translate(x, 0.22, 0.18), new THREE.BoxGeometry(0.06, 0.95, 0.06).rotateX(-0.22).translate(x, 0.47, -0.27), new THREE.BoxGeometry(0.06, 0.05, 0.52).translate(x, 0.42, -0.04), new THREE.BoxGeometry(0.06, 0.04, 0.4).translate(x, 0.62, 0.02)]));
+  const benchM = new THREE.InstancedMesh(slats, M.wood, lampPos.length), benchF = new THREE.InstancedMesh(frames, col(0x1f2a24, 0.5, 0.6), lampPos.length);
+  const binG = mergeGeometries([new THREE.CylinderGeometry(0.27, 0.24, 0.85, 12).translate(0, 0.43, 0), new THREE.CylinderGeometry(0.3, 0.3, 0.06, 12).translate(0, 0.88, 0)]); const binM = new THREE.InstancedMesh(binG, col(0x2c4a34, 0.55, 0.3), lampPos.length);
+  const q4b = new THREE.Quaternion(), Yb = new THREE.Vector3(0, 1, 0), Pb = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1); let nBin = 0;
   const mm = new THREE.Matrix4();
-  lampPos.forEach(([x, z], i) => { mm.makeTranslation(x, 2.25, z); lm.setMatrixAt(i, mm); mm.makeTranslation(x, 4.6, z); globeM.setMatrixAt(i, mm); mm.makeTranslation(x + 2, 0.25, z); benchM.setMatrixAt(i, mm); });
+  lampPos.forEach(([x, z], i) => { mm.makeTranslation(x, 2.25, z); lm.setMatrixAt(i, mm); mm.makeTranslation(x, 4.6, z); globeM.setMatrixAt(i, mm); const tx = lampPos[i][2] ?? 1, tz = lampPos[i][3] ?? 0; q4b.setFromAxisAngle(Yb, Math.atan2(tz, -tx));   /* face the path */
+    mm.compose(Pb.set(x + tx * 2.2, 0, z + tz * 2.2), q4b, S1); benchM.setMatrixAt(i, mm); benchF.setMatrixAt(i, mm);
+    if (i % 2 === 0) { mm.makeTranslation(x - tx * 1.1, 0, z - tz * 1.1); binM.setMatrixAt(nBin++, mm); } }); binM.count = nBin; benchF.castShadow = binM.castShadow = true; park.add(benchF, binM);
   lm.castShadow = true; park.add(lm, globeM, benchM);
   park.userData.globes = globeM;
 
