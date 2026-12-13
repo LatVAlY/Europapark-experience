@@ -470,7 +470,7 @@ sys.path.insert(0, HERE); import train
 train.build(hero, top + (40 if VIEW == 'low' else 3 if VIEW == 'train' else 6), 5, DATA[SHOT]['car'], mat, rgb)
 tp, tr_, tu = hero[top]
 tan = (hero[top + 1][0] - tp).normalized()
-cam_d = bpy.data.cameras.new('Cam'); cam_d.lens = 24; cam_d.dof.use_dof = False
+cam_d = bpy.data.cameras.new('Cam'); cam_d.lens = 24; cam_d.dof.use_dof = False; cam_d.clip_end = 30000  # the default 1 km cut off the clouds and far hills
 cam = bpy.data.objects.new('Cam', cam_d); scene.collection.objects.link(cam); scene.camera = cam
 if VIEW == 'low':
     # standing in the meadow beside the first drop, looking up at the train coming down
@@ -482,7 +482,7 @@ if VIEW == 'low':
     fw = dp - cam.location; flat = Vector((fw.x, fw.y, 0)).normalized()
     pitch = math.radians(18); fw = flat * math.cos(pitch) + Vector((0, 0, math.sin(pitch)))
     cam.rotation_euler = fw.to_track_quat('-Z', 'Y').to_euler(); cam_d.lens = 16
-    meadow(cam.location, 40 if PREVIEW else 60, 30 if PREVIEW else 60)
+    import procedural; procedural.grass_field(cam.location, 30 if PREVIEW else 55, hill, density=25 if PREVIEW else 55)
 elif VIEW == 'france':
     # on the plaza, the dome ahead and the hyper coaster's lift rising behind it
     dc, dr = DOME; away = Vector((dc.x - tp.x, dc.y - tp.y, 0)).normalized()
@@ -543,13 +543,14 @@ hm.node_tree.links.new(hden.outputs[0], pv.inputs['Density']); pv.inputs['Color'
 hm.node_tree.links.new(pv.outputs['Volume'], hn['Material Output'].inputs['Volume']); hz.data.materials.append(hm); hz.visible_shadow = False
 
 T('camera set')
+import procedural; procedural.cloud_layer(PARK)
 # trees go in last, kept clear of the camera's foreground
 forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9), clear=(cam.location, 110 if VIEW in ('low', 'iceland', 'bluefire', 'euromir', 'greece') else 0))
 
 T('forest done')
 # ---------- render
 r = scene.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y = (960, 540) if PREVIEW else (1920, 1080); r.filepath = OUT
-cy = scene.cycles; cy.samples = 48 if PREVIEW else 256; cy.use_denoising = True; cy.max_bounces = 6; cy.volume_bounces = 1; cy.volume_step_rate = 4.0
+cy = scene.cycles; cy.samples = 48 if PREVIEW else 256; cy.use_denoising = True; cy.max_bounces = 6; cy.volume_bounces = 3; cy.volume_step_rate = 4.0
 try:
     prefs = bpy.context.preferences.addons['cycles'].preferences; prefs.compute_device_type = 'METAL'; prefs.get_devices()
     for dv in prefs.devices: dv.use = True

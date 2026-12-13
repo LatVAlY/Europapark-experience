@@ -27,7 +27,7 @@ What it builds: every track ride (rails, spine, ties, supports and concrete foot
 
 `--view greece` sits on the rim of the water coaster's splash pool as a boat hits the water: fine droplets, mist, rocks, a ruined Doric temple and an unbranded boat of riders (`blender/greece.py`).
 
-`--view low` stands in a meadow of scanned grass and shrubs beside the first drop, with the trees cleared from the foreground.
+`--view low` stands in a procedural meadow beside the first drop: grass blades generated in Geometry Nodes, curved and tapered, coloured from base to tip with per-tuft variation and translucency. Every view also has a procedural cumulus layer, layered noise in a Cycles volume with flat bases and eroded edges (`blender/procedural.py`). The camera reaches 30 km so the clouds and far hills render.
 
 Not yet: buildings, flat rides, realistic riders (they are stylised figures), and animation.
 
