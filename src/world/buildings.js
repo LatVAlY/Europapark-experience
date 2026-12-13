@@ -7,15 +7,41 @@ import { col, roofMat, M, glow } from '../core/mats.js';
 const facadeCache = {};
 export const NIGHT_MATS = [];
 let winRects = null;
+let allRects = null;
+// surface relief drawn in code: plaster grain, faint courses, window panes set back and frames standing proud of the wall
+function reliefMap(rects, seed) {
+  const W = 256, H = 272, sx = W / 128, sy = H / 136, h = new Float32Array(W * H);
+  let st = seed * 9301 + 49297; const rnd = () => ((st = (st * 9301 + 49297) % 233280) / 233280);
+  const grid = (n) => { const g = new Float32Array((n + 1) * (n + 1)); for (let i = 0; i < g.length; i++) g[i] = rnd(); return (x, y) => { const fx = x * n / W, fy = y * n / H, ix = Math.floor(fx), iy = Math.floor(fy), u = fx - ix, v = fy - iy, a = g[iy * (n + 1) + ix], b = g[iy * (n + 1) + ix + 1], c = g[(iy + 1) * (n + 1) + ix], d = g[(iy + 1) * (n + 1) + ix + 1]; return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }; };
+  const n1 = grid(8), n2 = grid(32), n3 = grid(96);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const course = Math.abs(((y / sy) % 17) - 8.5) > 8.0 ? -0.05 : 0;   // a fine horizontal joint every course
+    h[y * W + x] = 0.5 + 0.06 * n1(x, y) + 0.05 * n2(x, y) + 0.04 * n3(x, y) + course;
+  }
+  for (const [x, y, w, hh] of rects) {
+    const x0 = Math.round(x * sx), y0 = Math.round(y * sy), x1 = Math.round((x + w) * sx), y1 = Math.round((y + hh) * sy), f = Math.round(4 * sx);
+    for (let yy = Math.max(0, y0 - f); yy < Math.min(H, y1 + f); yy++) for (let xx = Math.max(0, x0 - f); xx < Math.min(W, x1 + f); xx++)
+      h[yy * W + xx] = (xx >= x0 && xx < x1 && yy >= y0 && yy < y1) ? 0.2 : 0.68;   // pane recessed, frame raised
+  }
+  const c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); const img = g.createImageData(W, H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const L = h[y * W + Math.max(0, x - 1)], R = h[y * W + Math.min(W - 1, x + 1)], U = h[Math.max(0, y - 1) * W + x], D = h[Math.min(H - 1, y + 1) * W + x];
+    let nx = (L - R) * 6, ny = (D - U) * 6, nz = 1; const l = Math.hypot(nx, ny, nz); const q = (y * W + x) * 4;
+    img.data[q] = (nx / l * 0.5 + 0.5) * 255; img.data[q + 1] = (ny / l * 0.5 + 0.5) * 255; img.data[q + 2] = (nz / l * 0.5 + 0.5) * 255; img.data[q + 3] = 255;
+  }
+  g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
+}
 function facade(key, draw) {
   if (facadeCache[key]) return facadeCache[key];
-  winRects = []; const t = canvasTex(128, 136, draw, { repeat: 1 }); const rects = winRects; winRects = null;
+  winRects = []; allRects = []; const t = canvasTex(128, 136, draw, { repeat: 1 }); const rects = winRects; const every = allRects; winRects = null; allRects = null;
   const glowT = canvasTex(128, 136, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 128, 136); g.fillStyle = '#ffcf7a'; for (const [x, y, w, h] of rects) g.fillRect(x, y, w, h); }, { repeat: 1 });
-  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, emissiveMap: glowT, emissive: 0xffc070, emissiveIntensity: 0 });
+  const nm = reliefMap(every, key.length * 7 + key.charCodeAt(0)); nm.repeat.copy(t.repeat); nm.offset.copy(t.offset);
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, emissiveMap: glowT, emissive: 0xffc070, emissiveIntensity: 0, normalMap: nm, normalScale: new THREE.Vector2(0.9, 0.9) });
   NIGHT_MATS.push(m); return (facadeCache[key] = m);
 }
 function win(g, x, y, w, h, { frame = '#f4f1ea', glass = '#2c3e50', shutters = null, arch = false, cross = true } = {}) {
   if (winRects && Math.random() < 0.75) winRects.push([x, y + (arch ? w / 2 : 0), w, h - (arch ? w / 2 : 0)]);
+  if (allRects) allRects.push([x, y, w, h]);
   g.fillStyle = frame; g.fillRect(x - 4, y - 4, w + 8, h + 8);
   g.fillStyle = glass;
   if (arch) { g.beginPath(); g.moveTo(x, y + h); g.lineTo(x, y + w / 2); g.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0); g.lineTo(x + w, y + h); g.fill(); } else g.fillRect(x, y, w, h);
