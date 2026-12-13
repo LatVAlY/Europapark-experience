@@ -60,6 +60,9 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
         float cnN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(cnH(i), cnH(i + vec2(1, 0)), f.x), mix(cnH(i + vec2(0, 1)), cnH(i + vec2(1, 1)), f.x), f.y); }
         ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         { vec2 q = vCnW.xz; float k = clamp((length(vec2((q.x - 40.0) / 1.1, q.y + 10.0)) - 700.0) / 900.0, 0.0, 1.0); float f = clamp(k * 3.0, 0.0, 1.0);
+          { // lawns: broad patches of lusher and drier grass, and worn, sun-bleached spots, so the tiled texture never repeats visibly
+            float l = cnN(q / 28.0) * 0.55 + cnN(q / 9.0) * 0.3 + cnN(q / 3.3) * 0.15; float dry = smoothstep(0.66, 0.82, cnN(q / 45.0 + 3.1));
+            diffuseColor.rgb *= mix(vec3(0.78, 0.84, 0.74), vec3(1.1, 1.06, 0.9), l); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.35, 1.15, 0.6), dry * 0.5); }
           if (f > 0.0) { float n = cnN(q / 6.0) * 0.55 + cnN(q / 2.1) * 0.3 + cnN(q / 0.8) * 0.15; float clear = smoothstep(0.7, 0.8, cnN(q / 70.0 + 7.0));
             vec3 canopy = mix(vec3(0.018, 0.04, 0.026), vec3(0.06, 0.105, 0.055), smoothstep(0.3, 0.75, n));
             vec3 meadow = vec3(0.12, 0.18, 0.07) * (0.8 + n * 0.4);
