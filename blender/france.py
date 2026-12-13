@@ -1,3 +1,4 @@
+import math
 """The France area around the dome: Belle Epoque buildings with mansard roofs, a cobbled plaza and lamp posts.
 Generic period architecture modelled from reference photos of the area; no signs, logos or names.
 """
@@ -80,10 +81,19 @@ def building(pos, yaw, w, d, floors, mats, rnd):
     _mesh('glass', glass, mats['glass']); _mesh('iron', iron, mats['iron']); _mesh('roof', rb, mats['slate'])
 
 def lamp(p, mats):
-    bm = bmesh.new(); _box(bm, p + Vector((0, 0, 0.3)), (0.45, 0.45, 0.6))
-    bmesh.ops.create_cone(bm, cap_ends=True, segments=10, radius1=0.09, radius2=0.06, depth=3.6, matrix=Matrix.Translation(p + Vector((0, 0, 2.2))))
+    # cast-iron lamp standard: moulded base, slim shaft with collars, a tapered glass lantern under a domed cap and finial
+    bm = bmesh.new()
+    cone = lambda r1, r2, d, z, seg=12: bmesh.ops.create_cone(bm, cap_ends=True, segments=seg, radius1=r1, radius2=r2, depth=d, matrix=Matrix.Translation(p + Vector((0, 0, z))))
+    cone(0.26, 0.24, 0.1, 0.05); cone(0.2, 0.13, 0.35, 0.27); cone(0.13, 0.1, 0.2, 0.55); cone(0.08, 0.07, 3.1, 2.2)
+    cone(0.11, 0.11, 0.1, 3.8); cone(0.07, 0.16, 0.12, 3.92)
+    for k in range(4):   # lantern frame posts
+        a = k * math.pi / 2 + math.pi / 4
+        bmesh.ops.create_cube(bm, size=1.0, matrix=Matrix.Translation(p + Vector((math.cos(a) * 0.2, math.sin(a) * 0.2, 4.3))) @ Matrix.Diagonal((0.035, 0.035, 0.62, 1)))
+    cone(0.3, 0.05, 0.28, 4.75, 8); cone(0.22, 0.22, 0.05, 4.6, 8)
+    bmesh.ops.create_uvsphere(bm, u_segments=8, v_segments=6, radius=0.05, matrix=Matrix.Translation(p + Vector((0, 0, 4.95))))
     _mesh('lamppost', bm, mats['iron'])
-    g = bmesh.new(); _box(g, p + Vector((0, 0, 4.25)), (0.35, 0.35, 0.55)); _mesh('lantern', g, mats['lantern'])
+    g = bmesh.new(); bmesh.ops.create_cone(g, cap_ends=True, segments=8, radius1=0.12, radius2=0.19, depth=0.55, matrix=Matrix.Translation(p + Vector((0, 0, 4.3))))
+    _mesh('lantern', g, mats['lantern'])
 
 def build(center, R, assets, mat, keep_kd, seed=11, avoid=(), cam=None):
     rnd = random.Random(seed)
