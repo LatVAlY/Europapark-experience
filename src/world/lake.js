@@ -2,6 +2,7 @@
 // of sight is bent by that tilt and followed down to a lake bed whose depth comes from a formula, the bed is lit by a moving
 // net of focused sunlight and tinted by how much water the light crossed, and the sky and sun's glitter are mirrored on top.
 import * as THREE from 'three';
+import { LAMPS, N_LAMPS } from '../core/lamplight.js';
 
 const TOD = [
   { sky: 0x2f6fc4, hor: 0xbcd6ee, sun: [1.0, 0.96, 0.88], amb: 0.42 },
@@ -15,7 +16,7 @@ export const WATER = { tick(dt) { SH.uTime.value += dt; }, setDim(v) { SH.uDim.v
   setTod(i, sun) { const T = TOD[i]; SH.uSky.value.set(T.sky); SH.uHor.value.set(T.hor); SH.uSunCol.value.set(...T.sun); SH.uAmb.value = T.amb; SH.uSun.value.copy(i === 2 ? new THREE.Vector3(0.3, 0.8, -0.5) : sun).normalize(); } };
 // flat > 0: a channel or pool of that depth everywhere, with flow streaks running along the strip at `flow`
 export function waterMaterial({ flat = 0, flow = 0, center = [0, 0], r = 1 } = {}) {
-  const U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...SH, uCenter: { value: new THREE.Vector2(center[0], center[1]) }, uR: { value: r }, uFlat: { value: flat }, uFlow: { value: flow } };
+  const U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...SH, uCenter: { value: new THREE.Vector2(center[0], center[1]) }, uR: { value: r }, uFlat: { value: flat }, uFlow: { value: flow }, lpPos: LAMPS.pos, lpOn: LAMPS.on };
   return new THREE.ShaderMaterial({ uniforms: U, fog: true, side: flat > 0 ? THREE.DoubleSide : THREE.FrontSide,
     vertexShader: `
       varying vec3 vW; varying vec2 vUv;
@@ -24,7 +25,7 @@ export function waterMaterial({ flat = 0, flow = 0, center = [0, 0], r = 1 } = {
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform float uTime, uAmb, uR, uDim, uFlat, uFlow; uniform vec3 uSun, uSunCol, uSky, uHor; uniform vec2 uCenter; varying vec3 vW; varying vec2 vUv;
+      uniform vec3 lpPos[${N_LAMPS}]; uniform float lpOn; uniform float uTime, uAmb, uR, uDim, uFlat, uFlow; uniform vec3 uSun, uSunCol, uSky, uHor; uniform vec2 uCenter; varying vec3 vW; varying vec2 vUv;
       #include <common>
       #include <fog_pars_fragment>
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -57,6 +58,11 @@ export function waterMaterial({ flat = 0, flow = 0, center = [0, 0], r = 1 } = {
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
         float glit = pow(max(dot(Rf, uSun), 0.0), 380.0) * 6.0 + pow(max(dot(Rf, uSun), 0.0), 40.0) * 0.25;
         vec3 col = mix(under, skyc, fres) + uSunCol * glit * uDim * step(0.0, uSun.y + 0.2);
+        // at night the lamps along the shore are mirrored: the waves stretch each into a long, broken, shimmering streak
+        if (lpOn > 0.0) { vec3 lr = vec3(0.0);
+          for (int i = 0; i < ${N_LAMPS}; i++) { vec3 dl = lpPos[i] - vW; float dist = length(dl); float c = max(dot(Rf, dl / dist), 0.0);
+            lr += pow(c, 2500.0) / (1.0 + dist * dist * 0.0008); }
+          col += vec3(1.0, 0.72, 0.4) * min(lr, 1.5) * lpOn * 3.0; }
         // a thin line of foam where the water meets the stone rim
         float foam = (1.0 - smoothstep(0.05, 0.3, d0 + (vnoise(p * 1.5 + uTime * 0.4) - 0.5) * 0.18)) * 0.55; col = mix(col, vec3(0.9, 0.95, 0.95) * (uAmb + sunUp * 0.8), foam);
         if (uFlow > 0.0) { float st = vnoise(vec2(vUv.x * 7.0, vUv.y * 2.2 - uTime * uFlow)) * vnoise(vec2(vUv.x * 19.0 + 4.0, vUv.y * 5.0 - uTime * uFlow * 1.6)); col = mix(col, vec3(0.92, 0.97, 0.97) * (uAmb + sunUp * 0.8), smoothstep(0.34, 0.6, st) * 0.5 + (1.0 - smoothstep(0.0, 0.09, min(vUv.x, 1.0 - vUv.x))) * 0.35); }
