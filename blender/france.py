@@ -175,11 +175,22 @@ def bench(p, yaw, mats):
     for sx in (-0.8, 0.8): _box(iron, p + R @ Vector((sx, 0.05, 0.4)), (0.06, 0.6, 0.8), yaw)
     _mesh('bench_wood', wood, mats['wood']); _mesh('bench_iron', iron, mats['iron'])
 
+def fabric(m):
+    # a fine woven bump and a soft sheen at grazing angles, so clothes read as cloth rather than painted plastic
+    if m.get('fabric'): return m
+    nt = m.node_tree; p = next(n for n in nt.nodes if n.bl_idname == 'ShaderNodeBsdfPrincipled')
+    w = nt.nodes.new('ShaderNodeTexWave'); w.inputs['Scale'].default_value = 180.0; w.inputs['Distortion'].default_value = 2.0
+    nz = nt.nodes.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 60.0
+    mx = nt.nodes.new('ShaderNodeMath'); mx.operation = 'MULTIPLY'; nt.links.new(w.outputs['Fac'], mx.inputs[0]); nt.links.new(nz.outputs['Fac'], mx.inputs[1])
+    b = nt.nodes.new('ShaderNodeBump'); b.inputs['Strength'].default_value = 0.25; nt.links.new(mx.outputs[0], b.inputs['Height']); nt.links.new(b.outputs['Normal'], p.inputs['Normal'])
+    if 'Sheen Weight' in p.inputs: p.inputs['Sheen Weight'].default_value = 0.5
+    m['fabric'] = True; return m
+
 def person_protos(mat, rnd):
     """Twelve visitors, each one smooth body grown from a joint skeleton (Skin + Subdivision), then coloured by region:
     shoes, trousers or shorts, top, skin and hair. Kept in a hidden collection for instancing."""
     coll = bpy.data.collections.new('Visitors'); bpy.context.scene.collection.children.link(coll)
-    tops = [0xf2efe8, 0x2b3a55, 0xb0302c, 0x4a7a4c, 0xe3c35a, 0x7a8fb0, 0x222222, 0xd7a08a, 0x6b4c8a]
+    tops = [0xf2efe8, 0x2b3a55, 0xb0302c, 0x4a7a4c, 0xe3c35a, 0x7a8fb0, 0x222222, 0x2e8a8a, 0x6b4c8a, 0xd8572a]   # no skin-like tones, so nobody reads as shirtless
     bottoms = [0x2a3346, 0xd9cdb5, 0x3c3c3c, 0x6d7f95, 0x5a4636]
     skins = [0xf0c8a8, 0xe0ac86, 0xc68a5e, 0x8d5a3a]; hairs = [0x2a1a10, 0x5a3a1a, 0xc9a050, 0x111111, 0x8a8a8a]
     for v in range(12):
@@ -207,7 +218,7 @@ def person_protos(mat, rnd):
         for m in list(o.modifiers): bpy.ops.object.modifier_apply(modifier=m.name)
         top, bot = tops[rnd.randrange(len(tops))], bottoms[rnd.randrange(len(bottoms))]; skin = skins[rnd.randrange(len(skins))]; hair = hairs[rnd.randrange(len(hairs))]
         shorts = rnd.random() < 0.4; sleeves = rnd.random() < 0.5
-        for c in (0x1c1c1c, bot, top, skin, hair): o.data.materials.append(mat('cloth%x' % c, c, 0.8 if c != skin else 0.5))
+        for c in (0x1c1c1c, bot, top, skin, hair): o.data.materials.append(fabric(mat('cloth%x' % c, c, 0.8 if c != skin else 0.5)) if c in (bot, top) else mat('cloth%x' % c, c, 0.8 if c != skin else 0.5))
         for poly in o.data.polygons:  # colour by region: 0 shoes, 1 trousers or shorts, 2 top, 3 skin, 4 hair
             c = poly.center; z = c.z / h; arm = abs(c.x) > 0.17 and c.z > 0.8 * h
             if c.z < 0.12: k = 0
