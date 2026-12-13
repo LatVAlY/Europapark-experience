@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 
 const NOISE = /* glsl */`
-varying vec3 vWxPos;
+varying vec3 vWxPos; varying vec3 vWxN;
 float wxHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float wxNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(wxHash(i), wxHash(i + vec2(1, 0)), f.x), mix(wxHash(i + vec2(0, 1)), wxHash(i + vec2(1, 1)), f.x), f.y); }
@@ -18,12 +18,12 @@ function patch(mat, strength) {
   mat.onBeforeCompile = (sh, r) => {
     prev?.(sh, r);
     sh.uniforms.wxStrength = { value: strength };
-    sh.vertexShader = 'varying vec3 vWxPos;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+    sh.vertexShader = 'varying vec3 vWxPos; varying vec3 vWxN;\n' + sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
       { vec4 wxp = vec4(transformed, 1.0);
       #ifdef USE_INSTANCING
         wxp = instanceMatrix * wxp;
       #endif
-        vWxPos = (modelMatrix * wxp).xyz; }`);
+        vWxPos = (modelMatrix * wxp).xyz; vWxN = normalize(mat3(modelMatrix) * objectNormal); }`);
     sh.fragmentShader = 'uniform float wxStrength;\n' + NOISE + sh.fragmentShader
       .replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 P = vWxPos;
@@ -31,6 +31,8 @@ function patch(mat, strength) {
         float streak = smoothstep(0.5, 0.78, wxFbm(vec2((P.x + P.z) * 2.3, P.y * 0.05))) * (0.4 + 0.6 * wxNoise(vec2(P.x + P.z, 0.0) * 0.3)); // rain tracks
         float stain = wxFbm(P.xz * 0.045 + P.y * 0.02);                                                                         // broad patina
         float soot = smoothstep(0.62, 0.9, wxFbm(vec2(P.x - P.z, P.y) * 0.25));
+        float wall = 1.0 - smoothstep(0.55, 0.85, abs(vWxN.y));   // damp and streaks run on walls, not on floors and roofs
+        damp *= wall; streak *= wall;
         float dark = clamp((0.55 * damp + 0.42 * streak + 0.3 * soot) * wxStrength, 0.0, 0.75);
         diffuseColor.rgb *= (1.0 - dark) * (0.82 + 0.32 * stain);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.92, 0.95, 0.86), damp * 0.5 * wxStrength); }   // a green tinge where it stays wet`)

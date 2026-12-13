@@ -51,7 +51,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   }
   groundGeo.setAttribute('color', new THREE.BufferAttribute(gcol, 3));
   groundGeo.computeVertexNormals();
-  const groundMat = M.grass.clone(); groundMat.vertexColors = true;
+  const groundMat = M.grass.clone(); groundMat.vertexColors = true; groundMat.userData.noWeather = true;
   const ground = new THREE.Mesh(groundGeo, groundMat); ground.receiveShadow = true; ground.userData.keep = true; park.add(ground);
 
   // --- the Black Forest on the hills: thousands of dark firs in one instanced mesh, denser in patches
@@ -173,7 +173,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
 
   lake.userData.keep = true; jets.forEach((j) => { j.userData.keep = true; });
   bake(park, { vertexColorKey: VC_MAT });
-  return { group: park, tick: (dt, t) => tickers.forEach((f) => f(dt, t)), lake, lakeFx };
+  return { group: park, tick: (dt, t) => tickers.forEach((f) => f(dt, t)), lake, lakeFx, lampPos, groundMat };
 }
 
 // light shining through leaves: looking toward the sun, foliage glows with its own colour (set from main.js per time of day)

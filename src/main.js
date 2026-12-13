@@ -19,6 +19,7 @@ import { createWeather, WEATHER } from './world/weather.js';
 import { createAvatar } from './world/avatar.js';
 import { WATER } from './world/lake.js';
 import { weatherAll } from './core/weathering.js';
+import { lampPools, updateLamps, LAMPS } from './core/lamplight.js';
 import { FOLIAGE } from './world/park.js';
 import { loadCarModels } from './rides/carmodel.js';
 import { createNet } from './net/net.js';
@@ -63,7 +64,7 @@ async function boot() {
   const TOD = [
     { name: 'Day', elev: 50, az: 215, turb: 2.5, ray: 1.0, sunI: 3.4, hemiI: 0.8, exp: 0.7, fog: 0xa9c6e6, night: false },
     { name: 'Golden hour', elev: 6, az: 255, turb: 7, ray: 2.6, sunI: 2.4, hemiI: 0.62, exp: 0.55, fog: 0xe2b38a, night: false },
-    { name: 'Night', elev: -9, az: 250, turb: 1, ray: 0.3, sunI: 0, hemiI: 0.3, exp: 1.05, fog: 0x0e1630, night: true },
+    { name: 'Night', elev: -9, az: 250, turb: 1, ray: 0.3, sunI: 0, hemiI: 0.22, exp: 1.0, fog: 0x0e1630, night: true },
   ];
   const state = { tod: clamp(+(params.get('h') ?? 0), 0, 2), mode: 'loading', camMode: 0, ride: null, lookYaw: 0, lookPitch: 0, dark: 0, baseExp: 0.6 };
   let park;
@@ -71,7 +72,7 @@ async function boot() {
     state.tod = i; const T = TOD[i];
     const phi = (90 - T.elev) * DEG, th = T.az * DEG; sunDir.setFromSphericalCoords(1, phi, th);
     const u = sky.material.uniforms; u.sunPosition.value.copy(sunDir); u.turbidity.value = T.turb; u.rayleigh.value = T.ray; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.85;
-    sun.intensity = T.sunI; sun.color.set(i === 1 ? 0xffc890 : 0xfff4e6); hemi.intensity = T.hemiI; hemi.color.set(T.night ? 0x5a70b0 : 0xcfe3ff); moon.intensity = T.night ? 0.9 : 0;
+    sun.intensity = T.sunI; sun.color.set(i === 1 ? 0xffc890 : 0xfff4e6); hemi.intensity = T.hemiI; hemi.color.set(T.night ? 0x5a70b0 : 0xcfe3ff); moon.intensity = T.night ? 0.65 : 0;
     for (const m of NIGHT_MATS) m.emissiveIntensity = T.night ? 1.3 : i === 1 ? 0.15 : 0;
     for (const m of RIDE_LIGHTS) { m.emissiveIntensity = T.night ? 3 : i === 1 ? 0.6 : 0; if (m.userData.mesh) m.userData.mesh.visible = m.emissiveIntensity > 0; } // bulbs are hidden by day: unlit they read as black balls
     scene.fog.color.set(T.fog); state.baseExp = T.exp; state.night = T.night;
@@ -100,6 +101,7 @@ async function boot() {
   const flats = FLAT_RIDES.map((d) => new d.cls(d, scene));
   await progress('Planting trees and opening the shops…', 0.7);
   park = buildPark(scene, { rides, flats, quality, renderer, sunDir });
+  for (const m of [park.groundMat, M.paving, M.cobble, M.stone]) if (m) lampPools(m);   // warm pools under the lamps at night
   if (quality !== 'low') { // world-space weathering on everything built, but not on vehicles, riders, water or the ground
     const clean = new Set(); for (const r of [...rides, ...flats]) for (const c of r.cars || []) c.traverse((o) => clean.add(o));
     const skip = (o) => clean.has(o) || o.userData.noWeather || o === park.lake || /water|grass|sky|cloud|ground|lake/i.test(o.name || '');
@@ -130,6 +132,7 @@ async function boot() {
     console.log(`ride LOD: ${Math.round(before)} -> ${Math.round(after)} triangles when far, ${Math.round(performance.now() - t0)} ms`); } catch (e) { console.warn('ride LOD skipped', e); for (const r of rides) r.lodMeshes = []; }
   const audio = createAudio();
   weather = createWeather({ scene, sun, hemi, extras, post, audio });
+  applyTod(state.tod);   // the weather keeps its own copy of the light levels: hand it this time of day's, not the daytime defaults
   if (params.has('wx')) { weather.set(+params.get('wx')); const W = WEATHER[weather.state.i]; Object.assign(weather.state, { ov: W.ov, rain: W.rain, storm: W.storm, wet: W.rain > 0 ? 1 : 0 }); $('tWx').textContent = W.icon; }
 
   // ---- player
@@ -527,6 +530,7 @@ async function boot() {
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
     sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
     smallCull.update(camera);
+    if (state.night) { if (!(state.lampT = (state.lampT || 0) + dt) || state.lampT > 0.25) { state.lampT = 0; updateLamps(park.lampPos, camera.position); } LAMPS.on.value = 1; } else LAMPS.on.value = 0;
     $('keys').classList.toggle('hidden', mobile || state.mode !== 'walk' || state.keysOff || anyPanel());
     WATER.setDim(1 - 0.6 * weather.state.ov);
     extras.update(dt, camera); grass.update(dt, camera); weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.id === 'kassandra'))); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
@@ -574,7 +578,7 @@ async function boot() {
   if (params.has('name')) { $('pname').value = params.get('name'); state.joinNet(); }
   if (params.has('ride')) { const r = all.find((x) => x.id === params.get('ride')); if (r) { board(r); if (params.has('cam')) state.camMode = +params.get('cam'); if (params.has('at') && r.sim) { r.sim.s = +params.get('at'); r.sim.phase = 'run'; r.sim.departing = false; r.sim.v = +(params.get('v') ?? 10); hide('info'); } if (params.has('at') && !r.sim) { r.phase = +params.get('at'); hide('info'); } } }
   else if (params.has('walk')) { enterWalk(); if (params.has('x')) { player.pos.set(+params.get('x'), 1.7, +params.get('z')); player.yaw = +(params.get('yaw') ?? 0) * DEG; } }
-  window.__park = { THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player };
+  window.__park = { LAMPS, THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player };
   frame();
 }
 if (params.has('pad')) runPadPage(params.get('pad')); else boot().catch((e) => { console.error(e); $('note').textContent = 'Something went wrong: ' + e.message; });
