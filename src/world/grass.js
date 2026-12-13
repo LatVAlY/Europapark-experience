@@ -2,7 +2,7 @@
 // plazas, water or buildings). Blades sit at fixed, hashed world positions, so they don't swim as you walk.
 // The field is re-laid whenever you move a few metres, and blades shrink to nothing toward its edge.
 import * as THREE from 'three';
-import { grid, inPark } from './park.js';
+import { grid, inPark, inLake } from './park.js';
 
 const hash = (x, z, k) => { const s = Math.sin(x * 127.1 + z * 311.7 + k * 74.7) * 43758.5453; return s - Math.floor(s); };
 
@@ -32,7 +32,7 @@ export function createGrass(scene, quality) {
     let k = 0; const step = 1 / Math.sqrt(PER);
     for (let z = Math.floor((z0 - R) / step) * step; z < z0 + R && k < N; z += step) for (let x = Math.floor((x0 - R) / step) * step; x < x0 + R && k < N; x += step) {
       const px = x + hash(x, z, 1) * step, pz = z + hash(x, z, 2) * step; const d = Math.hypot(px - x0, pz - z0); if (d > R) continue;
-      const gv = grid.get(px, pz); if (gv >= 2 || !inPark(px, pz)) continue;
+      const gv = grid.get(px, pz); if (gv >= 2 || !inPark(px, pz) || inLake(px, pz, 2.5)) continue;   // never in the lake
       const h = (0.13 + hash(x, z, 3) * 0.2) * Math.min(1, (R - d) / (R * 0.25));
       q.setFromAxisAngle(Y, hash(x, z, 4) * 6.283); m.compose(P.set(px, 0, pz), q, S.set(1, h, 1)); im.setMatrixAt(k, m);
       c.setHSL(0.24 + hash(x, z, 5) * 0.07, 0.5 + hash(x, z, 6) * 0.2, 0.2 + hash(x, z, 7) * 0.08); im.setColorAt(k, c); k++;

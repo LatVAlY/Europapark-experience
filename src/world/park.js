@@ -73,6 +73,23 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   // stone rim
   const rim = []; for (let i = 0; i <= 96; i++) { const a = i / 96 * Math.PI * 2, rr = lakeR(a) + 2.5; rim.push(new THREE.Vector3(LAKE.c[0] + Math.cos(a) * rr, 0.15, LAKE.c[1] + Math.sin(a) * rr)); }
   const rimM = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim, true), 200, 0.6, 6, true), M.stone); rimM.scale.y = 0.6; park.add(rimM);
+  // reed beds and lily pads in patches along the inside of the rim: a natural margin instead of a clean pool edge
+  { const rr = rng(77), blades = [];
+    for (let k = 0; k < 14; k++) { const h = 1.1 + rr() * 1.3, w = 0.035, a = rr() * 6.28, d = rr() * 0.45, lean = (rr() - 0.5) * 0.35;
+      const g = new THREE.BufferGeometry(); const x0 = Math.cos(a) * d, z0 = Math.sin(a) * d, ox = Math.cos(a + 1.57) * w, oz = Math.sin(a + 1.57) * w;
+      g.setAttribute('position', new THREE.Float32BufferAttribute([x0 - ox, 0, z0 - oz, x0 + ox, 0, z0 + oz, x0 + lean * h, h, z0 + lean * h * 0.5], 3)); blades.push(g); }
+    const reedG = mergeGeometries(blades); reedG.computeVertexNormals();
+    const reedM = windMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide }), 0.06, TREE_WIND); reedM.userData.noWeather = true;
+    const padG = new THREE.CircleGeometry(0.42, 10, 0.3, Math.PI * 2 - 0.6); padG.rotateX(-Math.PI / 2);
+    const padM = new THREE.MeshStandardMaterial({ color: 0x3f6a2a, roughness: 0.55 }); padM.userData.noWeather = true;
+    const NR = 900, NP = 400, reeds = new THREE.InstancedMesh(reedG, reedM, NR), pads = new THREE.InstancedMesh(padG, padM, NP);
+    const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), c4 = new THREE.Color(), Y = new THREE.Vector3(0, 1, 0); let nr = 0, np = 0;
+    for (let i = 0; i < 4000 && (nr < NR || np < NP); i++) { const a = rr() * Math.PI * 2, patch = Math.sin(a * 7 + 1.3) + Math.sin(a * 13 + 4) * 0.6;
+      if (patch < 0.35) continue; const R = lakeR(a) + 2.0 - rr() * rr() * (rr() < 0.25 ? 9 : 2.2), x = LAKE.c[0] + Math.cos(a) * R, z = LAKE.c[1] + Math.sin(a) * R;
+      q4.setFromAxisAngle(Y, rr() * 6.28);
+      if (R < lakeR(a) - 1.2) { if (np < NP) { const sc = 0.6 + rr() * 0.8; m4.compose(new THREE.Vector3(x, -0.33, z), q4, new THREE.Vector3(sc, 1, sc)); pads.setMatrixAt(np, m4); pads.setColorAt(np++, c4.setHSL(0.24 + rr() * 0.05, 0.45, 0.2 + rr() * 0.08)); } }
+      else if (nr < NR) { const sc = 0.7 + rr() * 0.6; m4.compose(new THREE.Vector3(x, -0.45, z), q4, new THREE.Vector3(sc, sc, sc)); reeds.setMatrixAt(nr, m4); reeds.setColorAt(nr++, c4.setHSL(0.17 + rr() * 0.07, 0.4 + rr() * 0.15, 0.2 + rr() * 0.12)); } }
+    reeds.count = nr; pads.count = np; reeds.castShadow = true; for (const o of [reeds, pads]) { o.userData.keep = true; o.receiveShadow = true; park.add(o); } }
   // fountain jets in the lake
   const jetG = new THREE.ConeGeometry(0.7, 1, 10, 1, true); const jetM = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, roughness: 0.2 });
   const jets = []; for (let i = 0; i < 7; i++) { const j = new THREE.Mesh(jetG, jetM); const a = i / 7 * Math.PI * 2; j.position.set(LAKE.c[0] + Math.cos(a) * 22, 0, LAKE.c[1] + Math.sin(a) * 22); j.rotation.x = Math.PI; park.add(j); jets.push(j); }
