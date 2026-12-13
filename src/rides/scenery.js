@@ -2,7 +2,16 @@
 // Batavia's burning port, Blue Fire's gas plant.
 import * as THREE from 'three';
 import { M, col, glow } from '../core/mats.js';
-import { rng } from '../core/util.js';
+import { rng, canvasTex, noiseFill, boxWorldUV } from '../core/util.js';
+
+// show halls are clad in profiled metal panels: vertical seams every metre, a fine rib between, faint grime
+let _clad = null;
+const cladTex = () => _clad ??= canvasTex(256, 256, (g, w, h) => { noiseFill(g, w, h, '#d6d6d4', 0.08, 4, 61);
+  for (let x = 0; x < w; x += 64) { g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x, 0, 2, h); g.fillStyle = 'rgba(255,255,255,0.25)'; g.fillRect(x + 2, 0, 1, h);
+    for (let k = 16; k < 64; k += 16) { g.fillStyle = 'rgba(0,0,0,0.1)'; g.fillRect(x + k, 0, 1, h); } }
+  const r = rng(5); for (let i = 0; i < 40; i++) { const x = r() * w; g.fillStyle = `rgba(60,55,45,${0.04 + r() * 0.06})`; g.fillRect(x, r() * h * 0.5, 2 + r() * 5, h); } });
+const cladMats = {};
+const cladMat = (c) => cladMats[c] ??= new THREE.MeshStandardMaterial({ color: c, map: cladTex(), roughness: 0.6, metalness: 0.15, side: THREE.DoubleSide });
 import { fx } from '../world/fx.js';
 
 let _gridTex;
@@ -25,7 +34,7 @@ export function showBuildings(ride) {
     bb.expandByScalar(6); bb.min.y = 0; bb.max.y = Math.max(bb.max.y + (ride.def.track === 'suspended' ? 3 : 6), 12);
     (ride.showBoxes ??= []).push(bb.clone());
     const size = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
-    const mat = col(ride.def.showColor ?? 0x55504a, 0.9, 0, { side: THREE.DoubleSide });
+    const mat = cladMat(ride.def.showColor ?? 0x55504a);
     // walls with a tunnel portal wherever the track passes through them, instead of one solid box
     {
       const H = bb.max.y, hw = (ride.def.riverWidth ?? (ride.def.track === 'trough' ? 3 : 3.6)) / 2 + 1.3, hang = ride.def.track === 'suspended';
@@ -41,14 +50,14 @@ export function showBuildings(ride) {
         }
         was = ins; px = x; py = y; pz = z;
       }
-      const piece = (u0, u1, y0, y1, key) => { if (u1 - u0 < 0.05 || y1 - y0 < 0.05) return; const alongX = key[0] === 'z'; const w = new THREE.Mesh(new THREE.BoxGeometry(alongX ? u1 - u0 : 0.3, y1 - y0, alongX ? 0.3 : u1 - u0), mat);
+      const piece = (u0, u1, y0, y1, key) => { if (u1 - u0 < 0.05 || y1 - y0 < 0.05) return; const alongX = key[0] === 'z'; const w = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(alongX ? u1 - u0 : 0.3, y1 - y0, alongX ? 0.3 : u1 - u0)), mat);
         const fixed = key === 'x0' ? bb.min.x : key === 'x1' ? bb.max.x : key === 'z0' ? bb.min.z : bb.max.z; w.position.set(alongX ? (u0 + u1) / 2 : fixed, (y0 + y1) / 2 + 0.05, alongX ? fixed : (u0 + u1) / 2); w.castShadow = true; w.receiveShadow = true; ride.group.add(w); };
       for (const key of ['x0', 'x1', 'z0', 'z1']) {
         const a0 = key[0] === 'z' ? bb.min.x : bb.min.z, a1 = key[0] === 'z' ? bb.max.x : bb.max.z; const gs = gaps[key].sort((u, v) => u.u - v.u); let cur = a0;
         for (const g of gs) { const g0 = Math.max(cur, g.u - g.w), g1 = Math.min(a1, g.u + g.w); piece(cur, g0, 0, H, key); piece(g0, g1, 0, g.lo, key); piece(g0, g1, g.hi, H, key); cur = Math.max(cur, g1); }
         piece(cur, a1, 0, H, key);
       }
-      if (!openTop) { const roof = new THREE.Mesh(new THREE.BoxGeometry(size.x, 0.3, size.z), mat); roof.position.set(c.x, H, c.z); roof.castShadow = true; ride.group.add(roof); }
+      if (!openTop) { const roof = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(size.x, 0.3, size.z)), mat); roof.position.set(c.x, H, c.z); roof.castShadow = true; ride.group.add(roof); }
       ride._openTop = ride._openTop || openTop;
       const floor = new THREE.Mesh(new THREE.PlaneGeometry(size.x, size.z), mat); floor.rotation.x = -Math.PI / 2; floor.position.set(c.x, 0.06, c.z); floor.receiveShadow = true; ride.group.add(floor);
     }
