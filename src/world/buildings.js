@@ -38,6 +38,15 @@ function reliefMap(rects, seed, kind) {
   }
   g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
+let _apron = null;
+function apronMat() {   // ambient occlusion at the foot of the walls: darkest at the wall line, gone 1.5 m out
+  if (_apron) return _apron;
+  const t = canvasTex(64, 64, (g) => { const img = g.createImageData(64, 64);
+    for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) { const e = Math.min(x, 63 - x, y, 63 - y) / 7.5; const a = Math.max(0, 1 - Math.abs(e - 1)) ** 1.6 * (e < 1 ? 1 : 1);
+      const q = (y * 64 + x) * 4; img.data[q] = img.data[q + 1] = img.data[q + 2] = 0; img.data[q + 3] = (e > 1 ? 0.55 : a * 0.55) * 255 * (e > 1 ? 1 : 1); }
+    g.putImageData(img, 0, 0); }, { srgb: false });
+  return (_apron = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+}
 let _dormer = null;
 function dormerMat() {
   if (_dormer) return _dormer;
@@ -128,6 +137,9 @@ export function building(b, style, x, z, ry, r, { w = 10, d = 9, floors = 2 } = 
   const roofs = ROOF[style] || [0x884433]; const rm = roofMat(roofs[v % roofs.length]);
   const T = (lx, ly, lz, rr = 0, sx = 1, sy = 1, sz = 1) => { const c = Math.cos(ry), s = Math.sin(ry); return mtx(x + lx * c + lz * s, ly, z - lx * s + lz * c, ry + rr, sx, sy, sz); };
   b.add(scaledBox(w, h, d), fm, T(0, h / 2, 0));
+  // a stone plinth the walls stand on, and a soft dark apron on the ground where the building blocks the sky
+  b.add(scaledBox(w + 0.24, 0.55, d + 0.24), M.stone, T(0, 0.27, 0));
+  b.add(geo('apron', () => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; }), apronMat(), T(0, 0.03, 0, 0, w + 3.2, 1, d + 3.2));
   // door
   b.add(geo('door', () => new THREE.BoxGeometry(1.4, 2.4, 0.2)), M.darkWood, T(0, 1.2, d / 2 + 0.05));
   switch (style) {
