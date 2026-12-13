@@ -38,6 +38,14 @@ function reliefMap(rects, seed, kind) {
   }
   g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
+let _dormer = null;
+function dormerMat() {
+  if (_dormer) return _dormer;
+  const t = canvasTex(64, 76, (g) => { g.fillStyle = '#efe6d2'; g.fillRect(0, 0, 64, 76); g.fillStyle = '#faf7f0'; g.fillRect(12, 10, 40, 56); g.fillStyle = '#2b3a48'; g.fillRect(17, 15, 30, 46);
+    const gr = g.createLinearGradient(17, 15, 47, 61); gr.addColorStop(0, 'rgba(255,255,255,0.3)'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(17, 15, 30, 46); g.fillStyle = '#faf7f0'; g.fillRect(30, 15, 4, 46); g.fillRect(17, 36, 30, 3); });
+  const r = canvasTex(64, 76, (g) => { g.fillStyle = 'rgb(0,217,0)'; g.fillRect(0, 0, 64, 76); g.fillStyle = 'rgb(0,14,0)'; g.fillRect(17, 15, 30, 46); }, { srgb: false });
+  return (_dormer = new THREE.MeshStandardMaterial({ map: t, roughness: 1, roughnessMap: r }));
+}
 function facade(key, draw, kind) {
   if (facadeCache[key]) return facadeCache[key];
   winRects = []; allRects = []; const t = canvasTex(128, 136, draw, { repeat: 1 }); const rects = winRects; const every = allRects; winRects = null; allRects = null;
@@ -141,7 +149,9 @@ export function building(b, style, x, z, ry, r, { w = 10, d = 9, floors = 2 } = 
     }
     case 'french': { // mansard roof
       b.add(geo('mans', () => { const g = new THREE.CylinderGeometry(0.62, 0.72, 1, 4, 1); g.rotateY(Math.PI / 4); return g; }), rm, T(0, h + 1.6, 0, 0, w * 1.0, 3.2, d * 1.0));
-      b.add(geo('dorm', () => new THREE.BoxGeometry(1.2, 1.4, 1)), M.white, T(-w / 4, h + 1.8, d / 2 - 0.6)); b.add(geo('dorm', () => new THREE.BoxGeometry(1.2, 1.4, 1)), M.white, T(w / 4, h + 1.8, d / 2 - 0.6));
+      // dormers: a cream cheek with a white-framed window, under a little pitched cap of the roof's slate
+      for (const dx of [-w / 4, w / 4]) { b.add(geo('dorm', () => new THREE.BoxGeometry(1.2, 1.4, 1)), dormerMat(), T(dx, h + 1.8, d / 2 - 0.6));
+        b.add(geo('dormCap', () => { const g = new THREE.CylinderGeometry(0.01, 0.95, 0.7, 4, 1); g.rotateY(Math.PI / 4); g.scale(1, 1, 0.85); return g; }), rm, T(dx, h + 2.85, d / 2 - 0.6)); }
       break;
     }
     case 'greek': {
