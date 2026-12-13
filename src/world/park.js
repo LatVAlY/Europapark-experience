@@ -300,10 +300,22 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
     new THREE.BoxGeometry(0.09, 0.06, 0.22).translate(0, -0.85, 0.05).toNonIndexed()]);
   const armG = mergeGeometries([lathe([[0.001, 0.02], [0.058, 0], [0.05, -0.28], [0.042, -0.32], [0.038, -0.55], [0.001, -0.58]], 7).toNonIndexed(),
     new THREE.SphereGeometry(0.045, 6, 4).translate(0, -0.6, 0.01).toNonIndexed()]);
-  const headG = new THREE.SphereGeometry(0.115, 10, 8); headG.scale(0.92, 1.12, 1.0); const hairG = new THREE.SphereGeometry(0.14, 8, 4, 0, Math.PI * 2, 0, Math.PI * 0.55);
+  const headG = new THREE.SphereGeometry(0.115, 10, 8); headG.scale(0.92, 1.12, 1.0); const hairG = new THREE.SphereGeometry(0.128, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.6); hairG.scale(0.95, 1.12, 1.06);
   const balloonG = new THREE.SphereGeometry(0.28, 10, 8); balloonG.scale(1, 1.2, 1); const stringG = new THREE.CylinderGeometry(0.005, 0.005, 1.1, 3); stringG.translate(0, 0.55, 0);
   const mk = (g, rough = 0.8) => new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: rough }), N);
-  const torso = mk(torsoG), head = mk(headG), hair = mk(hairG, 0.9), legL = mk(legG, 0.9), legR = mk(legG, 0.9), armL = mk(armG), armR = mk(armG);
+  const torso = mk(torsoG);
+  // clothes: a dark belt line at the waist, striped tops on some guests, a printed chest panel on others, and soft fabric folds
+  torso.material.onBeforeCompile = (sh) => {
+    sh.vertexShader = 'varying vec3 vTp; varying float vTs;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+      vTp = position; vTs = fract(sin(dot(vec2(instanceMatrix[3][0], instanceMatrix[3][2]), vec2(12.9898, 78.233))) * 43758.5453);`);
+    sh.fragmentShader = 'varying vec3 vTp; varying float vTs;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { float y = vTp.y; float belt = 1.0 - smoothstep(0.9, 0.93, y);
+        float stripes = vTs > 0.78 ? mix(1.0, 0.62, step(0.5, fract(y * 13.0))) : 1.0;
+        float print = (vTs > 0.55 && vTs < 0.7 && vTp.z > 0.05 && abs(vTp.x) < 0.09 && y > 1.15 && y < 1.36) ? 1.0 : 0.0;
+        float folds = 0.92 + 0.08 * sin(vTp.x * 40.0 + y * 9.0) * sin(y * 23.0);
+        diffuseColor.rgb *= stripes * folds; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.9, 0.85), print * 0.85);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.06, 0.05), belt * 0.85); }`); };
+  const head = mk(headG), hair = mk(hairG, 0.9), legL = mk(legG, 0.9), legR = mk(legG, 0.9), armL = mk(armG), armR = mk(armG);
   const balloon = mk(balloonG, 0.25), string = new THREE.InstancedMesh(stringG, new THREE.MeshBasicMaterial({ color: 0xeeeeee }), N);
   const umbG = new THREE.ConeGeometry(0.62, 0.24, 10, 1, true); const umbS = new THREE.CylinderGeometry(0.012, 0.012, 0.85, 4); umbS.translate(0, -0.45, 0);
   const umb = new THREE.InstancedMesh(umbG, new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide }), N), umbStick = new THREE.InstancedMesh(umbS, new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.4 }), N);
