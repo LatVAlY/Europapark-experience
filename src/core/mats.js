@@ -49,7 +49,11 @@ export const tex = {
     for (let i = 0; i < 26; i++) { const x = r() * w; g.strokeStyle = `rgba(30,22,15,${0.35 + r() * 0.35})`; g.lineWidth = 1 + r() * 1.5; g.beginPath(); g.moveTo(x, 0); for (let y = 0; y <= h; y += 16) g.lineTo(x + (r() - 0.5) * 4, y); g.stroke(); }
     for (let i = 0; i < 8; i++) { g.fillStyle = `rgba(150,160,110,${0.15 + r() * 0.2})`; g.beginPath(); g.ellipse(r() * w, r() * h, 3 + r() * 6, 2 + r() * 8, 0, 0, 7); g.fill(); } })),
   rock: () => once('rock', () => canvasTex(256, 256, (g, w, h) => noiseFill(g, w, h, '#8b8478', 0.35, 2, 17))),
-  lava: () => once('lava', () => canvasTex(256, 256, (g, w, h) => noiseFill(g, w, h, '#3a3533', 0.3, 3, 19))),
+  // Icelandic lava: grey-brown basalt with dark cracks, rust staining and thick patches of moss
+  lava: () => once('lava', () => canvasTex(256, 256, (g, w, h) => { noiseFill(g, w, h, '#857c72', 0.3, 3, 19); const r = rng(23);
+    for (let i = 0; i < 70; i++) { g.strokeStyle = `rgba(15,12,10,${0.3 + r() * 0.4})`; g.lineWidth = 1 + r() * 2; g.beginPath(); let x = r() * w, y = r() * h; g.moveTo(x, y); for (let k = 0; k < 4; k++) { x += (r() - 0.5) * 30; y += (r() - 0.5) * 30; g.lineTo(x, y); } g.stroke(); }
+    for (let i = 0; i < 26; i++) { g.fillStyle = `rgba(${90 + r() * 40},${120 + r() * 40},${50 + r() * 20},${0.35 + r() * 0.3})`; g.beginPath(); g.ellipse(r() * w, r() * h, 6 + r() * 22, 4 + r() * 14, r() * 3, 0, 7); g.fill(); }
+    for (let i = 0; i < 12; i++) { g.fillStyle = `rgba(120,60,30,${0.12 + r() * 0.12})`; g.beginPath(); g.ellipse(r() * w, r() * h, 8 + r() * 16, 6 + r() * 10, 0, 0, 7); g.fill(); } })),
 };
 
 export const M = {};

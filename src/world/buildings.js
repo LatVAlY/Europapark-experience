@@ -236,8 +236,12 @@ export function castle(parent, x, z, ry = 0, s = 1, roofC = 0x4d5866) {
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); parent.add(g); return g;
 }
 export function mountain(parent, x, z, h, rad, mat, seed = 1, snow = false) {
-  const geo = new THREE.ConeGeometry(rad, h, 14, 8); const p = geo.attributes.position; const r = rng(seed);
-  for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > h / 2 - 0.01) continue; const k = 1 + (r() - 0.5) * 0.35; p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); p.setY(i, y + (r() - 0.5) * h * 0.04); }
+  // finer cone carved by erosion: radial gullies running down from the summit, a broken skyline and a lumpy foot
+  const geo = new THREE.ConeGeometry(rad, h, 40, 18); const p = geo.attributes.position; const r = rng(seed), ph = r() * 6;
+  for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > h / 2 - 0.01) continue; const x = p.getX(i), z = p.getZ(i), a = Math.atan2(z, x), t = 0.5 - y / h;
+    const gully = 1 - 0.07 * Math.pow(Math.abs(Math.sin(a * 6 + ph + t * 1.5)), 0.6) * t, k = gully * (1 + 0.1 * Math.sin(a * 3 + ph) + 0.06 * Math.sin(a * 11 + y * 0.3) + (r() - 0.5) * 0.06);
+    p.setX(i, x * k); p.setZ(i, z * k); p.setY(i, y + (Math.sin(a * 5 + ph) * 0.03 + (r() - 0.5) * 0.02) * h * (1 - t * 0.5)); }
+  geo.attributes.uv.array.forEach((v, i, arr) => { arr[i] = v * 4; });
   geo.computeVertexNormals();
   const m = new THREE.Mesh(geo, mat); m.position.set(x, h / 2 - 0.5, z); m.castShadow = true; m.receiveShadow = true; parent.add(m);
   if (snow) { const cap = new THREE.Mesh(new THREE.ConeGeometry(rad * 0.28, h * 0.28, 14), col(0xf8fbff, 0.6)); cap.position.set(x, h - h * 0.14 - 0.4, z); parent.add(cap); }
