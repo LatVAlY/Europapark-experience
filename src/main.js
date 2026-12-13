@@ -18,6 +18,7 @@ import { buildEntrances } from './world/queues.js';
 import { createWeather, WEATHER } from './world/weather.js';
 import { createAvatar } from './world/avatar.js';
 import { WATER } from './world/lake.js';
+import { weatherAll } from './core/weathering.js';
 import { loadCarModels } from './rides/carmodel.js';
 import { createNet } from './net/net.js';
 import { runPadPage } from './net/padpage.js';
@@ -97,6 +98,11 @@ async function boot() {
   const flats = FLAT_RIDES.map((d) => new d.cls(d, scene));
   await progress('Planting trees and opening the shops…', 0.7);
   park = buildPark(scene, { rides, flats, quality, renderer, sunDir });
+  if (quality !== 'low') { // world-space weathering on everything built, but not on vehicles, riders, water or the ground
+    const clean = new Set(); for (const r of [...rides, ...flats]) for (const c of r.cars || []) c.traverse((o) => clean.add(o));
+    const skip = (o) => clean.has(o) || o.userData.noWeather || o === park.lake || /water|grass|sky|cloud|ground|lake/i.test(o.name || '');
+    weatherAll(park.group, skip); for (const r of [...rides, ...flats]) weatherAll(r.group, skip, 0.8);
+  }
   const grass = createGrass(scene, quality);
   applyTod(state.tod);
   await progress('Calling the guests in…', 0.9);
