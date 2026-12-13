@@ -198,6 +198,26 @@ function windMat(base, amp, uT, leafy = true) { // gentle per-tree sway in the v
   return base;
 }
 const TREE_WIND = { value: 0 };
+// procedural foliage breakup in each crown's own space: many small leaf clumps with dark gaps between them, plus a crown
+// that darkens toward its underside and core (self-shadowing), so a smooth blob reads as a mass of leaves
+function leafClumps(mat, freq) {
+  const prev = mat.onBeforeCompile;
+  mat.onBeforeCompile = (sh, r) => {
+    prev?.(sh, r);
+    sh.vertexShader = 'varying vec3 vLcP;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n  vLcP = position;');
+    sh.fragmentShader = `varying vec3 vLcP;
+      float lcH(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+      float lcN(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(mix(lcH(i), lcH(i + vec3(1,0,0)), f.x), mix(lcH(i + vec3(0,1,0)), lcH(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(lcH(i + vec3(0,0,1)), lcH(i + vec3(1,0,1)), f.x), mix(lcH(i + vec3(0,1,1)), lcH(i + vec3(1,1,1)), f.x), f.y), f.z); }
+      ` + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      { vec3 q = vLcP * ${freq.toFixed(1)}; float n = lcN(q) * 0.6 + lcN(q * 2.3) * 0.3 + lcN(q * 5.1) * 0.1;
+        float clump = smoothstep(0.28, 0.72, n);
+        float ao = mix(0.55, 1.0, smoothstep(-0.7, 0.7, vLcP.y)) * mix(0.75, 1.0, smoothstep(0.55, 0.95, length(vLcP)));
+        diffuseColor.rgb *= mix(0.45, 1.2, clump) * ao; }`);
+  };
+  const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|lc' + freq; mat.needsUpdate = true;
+}
 function instTrees(parent, trees, tickers) {
   const r0 = rng(5);
   const trunkG = new THREE.CylinderGeometry(0.22, 0.42, 1, 7); trunkG.translate(0, 0.5, 0);
@@ -212,6 +232,7 @@ function instTrees(parent, trees, tickers) {
     tierG.translate(0, 0.5, 0); tierG.computeVertexNormals(); }
   const leafM = windMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), 0.035, TREE_WIND);
   const firM = windMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, side: THREE.DoubleSide }), 0.02, TREE_WIND);
+  leafClumps(leafM, 7.0); leafClumps(firM, 11.0);
   const m = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
   // trees are grouped into 170 m map cells, each its own instanced batch, so whole cells outside the view
   // (or outside the sun's shadow area) are skipped instead of drawing every tree in the park every frame
