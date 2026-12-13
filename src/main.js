@@ -81,7 +81,7 @@ async function boot() {
     const tmp = new THREE.Scene(); const sk = new Sky(); sk.scale.setScalar(10000); sk.material.uniforms.sunPosition.value.copy(T.night ? new THREE.Vector3(0, 0.05, -1) : sunDir); sk.material.uniforms.turbidity.value = T.turb; sk.material.uniforms.rayleigh.value = T.ray; tmp.add(sk);
     envRT = pmrem.fromScene(tmp); scene.environment = envRT.texture; scene.environmentIntensity = T.night ? 0.08 : i === 1 ? 0.6 : 1;
     FOLIAGE.sun.value.copy(T.night ? new THREE.Vector3(0, -1, 0) : sunDir); FOLIAGE.light.value.set(T.night ? 0x000000 : i === 1 ? 0xffb070 : 0xfff0c8).multiplyScalar(T.night ? 0 : 0.8);
-    if (park) { park.group.userData.globes.material.emissiveIntensity = T.night ? 4 : 0.3; park.lakeFx.setTod(i, sunDir); }
+    if (park) { park.group.userData.globes.material.emissiveIntensity = T.night ? 1.6 : 0.3; park.group.userData.globes.material.emissive?.setHex(0xffc27a); /* warm globes, not blown-out squares */ park.lakeFx.setTod(i, sunDir); }
     if (nightStars) nightStars.visible = T.night;
     post?.setLook(i); extras.setTod(i, sunDir);
     { const U = extras.clouds.material.uniforms; weather?.setBase({ sun: T.sunI, hemi: T.hemiI, env: scene.environmentIntensity, fog: new THREE.Color(T.fog), cover: U.uCover.value, lit: U.uLit.value.clone(), shade: U.uShade.value.clone(), opacity: U.uOpacity.value, night: !!T.night }); }
@@ -90,7 +90,10 @@ async function boot() {
   }
   let nightStars = null;
   { const pos = []; for (let i = 0; i < 2500; i++) { const u = Math.random() * 0.9 + 0.1, a = Math.random() * Math.PI * 2, r = 5000; pos.push(Math.cos(a) * Math.sqrt(1 - u * u) * r, u * r, Math.sin(a) * Math.sqrt(1 - u * u) * r); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); nightStars = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 2.2, sizeAttenuation: false, fog: false, transparent: true, opacity: 0.85 })); nightStars.visible = false; scene.add(nightStars); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); { const cl = []; for (let i = 0; i < pos.length / 3; i++) { const b = Math.pow(Math.random(), 3) * 0.9 + 0.1, t = Math.random(); cl.push(b * (t < 0.2 ? 0.8 : 1), b * 0.95, b * (t > 0.8 ? 0.75 : 1)); } g.setAttribute('color', new THREE.Float32BufferAttribute(cl, 3)); }
+    // round, soft points with a falloff of real star brightnesses: a few bright ones, a dust of faint ones
+    const dot = document.createElement('canvas'); dot.width = dot.height = 32; { const c2 = dot.getContext('2d'), gr = c2.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c2.fillStyle = gr; c2.fillRect(0, 0, 32, 32); }
+    nightStars = new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, map: new THREE.CanvasTexture(dot), size: 3.2, sizeAttenuation: false, fog: false, transparent: true, depthWrite: false, opacity: 0.9 })); nightStars.visible = false; scene.add(nightStars); }
   applyTod(state.tod);
   fx.init(scene);
 
