@@ -94,3 +94,42 @@ def cloud_layer(center, base=900.0, top=1500.0, span=9000.0, seed=0.0):
     den = N.new('ShaderNodeMath'); den.operation = 'MULTIPLY'; den.inputs[1].default_value = 0.03; L.new(cl.outputs[0], den.inputs[0])
     L.new(den.outputs[0], pv.inputs['Density']); L.new(pv.outputs['Volume'], N['Material Output'].inputs['Volume'])
     o.data.materials.append(m); return o
+
+def weather_all(objects, strength=1.0):
+    """World-space weathering for Cycles, as in the game: damp rising up walls, rain streaks running down, soot patches and
+    a broad patina. Inserted in front of each material's base colour, only on near-vertical faces."""
+    done = set()
+    for o in objects:
+        if o.type != 'MESH': continue
+        for slot in o.material_slots:
+            m = slot.material
+            if not m or m.name in done or not m.use_nodes or m.name.startswith(('car_', 'skin', 'hair', 'cloth', 'shirt', 'pants', 'proc_grass', 'pool', 'foam', 'droplets', 'mist', 'haze', 'clouds', 'mirror', 'window', 'lantern', 'dome')): continue
+            nt = m.node_tree; N = nt.nodes; L = nt.links; p = next((n for n in N if n.bl_idname == 'ShaderNodeBsdfPrincipled'), None)
+            if not p: continue
+            done.add(m.name); bc = p.inputs['Base Color']
+            src = bc.links[0].from_socket if bc.is_linked else None
+            base = N.new('ShaderNodeRGB'); base.outputs[0].default_value = bc.default_value
+            gp = N.new('ShaderNodeNewGeometry'); sep = N.new('ShaderNodeSeparateXYZ'); L.new(gp.outputs['Position'], sep.inputs['Vector'])
+            nsep = N.new('ShaderNodeSeparateXYZ'); L.new(gp.outputs['Normal'], nsep.inputs['Vector'])
+            absn = N.new('ShaderNodeMath'); absn.operation = 'ABSOLUTE'; L.new(nsep.outputs['Z'], absn.inputs[0])
+            wall = N.new('ShaderNodeMapRange'); wall.inputs['From Min'].default_value = 0.55; wall.inputs['From Max'].default_value = 0.85; wall.inputs['To Min'].default_value = 1; wall.inputs['To Max'].default_value = 0; L.new(absn.outputs[0], wall.inputs['Value'])
+            dn = N.new('ShaderNodeTexNoise'); dn.inputs['Scale'].default_value = 0.35; L.new(gp.outputs['Position'], dn.inputs['Vector'])
+            dh = N.new('ShaderNodeMath'); dh.operation = 'MULTIPLY_ADD'; dh.inputs[1].default_value = 2.0; dh.inputs[2].default_value = 1.6; L.new(dn.outputs['Fac'], dh.inputs[0])
+            damp = N.new('ShaderNodeMapRange'); damp.inputs['To Min'].default_value = 1; damp.inputs['To Max'].default_value = 0; L.new(sep.outputs['Z'], damp.inputs['Value']); L.new(dh.outputs[0], damp.inputs['From Max'])
+            sm = N.new('ShaderNodeMapping'); sm.inputs['Scale'].default_value = (2.3, 2.3, 0.05); L.new(gp.outputs['Position'], sm.inputs['Vector'])
+            sn = N.new('ShaderNodeTexNoise'); sn.inputs['Scale'].default_value = 1.0; sn.inputs['Detail'].default_value = 5; L.new(sm.outputs['Vector'], sn.inputs['Vector'])
+            streak = N.new('ShaderNodeMapRange'); streak.inputs['From Min'].default_value = 0.5; streak.inputs['From Max'].default_value = 0.75; L.new(sn.outputs['Fac'], streak.inputs['Value'])
+            pn = N.new('ShaderNodeTexNoise'); pn.inputs['Scale'].default_value = 0.05; pn.inputs['Detail'].default_value = 3; L.new(gp.outputs['Position'], pn.inputs['Vector'])
+            # darkness = (0.5 damp + 0.35 streak) * wall, plus patina from the broad noise
+            a1 = N.new('ShaderNodeMath'); a1.operation = 'MULTIPLY'; a1.inputs[1].default_value = 0.5 * strength; L.new(damp.outputs['Result'], a1.inputs[0])
+            a2 = N.new('ShaderNodeMath'); a2.operation = 'MULTIPLY_ADD'; a2.inputs[1].default_value = 0.35 * strength; L.new(streak.outputs['Result'], a2.inputs[0]); L.new(a1.outputs[0], a2.inputs[2])
+            a3 = N.new('ShaderNodeMath'); a3.operation = 'MULTIPLY'; L.new(a2.outputs[0], a3.inputs[0]); L.new(wall.outputs['Result'], a3.inputs[1])
+            mix = N.new('ShaderNodeMix'); mix.data_type = 'RGBA'; mix.blend_type = 'MULTIPLY'; mix.inputs['B'].default_value = (0.32, 0.31, 0.26, 1)
+            L.new(a3.outputs[0], mix.inputs['Factor'])
+            if src: L.new(src, mix.inputs['A'])
+            else: L.new(base.outputs[0], mix.inputs['A'])
+            pat = N.new('ShaderNodeMix'); pat.data_type = 'RGBA'; pat.blend_type = 'MULTIPLY'; pat.inputs['B'].default_value = (0.78, 0.76, 0.7, 1)
+            pr = N.new('ShaderNodeMapRange'); pr.inputs['From Min'].default_value = 0.4; pr.inputs['From Max'].default_value = 0.65; pr.inputs['To Max'].default_value = 0.6 * strength; L.new(pn.outputs['Fac'], pr.inputs['Value'])
+            L.new(pr.outputs['Result'], pat.inputs['Factor']); L.new(mix.outputs['Result'], pat.inputs['A'])
+            L.new(pat.outputs['Result'], bc)
+    return len(done)

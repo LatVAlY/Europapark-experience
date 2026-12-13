@@ -548,6 +548,7 @@ import procedural; procedural.cloud_layer(PARK)
 forest(PARK, 2400, 60000 if PREVIEW else 140000, (keep, 9), clear=(cam.location, 110 if VIEW in ('low', 'iceland', 'bluefire', 'euromir', 'greece') else 0))
 
 T('forest done')
+print('weathered materials:', procedural.weather_all([o for o in scene.objects]))
 # ---------- render
 r = scene.render; r.engine = 'CYCLES'; r.resolution_x, r.resolution_y = (960, 540) if PREVIEW else (1920, 1080); r.filepath = OUT
 cy = scene.cycles; cy.samples = 48 if PREVIEW else 256; cy.use_denoising = True; cy.max_bounces = 6; cy.volume_bounces = 3; cy.volume_step_rate = 4.0
