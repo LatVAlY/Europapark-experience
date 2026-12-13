@@ -33,7 +33,7 @@ export function rider(r = R) {
   const mo = new THREE.Mesh(g.mouth, MOUTH); mo.position.set(0, 0.835, -0.115); p.add(mo);
   const arms = [];
   for (const sx of [-1, 1]) {
-    const piv = new THREE.Group(); piv.position.set(0.24 * sx, 0.66, 0); const a = new THREE.Mesh(g.arm, sm); a.position.y = -0.24; piv.add(a);
+    const piv = new THREE.Group(); piv.position.set(0.195 * sx, 0.6, 0); const a = new THREE.Mesh(g.arm, sm); a.position.y = -0.24; piv.add(a);
     piv.rotation.x = -0.9; piv.rotation.z = 0.15 * sx; p.add(piv); arms.push(piv); piv.userData.arm = true;
     const up = new THREE.Group(); up.position.copy(piv.position); up.rotation.set(-2.85, 0, 0.25 * sx); const a2 = new THREE.Mesh(g.arm, sm); a2.position.y = -0.24; up.add(a2); up.userData.armUp = true; up.visible = false; p.add(up);
     const l = new THREE.Mesh(g.leg, pm); l.position.set(0.1 * sx, 0.12, -0.25); l.rotation.x = Math.PI / 2; p.add(l);
