@@ -132,6 +132,8 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   for (const a of AREAS) {
     const plG = new THREE.CircleGeometry(22, 40); { const uv = plG.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 11, uv.getY(i) * 11); }   // one tile per 4 m: real-size slabs, not 5 m ones
     const pl = new THREE.Mesh(plG, ['italian', 'croatian', 'french', 'english'].includes(a.style) ? M.cobble : M.paving); pl.rotation.x = -Math.PI / 2; pl.position.set(a.c[0], 0.08, a.c[1]); pl.receiveShadow = true; park.add(pl);
+    // a granite kerb ring where the paving meets the lawn, slightly proud of both
+    { const kerb = new THREE.Mesh(new THREE.TorusGeometry(22.05, 0.22, 5, 96), FOUNTAIN_STONE.default); kerb.rotation.x = -Math.PI / 2; kerb.scale.set(1, 1, 0.55); kerb.position.set(a.c[0], 0.1, a.c[1]); kerb.receiveShadow = true; park.add(kerb); }
     grid.mark(a.c[0], a.c[1], 24, 2);
   }
 
