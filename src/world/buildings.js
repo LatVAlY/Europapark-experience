@@ -43,7 +43,9 @@ function facade(key, draw, kind) {
   winRects = []; allRects = []; const t = canvasTex(128, 136, draw, { repeat: 1 }); const rects = winRects; const every = allRects; winRects = null; allRects = null;
   const glowT = canvasTex(128, 136, (g) => { g.fillStyle = '#000'; g.fillRect(0, 0, 128, 136); g.fillStyle = '#ffcf7a'; for (const [x, y, w, h] of rects) g.fillRect(x, y, w, h); }, { repeat: 1 });
   const nm = reliefMap(every, key.length * 7 + key.charCodeAt(0), kind); nm.repeat.copy(t.repeat); nm.offset.copy(t.offset);
-  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, emissiveMap: glowT, emissive: 0xffc070, emissiveIntensity: 0, normalMap: nm, normalScale: new THREE.Vector2(0.9, 0.9) });
+  // window glass is smooth and mirrors the sky and the street (roughness map: walls matte, panes polished)
+  const roughT = canvasTex(128, 136, (g) => { g.fillStyle = 'rgb(0,217,0)'; g.fillRect(0, 0, 128, 136); g.fillStyle = 'rgb(0,14,0)'; for (const [x, y, w, h] of every) g.fillRect(x, y, w, h); }, { repeat: 1, srgb: false });
+  const m = new THREE.MeshStandardMaterial({ map: t, roughness: 1, roughnessMap: roughT, emissiveMap: glowT, emissive: 0xffc070, emissiveIntensity: 0, normalMap: nm, normalScale: new THREE.Vector2(0.9, 0.9) });
   NIGHT_MATS.push(m); return (facadeCache[key] = m);
 }
 function win(g, x, y, w, h, { frame = '#f4f1ea', glass = '#2c3e50', shutters = null, arch = false, cross = true } = {}) {
