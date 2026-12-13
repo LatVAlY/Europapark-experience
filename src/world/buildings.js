@@ -148,6 +148,11 @@ export function building(b, style, x, z, ry, r, { w = 10, d = 9, floors = 2 } = 
       const ov = style === 'swiss' || style === 'austrian' ? 1.6 : 0.6;
       const rg = prism(w + ov * 2, w * pitch, d + ov * 2);
       b.add(rg, rm, T(0, h, 0));
+      // eaves: a fascia board gives the roof edge its thickness, with a zinc gutter along it and a downpipe at one corner
+      { const ex = w / 2 + ov, L = d + ov * 2, trim = style === 'grimm' || style === 'adventure' || style === 'swiss' || style === 'austrian' ? M.darkWood : M.white;
+        for (const sx of [-1, 1]) { b.add(geo('fascia', () => new THREE.BoxGeometry(0.1, 0.28, 1)), trim, T(sx * ex, h - 0.1, 0, 0, 1, 1, L));
+          b.add(geo('gutter', () => { const g = new THREE.CylinderGeometry(0.09, 0.09, 1, 8, 1, true, 0, Math.PI); g.rotateX(Math.PI / 2); g.rotateZ(Math.PI); return g; }), M.metal, T(sx * (ex + 0.1), h - 0.2, 0, 0, 1, 1, L)); }
+        b.add(geo('downpipe', () => new THREE.CylinderGeometry(0.055, 0.055, 1, 6)), M.metal, T(ex - ov + 0.12, (h - 0.2) / 2, d / 2 + 0.12, 0, 1, h - 0.2, 1)); }
       if (style === 'swiss' || style === 'austrian') { b.add(geo('balc', () => new THREE.BoxGeometry(1, 0.9, 1)), M.darkWood, T(0, h - 2.2, d / 2 + 0.6, 0, w * 0.8, 1, 1.2)); }
       if (style === 'german' && r() < 0.35) b.add(geo('oriel', () => new THREE.CylinderGeometry(1.4, 1.4, 1, 8)), fm, T(w / 2 - 0.8, h / 2 + 1.5, d / 2, 0, 1, h * 0.6, 1));
       if (style === 'english' && r() < 0.5) b.add(geo('chim', () => new THREE.BoxGeometry(1, 3, 1)), col(0x8a4a32), T(w / 2 - 1.5, h + 1.8, 0));
