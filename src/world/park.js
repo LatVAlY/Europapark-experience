@@ -117,7 +117,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     // area sign arch on the busiest path entering the plaza
     const gate = new THREE.Group(); gate.position.set(a.c[0], 0, a.c[1] + 0); park.add(gate);
     const sign = textSprite(a.en === a.name ? a.name : `${a.name} · ${a.en}`, { size: 60, scale: 2.1, bg: 'rgba(25,35,80,0.9)' }); sign.position.set(0, 13, 0); gate.add(sign);
-    for (let i = 0; i < 6; i++) { const ang = i / 6 * Math.PI * 2 + 0.3; tickers.push(flagPole(park, a.c[0] + Math.cos(ang) * 20, a.c[1] + Math.sin(ang) * 20, a.flag).userData.tick); }
+    for (let i = 0; i < 6; i++) { const ang = i / 6 * Math.PI * 2 + 0.3; tickers.push(flagPole(park, a.c[0] + Math.cos(ang) * 20, a.c[1] + Math.sin(ang) * 20, a).userData.tick); }
     // central fountain / statue
     const fb = new THREE.Mesh(new THREE.CylinderGeometry(5, 5.4, 0.8, 24), M.stone); fb.position.set(a.c[0], 0.4, a.c[1]); park.add(fb);
     const fw = new THREE.Mesh(new THREE.CylinderGeometry(4.6, 4.6, 0.2, 24), waterMaterial({ flat: 0.5 })); fw.userData.keep = true; fw.position.set(a.c[0], 0.75, a.c[1]); park.add(fw);

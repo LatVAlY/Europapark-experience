@@ -218,9 +218,26 @@ export function onionChurch(parent, x, z, s = 1) {
   }
   g.traverse((o) => { if (o.isMesh) o.castShadow = true; }); parent.add(g); return g;
 }
+// each flag drawn to its real design: tricolours horizontal or vertical, crosses where a country has one
+function drawFlag(g, c, a) {
+  const id = a?.id, W = 96, H = 64, rect = (col, x, y, w, h) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  const nordic = (bg, cross, border) => { rect(bg, 0, 0, W, H); if (border) { rect(border, 26, 0, 20, H); rect(border, 0, 22, W, 20); } rect(cross, 30, 0, 12, H); rect(cross, 0, 26, W, 12); };
+  switch (id) {
+    case 'switzerland': rect('#d52b1e', 0, 0, W, H); rect('#fff', 40, 12, 16, 40); rect('#fff', 28, 24, 40, 16); return;
+    case 'iceland': return nordic('#02529c', '#dc1e35', '#fff');
+    case 'scandinavia': return nordic('#006aa7', '#fecc00');
+    case 'england': rect('#fff', 0, 0, W, H); rect('#c8102e', 40, 0, 16, H); rect('#c8102e', 0, 24, W, 16); return;
+    case 'greece': for (let k = 0; k < 9; k++) rect(k % 2 ? '#fff' : '#0d5eaf', 0, k * H / 9, W, H / 9 + 1); rect('#0d5eaf', 0, 0, 36, H * 5 / 9); rect('#fff', 14, 0, 8, H * 5 / 9); rect('#fff', 0, H * 2 / 9, 36, H / 9); return;
+    case 'portugal': rect('#046a38', 0, 0, W * 0.4, H); rect('#da291c', W * 0.4, 0, W * 0.6, H); g.fillStyle = '#ffd100'; g.beginPath(); g.arc(W * 0.4, H / 2, 13, 0, 7); g.fill(); return;
+    case 'spain': rect('#aa151b', 0, 0, W, H); rect('#f1bf00', 0, H / 4, W, H / 2); return;
+  }
+  if (a?.v) { for (let k = 0; k < 3; k++) rect(c[k], k * W / 3, 0, W / 3 + 1, H); return; }   // vertical tricolours
+  for (let k = 0; k < 3; k++) rect(c[k], 0, k * H / 3, W, H / 3 + 1);
+}
 export function flagPole(parent, x, z, colors, h = 9) {
   const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, h, 6), M.metal); pole.position.set(x, h / 2, z); parent.add(pole);
-  const t = canvasTex(96, 64, (g) => { if (colors[0] === colors[2] && colors[1] === '#fff') { g.fillStyle = colors[0]; g.fillRect(0, 0, 96, 64); g.fillStyle = '#fff'; g.fillRect(40, 10, 16, 44); g.fillRect(26, 24, 44, 16); } else for (let i = 0; i < 3; i++) { g.fillStyle = colors[i]; g.fillRect(0, i * 64 / 3, 96, 64 / 3 + 1); } });
+  const area = Array.isArray(colors) ? null : colors; if (area) colors = area.flag;
+  const t = canvasTex(96, 64, (g) => drawFlag(g, colors, area));
   const geo = new THREE.PlaneGeometry(1.8, 1.2, 8, 1); geo.translate(0.9, 0, 0);
   const f = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, side: THREE.DoubleSide, roughness: 0.9 })); f.position.set(x, h - 0.7, z); f.userData.keep = true; parent.add(f);
   const base = geo.attributes.position.array.slice();
