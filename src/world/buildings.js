@@ -40,7 +40,7 @@ function reliefMap(rects, seed, kind) {
 }
 // toadstool caps: the cap colour mottled darker toward the crown, scattered pale warts, a cream rim
 const _mush = {};
-function mushMat(c) {
+export function mushMat(c) {
   if (_mush[c]) return _mush[c];
   const base = '#' + new THREE.Color(c).getHexString();
   const t = canvasTex(256, 128, (g, w, h) => { noiseFill(g, w, h, base, 0.18, 4, 31); const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(0,0,0,0.25)'); gr.addColorStop(0.75, 'rgba(0,0,0,0)'); gr.addColorStop(0.92, 'rgba(255,240,210,0.0)'); gr.addColorStop(1, 'rgba(255,240,210,0.7)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);

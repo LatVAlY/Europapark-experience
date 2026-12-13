@@ -482,7 +482,7 @@ function newAreas(park) {
     // toadstools and a well
     const rr = rng(17); for (let i = 0; i < 14; i++) { const a = rr() * Math.PI * 2, d = 26 + rr() * 14; const x = -420 + Math.cos(a) * d, z = 290 + Math.sin(a) * d; if (grid.get(x, z) === 2 || grid.get(x, z) === 4) continue; const s = 0.6 + rr() * 1.6;
       const st = new THREE.Mesh(new THREE.CylinderGeometry(0.35 * s, 0.45 * s, 1.6 * s, 8), col(0xf3ead8, 0.8)); st.position.set(x, 0.8 * s, z); g.add(st);
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(1.2 * s, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), col(0xc0392b, 0.5)); cap.position.set(x, 1.5 * s, z); g.add(cap);
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(1.2 * s, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), mushMat(0xc0392b)); cap.position.set(x, 1.5 * s, z); g.add(cap);
       for (let k = 0; k < 4; k++) { const dot = new THREE.Mesh(new THREE.SphereGeometry(0.16 * s, 6, 4), col(0xffffff, 0.6)); const b = k * 1.6 + rr(); dot.position.set(x + Math.cos(b) * 0.7 * s, 1.5 * s + 0.85 * s, z + Math.sin(b) * 0.7 * s); g.add(dot); } }
     const well = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.5, 1.1, 14, 1, true), M.stone); well.position.set(-405, 0.55, 300); g.add(well);
     const wr = new THREE.Mesh(new THREE.ConeGeometry(2, 1.4, 4), col(0x6a3a1a)); wr.rotation.y = Math.PI / 4; wr.position.set(-405, 3.3, 300); g.add(wr);
