@@ -5,7 +5,7 @@ import { Water } from 'three/examples/jsm/objects/Water.js';
 import { AREAS, PATHS, LAKE, ENTRANCE } from './layout.js';
 import { makeLake, waterMaterial } from './lake.js';
 import { building, windmill, temple, lighthouse, castle, mountain, onionChurch, flagPole, styleFacade, onion, mushMat } from './buildings.js';
-import { Batcher, rng, mtx, textSprite, textPlane, fbm, clamp, bake, VC_MAT } from '../core/util.js';
+import { Batcher, rng, mtx, textSprite, textPlane, fbm, clamp, bake, VC_MAT, canvasTex, noiseFill } from '../core/util.js';
 import { M, col, glow, roofMat, tex } from '../core/mats.js';
 
 // ---------- occupancy grid (2 m cells): 1 = ride/structure, 2 = path, 3 = water
@@ -112,6 +112,8 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   tickers.push((dt, t) => jets.forEach((j, i) => { const h = 6 + Math.sin(t * 1.3 + i) * 3; j.scale.set(1, h, 1); j.position.y = h / 2; }));
 
   // --- promenades
+  KERB_MAT ??= (() => { const m = M.stone.clone(); m.color.setHex(0xb8b2a6); m.side = THREE.DoubleSide; return m; })();
+  GRAVEL_MAT ??= new THREE.MeshStandardMaterial({ map: canvasTex(128, 128, (g, w, h) => { noiseFill(g, w, h, '#9a8e78', 0.25, 1, 91); const r = rng(92); for (let i = 0; i < 500; i++) { const c = 110 + r() * 90; g.fillStyle = `rgba(${c},${c - 6},${c - 18},0.9)`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); } }), roughness: 1, side: THREE.DoubleSide });
   const pathMat = M.paving; const pathPts = [];
   for (const line of PATHS) {
     const curve = new THREE.CatmullRomCurve3(line.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
@@ -125,6 +127,14 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
     const m = new THREE.Mesh(g, pathMat); m.receiveShadow = true; park.add(m);
+    // along both sides: a narrow stone kerb, then a strip of gravel trodden into the lawn
+    for (const [i0, i1, y, mat] of [[w / 2, w / 2 + 0.28, 0.1, KERB_MAT], [w / 2 + 0.28, w / 2 + 1.0, 0.045, GRAVEL_MAT]]) for (const side of [1, -1]) {
+      const vp = [], vu = [], vi = [];
+      for (let i = 0; i <= n; i++) { const p = pts[i], q = pts[Math.min(n, i + 1)], o = pts[Math.max(0, i - 1)]; const dir = q.clone().sub(o).normalize(); const nx = -dir.z * side, nz = dir.x * side;
+        vp.push(p.x + nx * i0, y, p.z + nz * i0, p.x + nx * i1, y, p.z + nz * i1); vu.push(0, i * 0.5, (i1 - i0) / 4, i * 0.5);
+        if (i < n) { const a = i * 2; side > 0 ? vi.push(a, a + 2, a + 1, a + 1, a + 2, a + 3) : vi.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+      const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(vp, 3)); eg.setAttribute('uv', new THREE.Float32BufferAttribute(vu, 2)); eg.setIndex(vi); eg.computeVertexNormals();
+      const em = new THREE.Mesh(eg, mat); em.receiveShadow = true; park.add(em); }
   }
   FOUNTAIN_STONE ??= (() => { const tint = (c) => { const m = M.stone.clone(); m.color.setHex(c); return m; }; const marble = tint(0xf4f0e6), basalt = tint(0x9a9a96), sand = tint(0xe0c9a0);
     return { default: M.stone, greek: marble, italian: marble, portuguese: marble, spanish: sand, french: tint(0xe8e0cf), iceland: basalt, scandi: basalt, russian: tint(0xd8cdb8), croatian: sand, english: tint(0xc9c2b2) }; })();
@@ -259,6 +269,7 @@ const TREE_WIND = { value: 0 };
 // falling water: bright streaks racing downward with gaps between them, fading at the bottom where it breaks into the basin
 const FALL_T = { value: 0 };
 let FOUNTAIN_STONE = null;
+let KERB_MAT = null, GRAVEL_MAT = null;
 const FALL_MAT = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: FALL_T },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
   fragmentShader: `uniform float uT; varying vec2 vUv;
