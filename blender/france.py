@@ -217,6 +217,23 @@ def person_protos(mat, rnd):
             elif z > 1.7 or (z > 1.58 and c.y < -0.04): k = 4
             else: k = 3
             poly.material_index = k
+        # accessories: a backpack on some, a peaked cap on others, as park visitors carry and wear
+        extra = bmesh.new(); ex_mats = []
+        if rnd.random() < 0.35:
+            bmesh.ops.create_cube(extra, size=1.0, matrix=Matrix.Translation(Vector((0, 0.17, 1.22 * h))) @ Matrix.Diagonal((0.26, 0.13, 0.34, 1)))
+            ex_mats.append(mat('pack%d' % v, [0x2b3a55, 0x8a1f24, 0x2f4a2a, 0x3a3a3a, 0xc9822e][rnd.randrange(5)], 0.75))
+        if rnd.random() < 0.3:
+            bmesh.ops.create_uvsphere(extra, u_segments=12, v_segments=6, radius=0.108, matrix=Matrix.Translation(Vector((0, 0.005, 1.665 * h))) @ Matrix.Diagonal((1, 1, 0.75, 1)))
+            bmesh.ops.create_cone(extra, cap_ends=True, segments=12, radius1=0.08, radius2=0.08, depth=0.01, matrix=Matrix.Translation(Vector((0, -0.1, 1.635 * h))) @ Matrix.Diagonal((1.1, 0.9, 1, 1)))
+            ex_mats.append(mat('cap%d' % v, [0x1d3a8a, 0xb0302c, 0xf2efe8, 0x222222][rnd.randrange(4)], 0.7))
+        if ex_mats:
+            em = bpy.data.meshes.new('extra%d' % v); extra.to_mesh(em); eo = bpy.data.objects.new(em.name, em); bpy.context.scene.collection.objects.link(eo)
+            for m_ in ex_mats: eo.data.materials.append(m_)
+            if len(ex_mats) == 2:   # first part (pack) gets slot 0, the cap parts slot 1
+                for poly in eo.data.polygons: poly.material_index = 1 if poly.center.z > 1.5 * h else 0
+            for sh in eo.data.polygons: sh.use_smooth = True
+            bpy.ops.object.select_all(action='DESELECT'); o.select_set(True); eo.select_set(True); bpy.context.view_layer.objects.active = o; bpy.ops.object.join()
+        extra.free()
         for c in list(o.users_collection): c.objects.unlink(o)
         sub = bpy.data.collections.new('visitor%d' % v); coll.children.link(sub); sub.objects.link(o)
     bpy.context.view_layer.layer_collection.children[coll.name].exclude = True
