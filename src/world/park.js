@@ -95,7 +95,8 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   }
   // --- plazas
   for (const a of AREAS) {
-    const pl = new THREE.Mesh(new THREE.CircleGeometry(22, 40), ['italian', 'croatian', 'french', 'english'].includes(a.style) ? M.cobble : M.paving); pl.rotation.x = -Math.PI / 2; pl.position.set(a.c[0], 0.08, a.c[1]); pl.receiveShadow = true; park.add(pl);
+    const plG = new THREE.CircleGeometry(22, 40); { const uv = plG.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 11, uv.getY(i) * 11); }   // one tile per 4 m: real-size slabs, not 5 m ones
+    const pl = new THREE.Mesh(plG, ['italian', 'croatian', 'french', 'english'].includes(a.style) ? M.cobble : M.paving); pl.rotation.x = -Math.PI / 2; pl.position.set(a.c[0], 0.08, a.c[1]); pl.receiveShadow = true; park.add(pl);
     grid.mark(a.c[0], a.c[1], 24, 2);
   }
 
