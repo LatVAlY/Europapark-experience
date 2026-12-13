@@ -447,9 +447,16 @@ function landmarks(park, tickers) {
   { const g = new THREE.Group(); g.position.set(345, 0, -345); for (let i = 0; i < 5; i++) { const w = new THREE.Mesh(new THREE.BoxGeometry(14, 9, 3), M.stone); w.position.set(0, 4.5, i * 14); g.add(w); for (let k = -6; k <= 6; k += 2) { const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1.2, 3), M.stone); m.position.set(k, 9.6, i * 14); g.add(m); } } g.rotation.y = Math.PI / 2 + 0.2;
     const t = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.5, 16, 14), M.stone); t.position.set(0, 8, -6); g.add(t); park.add(g); g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); }
   // Minimoys: giant flowers and grass blades
-  { const r = rng(42); const stemG = new THREE.CylinderGeometry(0.4, 0.6, 1, 6); stemG.translate(0, 0.5, 0); const headG = new THREE.SphereGeometry(1, 12, 8); const bladeG = new THREE.ConeGeometry(0.8, 1, 3); bladeG.translate(0, 0.5, 0);
+  { const r = rng(42); const stemG = new THREE.CylinderGeometry(0.35, 0.55, 1, 10); stemG.translate(0, 0.5, 0);
+    // a real bloom: ten cupped petals around a domed seed head, and a pair of leaves on the stem
+    const headG = (() => { const parts = []; for (let k = 0; k < 10; k++) { const p = new THREE.SphereGeometry(1, 10, 6); p.scale(0.42, 0.09, 1.05); p.rotateX(-0.35); p.translate(0, 0.12, 1.0); p.rotateY(k / 10 * Math.PI * 2); parts.push(p.toNonIndexed()); }
+      return mergeGeometries(parts); })();
+    const discG = new THREE.SphereGeometry(0.55, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2); discG.scale(1, 0.55, 1);
+    const leafG2 = new THREE.SphereGeometry(1, 10, 6); leafG2.scale(0.35, 0.05, 1.4); leafG2.translate(0, 0, 1.3); leafG2.rotateX(0.5); const bladeG = new THREE.ConeGeometry(0.8, 1, 3); bladeG.translate(0, 0.5, 0);
     for (let i = 0; i < 60; i++) { const a = r() * Math.PI * 2, d = 20 + r() * 40; const x = 130 + Math.cos(a) * d, z = 295 + Math.sin(a) * d; if (grid.get(x, z)) continue; const h = 6 + r() * 12;
-      if (r() < 0.5) { const s = new THREE.Mesh(stemG, col(0x3f7a2a)); s.scale.set(1, h, 1); s.position.set(x, 0, z); park.add(s); const f = new THREE.Mesh(headG, col([0xe74c3c, 0xf1c40f, 0x9b59b6, 0xff7eb3][i % 4], 0.7)); f.scale.set(3, 1.2, 3); f.position.set(x, h, z); f.castShadow = true; park.add(f); }
+      if (r() < 0.5) { const s = new THREE.Mesh(stemG, col(0x3f7a2a)); s.scale.set(1, h, 1); s.position.set(x, 0, z); park.add(s); const f = new THREE.Mesh(headG, col([0xe74c3c, 0xf1c40f, 0x9b59b6, 0xff7eb3][i % 4], 0.7)); f.scale.set(2.6, 2.6, 2.6); f.position.set(x, h, z); f.rotation.y = r() * 6; f.castShadow = true; park.add(f);
+        const dsc = new THREE.Mesh(discG, col([0xf2c14e, 0x6b3f1f, 0xf6e27a, 0x7a4a1a][i % 4], 0.8)); dsc.scale.setScalar(2.6); dsc.position.set(x, h + 0.25, z); park.add(dsc);
+        for (const k of [0, 1]) { const lf = new THREE.Mesh(leafG2, col(0x4a8a30, 0.6)); lf.scale.setScalar(1.6); lf.position.set(x, h * (0.3 + k * 0.22), z); lf.rotation.y = r() * 6 + k * Math.PI; park.add(lf); } }
       else { const b = new THREE.Mesh(bladeG, col(0x4f9a2a)); b.scale.set(1.5, h * 1.4, 0.3); b.position.set(x, 0, z); b.rotation.set((r() - 0.5) * 0.4, r() * 3, (r() - 0.5) * 0.4); b.castShadow = true; park.add(b); } } }
   // Switzerland: snow-capped peaks behind Swiss area
   mountain(park, -470, -40, 55, 40, M.rock, 3, true);
