@@ -38,6 +38,15 @@ function reliefMap(rects, seed, kind) {
   }
   g.putImageData(img, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t;
 }
+// toadstool caps: the cap colour mottled darker toward the crown, scattered pale warts, a cream rim
+const _mush = {};
+function mushMat(c) {
+  if (_mush[c]) return _mush[c];
+  const base = '#' + new THREE.Color(c).getHexString();
+  const t = canvasTex(256, 128, (g, w, h) => { noiseFill(g, w, h, base, 0.18, 4, 31); const gr = g.createLinearGradient(0, 0, 0, h); gr.addColorStop(0, 'rgba(0,0,0,0.25)'); gr.addColorStop(0.75, 'rgba(0,0,0,0)'); gr.addColorStop(0.92, 'rgba(255,240,210,0.0)'); gr.addColorStop(1, 'rgba(255,240,210,0.7)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+    const r = rng(c & 0xffff); for (let i = 0; i < 46; i++) { const x = r() * w, y = 8 + r() * h * 0.78, s = 2 + r() * 5 * (y / h + 0.4); g.fillStyle = `rgba(250,245,232,${0.75 + r() * 0.2})`; g.beginPath(); g.ellipse(x, y, s, s * 0.8, 0, 0, 7); g.fill(); g.fillStyle = 'rgba(0,0,0,0.12)'; g.beginPath(); g.ellipse(x + 0.6, y + s * 0.5, s * 0.8, s * 0.3, 0, 0, 7); g.fill(); } });
+  return (_mush[c] = new THREE.MeshStandardMaterial({ map: t, roughness: 0.55 }));
+}
 let _apron = null;
 function apronMat() {   // ambient occlusion at the foot of the walls: darkest at the wall line, gone 1.5 m out
   if (_apron) return _apron;
@@ -187,7 +196,7 @@ export function building(b, style, x, z, ry, r, { w = 10, d = 9, floors = 2 } = 
       break;
     }
     case 'minimoys': {
-      b.add(geo('mush', () => new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2)), col([0xc0392b, 0xe67e22, 0x8e44ad, 0xd4af37][v], 0.6), T(0, h, 0, 0, w * 0.8, w * 0.45, d * 0.8));
+      b.add(geo('mush', () => new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2)), mushMat([0xc0392b, 0xe67e22, 0x8e44ad, 0xd4af37][v]), T(0, h, 0, 0, w * 0.8, w * 0.45, d * 0.8));
       break;
     }
     default: b.add(prism(w + 1, w * 0.5, d + 1), rm, T(0, h, 0));
