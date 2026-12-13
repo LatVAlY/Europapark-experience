@@ -54,10 +54,10 @@ export function initMats() {
   const std = (o) => new THREE.MeshStandardMaterial(o);
   Object.assign(M, {
     grass: std({ map: tex.grass(), roughness: 1 }),
-    paving: std({ map: tex.paving(), roughness: 0.9 }),
-    cobble: std({ map: tex.cobble(), roughness: 0.95 }),
+    paving: std({ map: tex.paving(), normalMap: RELIEF.paving(), normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.9 }),
+    cobble: std({ map: tex.cobble(), normalMap: RELIEF.cobble(), normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.95 }),
     plaster: std({ map: tex.plaster(), roughness: 0.9 }),
-    stone: std({ map: tex.stone(), roughness: 0.95 }),
+    stone: std({ map: tex.stone(), normalMap: RELIEF.stone(), normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.95 }),
     rock: std({ map: tex.rock(), roughness: 1, flatShading: true }),
     lava: std({ map: tex.lava(), roughness: 1, flatShading: true }),
     wood: std({ map: tex.planks(), roughness: 0.85 }),
@@ -92,5 +92,41 @@ export function paint(hex, rough = 0.45, coat = 0.85) {
   if (!colorCache.has(k)) colorCache.set(k, new THREE.MeshPhysicalMaterial({ color: hex, roughness: rough, metalness: 0, clearcoat: coat, clearcoatRoughness: 0.15, envMapIntensity: 1 }));
   return colorCache.get(k);
 }
-export function roofMat(hex) { return col(hex, 0.8, 0, { map: tex.roof() }); }
+// relief maps drawn in code: a greyscale height field painted on a canvas, turned into a tangent-space normal map
+const _nrm = {};
+export function reliefTex(key, w, h, paint, strength = 4) {
+  if (_nrm[key]) return _nrm[key];
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'); g.fillStyle = '#808080'; g.fillRect(0, 0, w, h); paint(g, w, h);
+  const src = g.getImageData(0, 0, w, h).data, out = g.createImageData(w, h), H = (x, y) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const nx = (H(x - 1, y) - H(x + 1, y)) * strength, ny = (H(x, y + 1) - H(x, y - 1)) * strength, l = Math.hypot(nx, ny, 1), q = (y * w + x) * 4;
+    out.data[q] = (nx / l * 0.5 + 0.5) * 255; out.data[q + 1] = (ny / l * 0.5 + 0.5) * 255; out.data[q + 2] = (1 / l * 0.5 + 0.5) * 255; out.data[q + 3] = 255;
+  }
+  g.putImageData(out, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return (_nrm[key] = t);
+}
+const grain = (g, w, h, n, a, r) => { for (let i = 0; i < n; i++) { const v = 128 + (r() - 0.5) * a; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); } };
+export const RELIEF = {
+  // overlapping tiles: each row of scallops slopes from its lower edge (proud) up under the row above (shadowed)
+  roof: () => reliefTex('roof', 128, 128, (g, w, h) => { const r = rng(12);
+    for (let y = -10; y < h + 10; y += 10) for (let x = (Math.abs(y / 10) % 2) * 8 - 8; x < w + 16; x += 16) {
+      const gr = g.createLinearGradient(0, y, 0, y + 10); gr.addColorStop(0, '#3a3a3a'); gr.addColorStop(0.85, '#d8d8d8'); gr.addColorStop(1, '#202020');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y + 10, 8, Math.PI, 0); g.lineTo(x + 8, y); g.lineTo(x - 8, y); g.fill(); }
+    grain(g, w, h, 600, 40, r); }, 3),
+  // paving slabs with bevelled edges and dark joints
+  paving: () => reliefTex('paving', 256, 256, (g, w, h) => { const r = rng(14);
+    for (let y = 0; y < h; y += 32) for (let x = (y / 32) % 2 * 16 - 16; x < w; x += 32) {
+      g.fillStyle = '#202020'; g.fillRect(x, y, 32, 32); const v = 150 + r() * 40; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x + 2, y + 2, 28, 28);
+      g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(x + 3, y + 3, 26, 3); }
+    grain(g, w, h, 2500, 60, r); }, 3),
+  // domed cobbles
+  cobble: () => reliefTex('cobble', 256, 256, (g, w, h) => { const r = rng(4); g.fillStyle = '#101010'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) { const cx = x + 8 + (r() - .5) * 3, cy = y + 8 + (r() - .5) * 3;
+      const gr = g.createRadialGradient(cx - 1, cy - 1, 0, cx, cy, 7); gr.addColorStop(0, '#f0f0f0'); gr.addColorStop(1, '#303030'); g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy, 7, 6, r(), 0, 7); g.fill(); } }, 4),
+  // ashlar: blocks proud, mortar joints recessed, chipped arrises
+  stone: () => reliefTex('stone', 256, 256, (g, w, h) => { const r = rng(3); g.fillStyle = '#1c1c1c'; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < h; y += 24) { let x = -r() * 40; while (x < w) { const bw = 30 + r() * 30, v = 140 + r() * 60; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x + 2, y + 2, bw - 4, 20);
+      for (let k = 0; k < 4; k++) { g.fillStyle = '#404040'; g.beginPath(); g.arc(x + 2 + r() * bw, y + (r() < 0.5 ? 3 : 21), 1 + r() * 3, 0, 7); g.fill(); } x += bw; } }
+    grain(g, w, h, 3000, 50, r); }, 3),
+};
+export function roofMat(hex) { return col(hex, 0.8, 0, { map: tex.roof(), normalMap: RELIEF.roof(), normalScale: new THREE.Vector2(1.2, 1.2) }); }
 export function glow(hex, i = 2) { return col(hex, 0.5, 0, { emissive: hex, emissiveIntensity: i }); }
