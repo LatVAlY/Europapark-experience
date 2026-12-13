@@ -11,9 +11,9 @@ let G;
 function geos() {
   if (G) return G;
   G = {
-    torso: new THREE.CapsuleGeometry(0.2, 0.35, 2, 7), head: new THREE.SphereGeometry(0.13, 9, 7), hair: new THREE.SphereGeometry(0.142, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.64).scale(1, 1, 1.06),
+    torso: (() => { const g = new THREE.LatheGeometry([[0.001, 0.86], [0.155, 0.88], [0.165, 0.98], [0.145, 1.12], [0.175, 1.3], [0.2, 1.42], [0.17, 1.48], [0.07, 1.52], [0.055, 1.6], [0.001, 1.62]].map(([r, y]) => new THREE.Vector2(r, y - 1.24)), 12); g.scale(1, 1, 0.66); return g; })(), /* hips, waist, chest, shoulders, neck */ head: new THREE.SphereGeometry(0.13, 9, 7), hair: new THREE.SphereGeometry(0.142, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.64).scale(1, 1, 1.06),
     eye: new THREE.SphereGeometry(0.019, 5, 4), mouth: new THREE.BoxGeometry(0.055, 0.014, 0.01),
-    arm: new THREE.CapsuleGeometry(0.055, 0.42, 1, 5), leg: new THREE.CapsuleGeometry(0.075, 0.4, 1, 5),
+    arm: (() => { const g = new THREE.LatheGeometry([[0.001, 0.02], [0.056, 0], [0.048, -0.25], [0.04, -0.29], [0.036, -0.5], [0.001, -0.53]].map(([r, y]) => new THREE.Vector2(r, y)), 7); g.translate(0, 0.24, 0); return g; })(), /* upper arm, elbow, forearm; pivot where the capsule's was */ leg: new THREE.CapsuleGeometry(0.075, 0.4, 1, 5),
     seat: new THREE.BoxGeometry(0.5, 0.12, 0.5), back: new THREE.BoxGeometry(0.5, 0.7, 0.1), bar: new THREE.TorusGeometry(0.2, 0.035, 6, 12, Math.PI),
     wheel: new THREE.CylinderGeometry(0.16, 0.16, 0.14, 10), smallWheel: new THREE.CylinderGeometry(0.09, 0.09, 0.1, 8),
     headrest: new THREE.BoxGeometry(0.3, 0.26, 0.09), bolster: new THREE.BoxGeometry(0.06, 0.16, 0.44),
