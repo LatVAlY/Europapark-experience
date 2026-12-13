@@ -15,9 +15,11 @@ export const tex = {
     g.strokeStyle = 'rgba(90,75,55,0.45)'; g.lineWidth = 2;
     for (let y = 0; y < h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y / 32) % 2 * 16; x < w; x += 32) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke(); } }
   })),
+  // segmental-arc setts (Bogenpflaster): small granite cubes laid in overlapping fans, in mixed grey, rust and buff
   cobble: () => once('cobble', () => canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#6b655c'; g.fillRect(0, 0, w, h); const r = rng(4);
-    for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) { const c = 120 + r() * 60; g.fillStyle = `rgb(${c},${c - 8},${c - 20})`; g.beginPath(); g.ellipse(x + 8 + (r() - .5) * 3, y + 8 + (r() - .5) * 3, 7, 6, r(), 0, 7); g.fill(); }
+    g.fillStyle = '#5e584f'; g.fillRect(0, 0, w, h); const r = rng(4);
+    for (const [x, y, a, sw] of SETTS()) { const t = r(), c = 110 + r() * 70; g.fillStyle = t < 0.18 ? `rgb(${c + 20},${c - 15},${c - 40})` : t < 0.35 ? `rgb(${c + 15},${c + 5},${c - 20})` : `rgb(${c},${c - 4},${c - 10})`;
+      for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { g.save(); g.translate(x + ox, y + oy); g.rotate(a); g.fillRect(-sw / 2, -3.4, sw, 6.8); g.restore(); } }
   })),
   plaster: () => once('plaster', () => canvasTex(128, 128, (g, w, h) => noiseFill(g, w, h, '#f1ead8', 0.07, 4, 8))),
   stone: () => once('stone', () => canvasTex(256, 256, (g, w, h) => {
@@ -112,6 +114,13 @@ export function reliefTex(key, w, h, paint, strength = 4) {
   g.putImageData(out, 0, 0); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; return (_nrm[key] = t);
 }
 const grain = (g, w, h, n, a, r) => { for (let i = 0; i < n; i++) { const v = 128 + (r() - 0.5) * a; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); } };
+// one shared layout of setts for the colour and relief maps: fans of arcs, each row offset by half a fan
+let _setts = null;
+function SETTS() { if (_setts) return _setts; const out = [], r = rng(11);
+  for (let row = 0; row < 5; row++) for (let col = -1; col < 3; col++) { const cx = col * 128 + (row % 2 ? 64 : 0), cy = row * 64;
+    for (let rad = 8; rad < 92; rad += 8.2) { const n = Math.floor(Math.PI * rad / 8.6); for (let k = 0; k <= n; k++) { const ang = Math.PI + (k / n) * Math.PI, x = cx + Math.cos(ang) * rad, y = cy + Math.sin(ang) * rad * 0.72;
+      if (y < cy - 64 || y > cy) continue; out.push([((x % 256) + 256) % 256, ((y % 256) + 256) % 256, ang + Math.PI / 2 + (r() - 0.5) * 0.15, 6.2 + r() * 1.8]); } } }
+  return (_setts = out); }
 export const RELIEF = {
   // overlapping tiles: each row of scallops slopes from its lower edge (proud) up under the row above (shadowed)
   roof: () => reliefTex('roof', 128, 128, (g, w, h) => { const r = rng(12);
@@ -126,9 +135,9 @@ export const RELIEF = {
       g.fillStyle = 'rgba(255,255,255,0.15)'; g.fillRect(x + 3, y + 3, 26, 3); }
     grain(g, w, h, 2500, 60, r); }, 3),
   // domed cobbles
-  cobble: () => reliefTex('cobble', 256, 256, (g, w, h) => { const r = rng(4); g.fillStyle = '#101010'; g.fillRect(0, 0, w, h);
-    for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) { const cx = x + 8 + (r() - .5) * 3, cy = y + 8 + (r() - .5) * 3;
-      const gr = g.createRadialGradient(cx - 1, cy - 1, 0, cx, cy, 7); gr.addColorStop(0, '#f0f0f0'); gr.addColorStop(1, '#303030'); g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy, 7, 6, r(), 0, 7); g.fill(); } }, 4),
+  cobble: () => reliefTex('cobble', 256, 256, (g, w, h) => { g.fillStyle = '#101010'; g.fillRect(0, 0, w, h);
+    for (const [x, y, a, sw] of SETTS()) for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { g.save(); g.translate(x + ox, y + oy); g.rotate(a);
+      const gr = g.createRadialGradient(-0.5, -0.5, 0, 0, 0, sw * 0.6); gr.addColorStop(0, '#f0f0f0'); gr.addColorStop(1, '#3a3a3a'); g.fillStyle = gr; g.fillRect(-sw / 2, -3.4, sw, 6.8); g.restore(); } }, 4),
   // ashlar: blocks proud, mortar joints recessed, chipped arrises
   stone: () => reliefTex('stone', 256, 256, (g, w, h) => { const r = rng(3); g.fillStyle = '#1c1c1c'; g.fillRect(0, 0, w, h);
     for (let y = 0; y < h; y += 24) { let x = -r() * 40; while (x < w) { const bw = 30 + r() * 30, v = 140 + r() * 60; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x + 2, y + 2, bw - 4, 20);
