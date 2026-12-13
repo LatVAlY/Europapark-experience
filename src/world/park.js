@@ -136,7 +136,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
       const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(vp, 3)); eg.setAttribute('uv', new THREE.Float32BufferAttribute(vu, 2)); eg.setIndex(vi); eg.computeVertexNormals();
       const em = new THREE.Mesh(eg, mat); em.receiveShadow = true; park.add(em); }
   }
-  FOUNTAIN_STONE ??= (() => { const tint = (c) => { const m = M.stone.clone(); m.color.setHex(c); return m; }; const marble = tint(0xf4f0e6), basalt = tint(0x9a9a96), sand = tint(0xe0c9a0);
+  FOUNTAIN_STONE ??= (() => { const tint = (c) => { const m = M.stone.clone(); m.color.setHex(c); return m; }; const marble = new THREE.MeshStandardMaterial({ color: 0xf7f4ee, map: M.plaster?.map ?? null, roughness: 0.32 }) /* polished white marble, not tinted grey stone */, basalt = tint(0x9a9a96), sand = tint(0xe0c9a0);
     return { default: M.stone, greek: marble, italian: marble, portuguese: marble, spanish: sand, french: tint(0xe8e0cf), iceland: basalt, scandi: basalt, russian: tint(0xd8cdb8), croatian: sand, english: tint(0xc9c2b2) }; })();
   // --- plazas
   // flower beds: stone-edged planters around the inside of each plaza, kept off the paths that enter it, planted thick with blooms
