@@ -106,7 +106,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     for (let tries = 0; tries < 400 && placed < 16; tries++) {
       const ang = ar() * Math.PI * 2, dist = 26 + ar() * (a.r - 10);
       const x = a.c[0] + Math.cos(ang) * dist, z = a.c[1] + Math.sin(ang) * dist;
-      const w = 7 + ar() * 7, d = 7 + ar() * 5, floors = a.style === 'iceland' ? 1 : 1 + Math.floor(ar() * (a.style === 'dutch' ? 3 : 2.4));
+      const w = 7 + ar() * 7, d = 7 + ar() * 5, floors = a.style === 'iceland' ? 1 + Math.floor(ar() * 2) : 1 + Math.floor(ar() * (a.style === 'dutch' ? 3 : 2.4));
       const rad = Math.hypot(w, d) / 2 + 1.5;
       if (!grid.free(x, z, rad) || !inPark(x, z)) continue;
       const face = Math.atan2(a.c[0] - x, a.c[1] - z); // front (+z local) toward the plaza

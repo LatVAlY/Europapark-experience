@@ -50,7 +50,12 @@ export function styleFacade(style, variant = 0) {
     greek: [['#fbfbf6'], (g) => { win(g, 46, 40, 36, 46, { frame: '#fbfbf6', glass: '#1f5fa8', cross: false }); g.fillStyle = '#1f5fa8'; g.fillRect(42, 36, 44, 4); }],
     russian: [['#c9a36a', '#b98d55'], (g) => { g.fillStyle = 'rgba(70,40,15,0.55)'; for (let y = 0; y < 136; y += 12) { g.beginPath(); g.ellipse(64, y + 6, 70, 6, 0, 0, 7); g.fill(); } win(g, 44, 36, 40, 52, { frame: '#e8e0d0', glass: '#2a3a4a' }); g.fillStyle = '#2f80c9'; g.beginPath(); g.moveTo(38, 36); g.lineTo(64, 18); g.lineTo(90, 36); g.fill(); }],
     croatian: [['#d8cbb0', '#cbb994'], (g) => { g.strokeStyle = 'rgba(80,65,45,0.45)'; for (let y = 0; y < 136; y += 14) { g.beginPath(); g.moveTo(0, y); g.lineTo(128, y); g.stroke(); } win(g, 46, 34, 36, 56, { frame: '#efe6d2', shutters: '#2f5f3a', glass: '#28333d' }); }],
-    iceland: [['#3b3a3a', '#2c2b2b'], (g) => { win(g, 46, 46, 36, 40, { frame: '#f5f0e6', glass: '#2a3840' }); }],
+    // corrugated sheet-metal cladding in the village's colours, white corner boards and white-framed windows (reference photos, blender/iceland.py)
+    iceland: [['#2f5d9a', '#b03a2e', '#8d969e', '#3a4a3e', '#5a7fa8', '#d8d2c4'], (g) => {
+      for (let x = 0; x < 128; x += 4) { g.fillStyle = 'rgba(255,255,255,0.13)'; g.fillRect(x, 0, 1, 136); g.fillStyle = 'rgba(0,0,0,0.16)'; g.fillRect(x + 2, 0, 1, 136); }
+      g.fillStyle = '#f3f1ea'; g.fillRect(0, 0, 7, 136); g.fillRect(121, 0, 7, 136);
+      win(g, 42, 38, 44, 54, { frame: '#f5f0e6', glass: '#22303a' });
+    }],
     spanish: [['#f6efe2', '#efd9a8', '#f3e3c3'], (g) => { win(g, 44, 30, 40, 66, { arch: true, frame: '#c98a3a', glass: '#2a2320', cross: false }); g.fillStyle = '#2a2320'; for (let x = 40; x < 90; x += 6) g.fillRect(x, 98, 2, 12); g.fillRect(38, 108, 52, 3); for (let x = 0; x < 128; x += 16) { g.fillStyle = (x / 16) % 2 ? '#1d5fa8' : '#e0a030'; g.fillRect(x, 124, 16, 12); } }],
     luxembourg: [['#e6dfd0', '#d9d0bd', '#efe9dc'], (g) => { g.fillStyle = '#b8ae98'; g.fillRect(0, 0, 10, 136); g.fillRect(118, 0, 10, 136); win(g, 42, 30, 44, 70, { frame: '#f6f2ea', glass: '#26323c', shutters: '#2f4f6f' }); }],
     grimm: [['#e8d8b8', '#d8c09a', '#efe2c8'], (g) => { g.fillStyle = '#5a3a1e'; g.fillRect(0, 0, 128, 7); g.fillRect(0, 0, 7, 136); g.fillRect(121, 0, 7, 136); g.lineWidth = 6; g.strokeStyle = '#5a3a1e'; g.beginPath(); g.moveTo(7, 7); g.lineTo(121, 128); g.stroke(); win(g, 40, 38, 46, 46, { frame: '#5a3a1e', glass: '#3a3020', shutters: '#2e5a2a', arch: true }); g.fillStyle = '#c0392b'; for (let i = 0; i < 5; i++) { g.beginPath(); g.arc(46 + i * 9, 92, 3.5, 0, 7); g.fill(); } }],
@@ -59,7 +64,7 @@ export function styleFacade(style, variant = 0) {
   }[style] || [['#eee'], (g) => win(g, 40, 40, 48, 56)];
   return facade(k, (g, w, h) => { const base = P[0][variant % P[0].length]; noiseFill(g, w, h, base, 0.06, 5, 3 + variant); P[1](g); });
 }
-const ROOF = { grimm: [0x6a5a3a, 0x4a5a2a, 0x7a3a2a], adventure: [0x5a7a2a, 0x7a6a3a], spanish: [0xb5532d, 0xc0643a], luxembourg: [0x3d4552, 0x4a5260], german: [0xa63a2a, 0x8a3324], italian: [0xc0643a], dutch: [0x3b3b3b, 0x6a2d22], english: [0x4a4a4a, 0x5c4a3a], irish: [0x3a3a3a], french: [0x4d5866], swiss: [0x5a3a24], austrian: [0x7a2a1e, 0x4b4b4b], scandi: [0x2a2a2a, 0x3a5a2a], portuguese: [0xc0643a], greek: [0x1f5fa8], russian: [0x2f80c9, 0x3a8a3a], croatian: [0xc8643a], iceland: [0x4f7a2c], minimoys: [0x6a8a2a] };
+const ROOF = { grimm: [0x6a5a3a, 0x4a5a2a, 0x7a3a2a], adventure: [0x5a7a2a, 0x7a6a3a], spanish: [0xb5532d, 0xc0643a], luxembourg: [0x3d4552, 0x4a5260], german: [0xa63a2a, 0x8a3324], italian: [0xc0643a], dutch: [0x3b3b3b, 0x6a2d22], english: [0x4a4a4a, 0x5c4a3a], irish: [0x3a3a3a], french: [0x4d5866], swiss: [0x5a3a24], austrian: [0x7a2a1e, 0x4b4b4b], scandi: [0x2a2a2a, 0x3a5a2a], portuguese: [0xc0643a], greek: [0x1f5fa8], russian: [0x2f80c9, 0x3a8a3a], croatian: [0xc8643a], iceland: [0x4f7a5a, 0x7a8087, 0xb9bec2, 0x3a4a3e], minimoys: [0x6a8a2a] };
 
 function scaledBox(w, h, d, bay = 3, floor = 3.2) {
   const g = new THREE.BoxGeometry(w, h, d); const uv = g.attributes.uv;
@@ -113,8 +118,10 @@ export function building(b, style, x, z, ry, r, { w = 10, d = 9, floors = 2 } = 
       if (r() < 0.5) { b.add(geo('drum', () => new THREE.CylinderGeometry(1.4, 1.4, 4, 12)), M.white, T(0, h + w * 0.5 + 1, 0)); b.add(geo('onion', onion), roofMat([0x2f80c9, 0x3a9a4a, 0xd4af37, 0xc0392b][v]), T(0, h + w * 0.5 + 3, 0, 0, 1.8, 1.8, 1.8)); }
       break;
     }
-    case 'iceland': { // turf house: grass roof down to the ground
-      b.add(prism(w + 1.4, h + 1.8, d + 1), col(0x5a8a32, 1), T(0, 0.2, 0));
+    case 'iceland': { // gabled corrugated roof, a white-framed dormer and a brick chimney
+      b.add(prism(w + 0.9, w * 0.55, d + 0.9), rm, T(0, h, 0));
+      if (r() < 0.6) { b.add(scaledBox(1.8, 1.6, 1.4), fm, T(0, h + 0.9, d / 2 - 0.9)); b.add(scaledBox(2.2, 0.15, 1.8), rm, T(0, h + 1.8, d / 2 - 0.9)); }
+      b.add(scaledBox(0.7, 2.4, 0.7), col(0x8a3b2a, 0.85), T(w * 0.25, h + w * 0.45, -d * 0.15));
       break;
     }
     case 'minimoys': {
