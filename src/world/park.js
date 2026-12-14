@@ -277,6 +277,9 @@ function windMat(base, amp, uT, leafy = true) { // gentle per-tree sway in the v
   return base;
 }
 const TREE_WIND = { value: 0 };
+// level of detail for the firs: each tree cell swaps its bough geometry for a plain cone beyond ~220 m
+const TREE_LOD = []; let TIER_LO = null, lodAt = 0;
+export function updateTreeLod(cam) { for (let k = 0; k < 6 && TREE_LOD.length; k++) { const e = TREE_LOD[lodAt = (lodAt + 1) % TREE_LOD.length]; const far = cam.position.distanceTo(e.c) - e.r > 220; e.hi.visible = !far; e.lo.visible = far; } }
 // falling water: bright streaks racing downward with gaps between them, fading at the bottom where it breaks into the basin
 const FALL_T = { value: 0 }, FALL_L = { value: new THREE.Color(1, 1, 1) };
 let FOUNTAIN_STONE = null;
@@ -326,6 +329,7 @@ function instTrees(parent, trees, tickers) {
     leafG.computeVertexNormals(); }
   // fir tier: a cone whose skirt is star-shaped and drooping, like real spruce branches
   // fir tier: two rings of short, wide, stiff boughs (outer and an offset inner ring) round a slim core, so it reads as spruce, not a cone
+  TIER_LO ??= (() => { const g = mergeVertices(new THREE.ConeGeometry(1, 1, 10, 1, true)); g.translate(0, 0.5, 0); g.computeVertexNormals(); return g; })();
   const tierG = (() => { const pos = [], idx = []; let b = 0;
     for (let k = 0; k < 16; k++) { const inner = k >= 10, a = (inner ? (k - 10) / 6 : k / 10) * Math.PI * 2 + (inner ? Math.PI / 6 : 0), ca = Math.cos(a), sa = Math.sin(a), droop = 0.08 + (k % 3) * 0.04, L = inner ? 0.62 : 1.0, top = inner ? 0.95 : 0.88;
       for (let i = 0; i <= 2; i++) { const t = i / 2, r = 0.06 + t * L, y = top - t * 0.62 * L - droop * t * t, w = (inner ? 0.24 : 0.3) * (1 - t * 0.6) + 0.03;
@@ -368,6 +372,10 @@ function instTrees(parent, trees, tickers) {
   });
   leaves.count = li; cones.count = ci;
   for (const im of [trunks, leaves, cones]) { if (!im.count) continue; im.castShadow = true; im.receiveShadow = true; im.userData.keep = true; im.computeBoundingSphere(); im.boundingSphere.radius += 3; parent.add(im); }
+  if (cones.count) { // a cheap cone twin of this cell's firs, shown instead of the boughs once the cell is far away
+    const lo = new THREE.InstancedMesh(TIER_LO, firM, cones.count); lo.instanceMatrix.copy(cones.instanceMatrix); if (cones.instanceColor) lo.instanceColor = cones.instanceColor.clone();
+    lo.count = cones.count; lo.castShadow = true; lo.receiveShadow = true; lo.userData.keep = true; lo.userData.noAO = true; lo.computeBoundingSphere(); lo.boundingSphere.radius += 3; lo.visible = false; parent.add(lo);
+    TREE_LOD.push({ hi: cones, lo, c: cones.boundingSphere.center.clone(), r: cones.boundingSphere.radius }); }
   }
   tickers?.push((dt) => { TREE_WIND.value += dt; });
 }

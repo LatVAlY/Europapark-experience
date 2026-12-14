@@ -8,7 +8,7 @@ import { NIGHT_MATS } from './world/buildings.js';
 import { clamp, damp, DEG, lerp } from './core/util.js';
 import { createAudio } from './core/audio.js';
 import { fx } from './world/fx.js';
-import { buildPark, grid, inPark, inLake, WX } from './world/park.js';
+import { buildPark, grid, inPark, inLake, WX, updateTreeLod } from './world/park.js';
 import { AREAS, areaById, ENTRANCE, PATHS, LAKE } from './world/layout.js';
 import { TRACK_RIDES } from './rides/defs.js';
 import { FLAT_RIDES } from './rides/flats.js';
@@ -536,7 +536,7 @@ async function boot() {
     // shadows follow the camera
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
     sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
-    smallCull.update(camera);
+    smallCull.update(camera); updateTreeLod(camera);
     if (state.night) { if (!(state.lampT = (state.lampT || 0) + dt) || state.lampT > 0.25) { state.lampT = 0; updateLamps(park.lampPos, camera.position); } LAMPS.on.value = 1; } else LAMPS.on.value = 0;
     $('keys').classList.toggle('hidden', mobile || state.mode !== 'walk' || state.keysOff || anyPanel());
     WATER.setDim(1 - 0.6 * weather.state.ov);
