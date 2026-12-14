@@ -115,6 +115,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   KERB_MAT ??= (() => { const m = M.stone.clone(); m.color.setHex(0xb8b2a6); m.side = THREE.DoubleSide; return m; })();
   GRAVEL_MAT ??= new THREE.MeshStandardMaterial({ map: canvasTex(128, 128, (g, w, h) => { noiseFill(g, w, h, '#b9ad94', 0.18, 1, 91); const r = rng(92); for (let i = 0; i < 500; i++) { const c = 150 + r() * 60; g.fillStyle = `rgba(${c},${c - 6},${c - 18},0.6)`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); } }), roughness: 1, side: THREE.DoubleSide });
   const pathMat = M.paving; const pathPts = [];
+  const inPlaza = (p) => AREAS.some((ar) => (p.x - ar.c[0]) ** 2 + (p.z - ar.c[1]) ** 2 < 24 * 24);
   for (const line of PATHS) {
     const curve = new THREE.CatmullRomCurve3(line.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal');
     const L = curve.getLength(); const n = Math.ceil(L / 2); const pts = curve.getSpacedPoints(n); pathPts.push(pts);
@@ -132,7 +133,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
       const vp = [], vu = [], vi = [];
       for (let i = 0; i <= n; i++) { const p = pts[i], q = pts[Math.min(n, i + 1)], o = pts[Math.max(0, i - 1)]; const dir = q.clone().sub(o).normalize(); const nx = -dir.z * side, nz = dir.x * side;
         vp.push(p.x + nx * i0, y, p.z + nz * i0, p.x + nx * i1, y, p.z + nz * i1); vu.push(0, i * 0.5, (i1 - i0) / 4, i * 0.5);
-        if (i < n) { const a = i * 2; side > 0 ? vi.push(a, a + 2, a + 1, a + 1, a + 2, a + 3) : vi.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }
+        if (i < n && !inPlaza(p) && !inPlaza(q)) { const a = i * 2; side > 0 ? vi.push(a, a + 2, a + 1, a + 1, a + 2, a + 3) : vi.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } }   /* no verge where the path crosses a plaza */
       const eg = new THREE.BufferGeometry(); eg.setAttribute('position', new THREE.Float32BufferAttribute(vp, 3)); eg.setAttribute('uv', new THREE.Float32BufferAttribute(vu, 2)); eg.setIndex(vi); eg.computeVertexNormals();
       const em = new THREE.Mesh(eg, mat); em.receiveShadow = true; park.add(em); }
   }
