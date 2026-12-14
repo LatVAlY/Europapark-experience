@@ -33,7 +33,7 @@ export const TRACK_RIDES = [
     id: 'bluefire', name: 'blue fire Megacoaster', area: 'iceland', kind: 'Launched coaster',
     facts: { Opened: '2009', Maker: 'Mack Rides', Height: '38 m', 'Top speed': '100 km/h', Launch: '0–100 km/h in 2.5 s', Inversions: '4', Length: '1,056 m' },
     blurb: 'A dark ride through a gas plant, then a launch from 0 to 100 km/h in 2.5 seconds, a 32 m loop, a twisted horseshoe roll and a heartline roll.',
-    origin: [-70, -330], rot: 0, track: 'steel', truss: true, railColor: 0x1f4fbf, spineColor: 0x1f4fbf, supportColor: 0xa9aeb5, vehicle: 'launch', cars: 5, carGap: 2.6,
+    origin: [-70, -330], rot: 0, track: 'steel', truss: true, railColor: 0x1f4fbf, spineColor: 0x1f4fbf, supportColor: 0x8d949c, vehicle: 'launch', cars: 5, carGap: 2.6,
     carOpts: { rows: 2, per: 2, trim: 0xff7a1a, otsr: false }, carColor: 0x1d2a44, stationRoof: 0x1f4fbf, showColor: 0x6d7c8c, exciteV: 18,
     layout() {
       const t = new Turtle(0, 1.5, 0, 0);

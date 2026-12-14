@@ -22,6 +22,9 @@ export function envRanges(track, kind) {
 }
 const inRanges = (r, s) => r.some(([a, b]) => s >= a && s <= b);
 
+// coaster lumber: southern pine gone silver-brown in the weather (members too thin for visible grain)
+const _timber = {};
+function timber(k = 1) { return (_timber[k] ??= new THREE.MeshStandardMaterial({ color: new THREE.Color(0x8e8270).multiplyScalar(k), roughness: 0.9 })); }
 export class Ride {
   constructor(def, parent) {
     this.def = def; this.kind = 'track'; this.name = def.name; this.id = def.id;
@@ -163,9 +166,9 @@ export class Ride {
       } else if (!inPath(pt.x, pt.z, pt.y, s, 2.0)) mats.push(['col', pt.clone(), ground]);
     }
     const colGeo = new THREE.CylinderGeometry(1, 1, 1, st === 'wood' ? 4 : 10);
-    const smat = st === 'wood' ? col(d.supportColor ?? 0xd8d8d0, 0.9, 0) : paint(d.supportColor ?? 0xd8d8d0, 0.5, 0.5);
+    const smat = st === 'wood' ? timber() : paint(d.supportColor ?? 0xd8d8d0, 0.55, 0.12);   /* weathered paint: a faint sheen, not a mirror of the sky */
     const posts = mats.filter((x) => x[0] === 'col' || x[0] === 'post' || x[0] === 'leg');
-    const im = new THREE.InstancedMesh(colGeo, st === 'wood' ? col(0xa8865a, 0.95) : smat, mats.length);
+    const im = new THREE.InstancedMesh(colGeo, st === 'wood' ? timber() : smat, mats.length);
     const m = new THREE.Matrix4(); let i = 0;
     for (const x of mats) {
       if (x[0] === 'leg' || x[0] === 'brace') { const dir = x[2].clone().sub(x[1]); const len = dir.length(); m.compose(x[1].clone().add(x[2]).multiplyScalar(0.5), new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize()), new THREE.Vector3(x[3], len, x[3])); im.setMatrixAt(i++, m); continue; }
@@ -176,7 +179,7 @@ export class Ride {
     im.count = i; im.castShadow = true; im.receiveShadow = true; this.group.add(im);
     if (st === 'wood') { // lattice cross bracing between paired posts
       const pairs = []; for (let k = 0; k + 1 < posts.length; k += 2) pairs.push([posts[k], posts[k + 1]]);
-      const bg = new THREE.BoxGeometry(0.08, 1, 0.12); const bm = new THREE.InstancedMesh(bg, col(0xb08d60, 0.95), pairs.length * 12); let j = 0;
+      const bg = new THREE.BoxGeometry(0.08, 1, 0.12); const bm = new THREE.InstancedMesh(bg, timber(0.92), pairs.length * 12); let j = 0;
       for (const [a, b] of pairs) {
         const top = Math.min(a[1].y, b[1].y); const levels = Math.min(6, Math.floor((top - a[2]) / 3));
         for (let l = 0; l < levels; l++) {
@@ -209,7 +212,7 @@ export class Ride {
         for (let j = 0; j < lv.length; j++) { segs.push([prev.lv[j][0], lv[j][0], 0.08]); segs.push([prev.lv[j][1], lv[j][1], 0.08]); }
       prev = { lv, feet: b.feet };
     }
-    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), col(0xb08c5a, 0.85), segs.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(), sc = new THREE.Vector3();
+    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), timber(), segs.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), d = new THREE.Vector3(), sc = new THREE.Vector3();
     segs.forEach(([A, B, w], i) => { d.copy(B).sub(A); const L = d.length(); q.setFromUnitVectors(Y, d.normalize()); m.compose(A.clone().add(B).multiplyScalar(0.5), q, sc.set(w, L, w)); im.setMatrixAt(i, m); });
     im.castShadow = true; im.receiveShadow = true; this.group.add(im);
     const fg = new THREE.BoxGeometry(0.9, 0.35, 0.9), fm = new THREE.InstancedMesh(fg, M.concrete, bents.filter(Boolean).length * 2); let i = 0;
