@@ -52,6 +52,7 @@ async function boot() {
   // the analytic sky is far brighter than the scene, so the filmic tone curve bleaches it toward white; scale it into range so it stays blue
   sky.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, '  gl_FragColor.rgb *= 0.62;\n}'); };
   const sunDir = new THREE.Vector3(), rayTmp = new THREE.Vector3();
+  const fwLight = new THREE.PointLight(0xffffff, 0, 900, 1); scene.add(fwLight);   /* always present (no shader recompiles); only its intensity changes */
   const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true;
   const S = quality === 'low' ? 1024 : quality === 'high' ? 4096 : 2048; // medium and ultra: 2048 sun.shadow.mapSize.set(S, S);
   const sc = sun.shadow.camera; sc.left = -150; sc.right = 150; sc.top = 150; sc.bottom = -150; sc.near = 1; sc.far = 1200; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
@@ -529,7 +530,8 @@ async function boot() {
     }
     if (toastT > 0) { toastT -= dt; if (toastT < 0.8) $('toast').style.opacity = Math.max(0, toastT / 0.8); }
     // night fireworks over the lake
-    if (state.night) { fwTimer -= dt; if (fwTimer < 0) { fwTimer = 0.6 + Math.random() * 1.6; const p = new THREE.Vector3(LAKE.c[0] + (Math.random() - 0.5) * 120, 90 + Math.random() * 60, LAKE.c[1] + (Math.random() - 0.5) * 120); const c = new THREE.Color().setHSL(Math.random(), 1, 0.6); fx.firework(p, [c.r, c.g, c.b]); if (p.distanceTo(cp) < 700) setTimeout(() => audio.boom(), p.distanceTo(cp) / 0.34); } }
+    fwLight.intensity *= Math.exp(-dt * 3.2);   /* each burst flashes its colour over the park, then fades */
+    if (state.night) { fwTimer -= dt; if (fwTimer < 0) { fwTimer = 0.6 + Math.random() * 1.6; const p = new THREE.Vector3(LAKE.c[0] + (Math.random() - 0.5) * 120, 90 + Math.random() * 60, LAKE.c[1] + (Math.random() - 0.5) * 120); const c = new THREE.Color().setHSL(Math.random(), 1, 0.6); fx.firework(p, [c.r, c.g, c.b]); fwLight.position.copy(p); fwLight.color.copy(c); fwLight.intensity = Math.max(fwLight.intensity, 260); if (p.distanceTo(cp) < 700) setTimeout(() => audio.boom(), p.distanceTo(cp) / 0.34); } }
     fx.mat.size = state.night ? 1.6 : 0.9;
     // shadows follow the camera
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
