@@ -234,8 +234,18 @@ export function temple(parent, x, z, ry = 0, s = 1) {
       return mergeGeometries([sh.toNonIndexed(), ech.toNonIndexed(), ab.toNonIndexed()]); })();
   for (let i = 0; i < 6; i++) for (const zz of [-12.5, 12.5]) { const c = new THREE.Mesh(colG, mb); c.position.set(-7.5 + i * 3, 1.5, zz); g.add(c); }
   for (let i = 1; i < 8; i++) for (const xx of [-7.5, 7.5]) { const c = new THREE.Mesh(colG, mb); c.position.set(xx, 1.5, -12.5 + i * 3.125); g.add(c); }
-  const ent = new THREE.Mesh(new THREE.BoxGeometry(18, 1.4, 28), mb); ent.position.y = 11.6; g.add(ent);
-  const roof = new THREE.Mesh(prism(19, 3.2, 29), roofMat(0xc0643a)); roof.position.y = 12.3; g.add(roof);
+  // entablature: a plain architrave, a frieze of grooved triglyphs between metopes, and an overhanging cornice
+  const arch = new THREE.Mesh(new THREE.BoxGeometry(18, 0.7, 28), mb); arch.position.y = 11.25; g.add(arch);
+  const friz = new THREE.Mesh(new THREE.BoxGeometry(17.9, 0.6, 27.9), mb); friz.position.y = 11.9; g.add(friz);
+  const tri = mergeGeometries([0, 1, 2].map((k) => new THREE.BoxGeometry(0.11, 0.56, 0.1).translate(-0.17 + k * 0.17, 0, 0).toNonIndexed()));
+  const triM = new THREE.MeshStandardMaterial({ color: 0xd9cfbc, map: M.plaster.map, roughness: 0.6 });
+  for (let x = -7.5; x <= 7.51; x += 1.5) for (const zz of [-13.98, 13.98]) { const t = new THREE.Mesh(tri, triM); t.position.set(x, 11.9, zz); g.add(t); }
+  for (let zz = -12.5; zz <= 12.51; zz += 1.5625) for (const xx of [-8.98, 8.98]) { const t = new THREE.Mesh(tri, triM); t.position.set(xx, 11.9, zz); t.rotation.y = Math.PI / 2; g.add(t); }
+  const corn = new THREE.Mesh(new THREE.BoxGeometry(19, 0.28, 29), mb); corn.position.y = 12.34; g.add(corn);
+  // pediments: marble triangles closing both gable ends under the roof
+  { const sh = new THREE.Shape(); sh.moveTo(-9.3, 0); sh.lineTo(9.3, 0); sh.lineTo(0, 3.0); sh.closePath(); const pg = new THREE.ExtrudeGeometry(sh, { depth: 0.4, bevelEnabled: false });
+    for (const zz of [-14.2, 13.8]) { const pd = new THREE.Mesh(pg, mb); pd.position.set(0, 12.48, zz); g.add(pd); } }
+  const roof = new THREE.Mesh(prism(19.4, 3.2, 29.4), roofMat(0xc0643a)); roof.position.y = 12.48; g.add(roof);
   g.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } }); parent.add(g); return g;
 }
 export function lighthouse(parent, x, z, h = 26) {
