@@ -325,10 +325,16 @@ function instTrees(parent, trees, tickers) {
     for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = 0.82 + 0.18 * Math.sin(v.x * 5.1 + v.y * 3.3) * Math.cos(v.z * 4.7 - v.y * 2.1) + 0.06 * Math.sin(v.x * 11 + v.z * 9); v.multiplyScalar(n); v.y *= v.y < 0 ? 0.6 : 0.95; p.setXYZ(i, v.x, v.y, v.z); }
     leafG.computeVertexNormals(); }
   // fir tier: a cone whose skirt is star-shaped and drooping, like real spruce branches
-  const tierG = mergeVertices(new THREE.ConeGeometry(1, 1, 16, 2, true)); { const p = tierG.attributes.position;
-    for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); const rr = Math.hypot(x, z); if (rr < 1e-4) continue;
-      const ang = Math.atan2(z, x); const j = 1 + 0.22 * Math.cos(ang * 8); const low = y < -0.2 ? 1 : 0; p.setXYZ(i, x * j, y - low * 0.12 * (1 + Math.cos(ang * 8)), z * j); }
-    tierG.translate(0, 0.5, 0); tierG.computeVertexNormals(); }
+  // fir tier: fourteen tapered branches radiating and drooping from the trunk round a slim core, so it reads as boughs, not a cone
+  const tierG = (() => { const pos = [], idx = []; let b = 0;
+    for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2 + (k % 2) * 0.1, ca = Math.cos(a), sa = Math.sin(a), droop = 0.18 + (k % 3) * 0.06;
+      for (let i = 0; i <= 4; i++) { const t = i / 4, r = 0.08 + t * 0.95, y = 1 - t * 0.82 - droop * t * t, w = 0.2 * (1 - t * 0.85) + 0.02;
+        pos.push(ca * r - sa * w, y + 0.03, sa * r + ca * w, ca * r + sa * w, y + 0.03, sa * r - ca * w, ca * r, y + 0.09 * (1 - t), sa * r); }
+      for (let i = 0; i < 4; i++) { const q = b + i * 3; idx.push(q, q + 3, q + 2, q + 2, q + 3, q + 5, q + 1, q + 2, q + 4, q + 2, q + 5, q + 4); } b += 15; }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
+    const core = new THREE.ConeGeometry(0.42, 0.9, 10, 1, true); core.translate(0, 0.55, 0);
+    const c2 = core.toNonIndexed(); c2.deleteAttribute('uv'); c2.deleteAttribute('normal');
+    const m = mergeGeometries([g.toNonIndexed(), c2]); m.computeVertexNormals(); return m; })();
   const leafM = windMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), 0.035, TREE_WIND);
   const firM = windMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, side: THREE.DoubleSide }), 0.02, TREE_WIND);
   leafClumps(leafM, 7.0); leafClumps(firM, 11.0);
