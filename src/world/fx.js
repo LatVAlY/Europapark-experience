@@ -29,9 +29,11 @@ export const fx = {
   },
   steam(p) { this.emit(p, [(Math.random() - .5) * 0.6, 2 + Math.random(), (Math.random() - .5) * 0.6], 2.2, [0.85, 0.85, 0.85]); },
   firework(p, color) {
-    for (let k = 0; k < 160; k++) {
-      const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u), s = 14 + Math.random() * 4;
-      this.emit(p, [r * Math.cos(a) * s, u * s, r * Math.sin(a) * s], 2 + Math.random(), color);
+    // stars burn far brighter than white, so the bloom gives each burst a glow; a slower inner ring trails behind the outer one
+    const hot = color.map((c) => c * 3.2), warm = color.map((c) => c * 1.6);
+    for (let k = 0; k < 220; k++) {
+      const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u), inner = k > 150, s = (inner ? 7 : 15) + Math.random() * 4;
+      this.emit(p, [r * Math.cos(a) * s, u * s, r * Math.sin(a) * s], (inner ? 1.4 : 2.2) + Math.random(), inner ? warm : hot);
     }
   },
   update(dt) {
