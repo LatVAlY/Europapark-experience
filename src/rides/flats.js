@@ -14,6 +14,7 @@ class Flat {
   get height() { return this.h; }
 }
 
+const GONDOLA_GLASS = new THREE.MeshStandardMaterial({ color: 0x1c2630, roughness: 0.05, metalness: 0.6 });
 export class FerrisWheel extends Flat {
   constructor(def, parent) {
     super(def, parent); const R = 26, hub = R + 5; this.R = R; this.hubY = hub;
@@ -34,7 +35,11 @@ export class FerrisWheel extends Flat {
     for (let i = 0; i < n; i++) {
       const a = i / n * Math.PI * 2;
       for (const z of [-1.8, 1.8]) { const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, R, 4), legM); sp.position.set(Math.cos(a) * R / 2, Math.sin(a) * R / 2, z); sp.rotation.z = a - Math.PI / 2; this.wheel.add(sp); }
-      const gon = new THREE.Group(); const cabin = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 2.2, 10), col([0xc0392b, 0x2b6cb0, 0xf2c14e, 0x27ae60, 0x8e44ad, 0xe67e22][i % 6], 0.4, 0.2)); cabin.position.y = -1.8; gon.add(cabin);
+      const gon = new THREE.Group(); const gc = col([0xc0392b, 0x2b6cb0, 0xf2c14e, 0x27ae60, 0x8e44ad, 0xe67e22][i % 6], 0.4, 0.2);
+      /* a cabin: coloured skirt, a band of glazing that mirrors the sky, a coloured cornice */
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.1, 0.8, 12), gc); base.position.y = -2.5; gon.add(base);
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(1.18, 1.2, 1.1, 12), GONDOLA_GLASS); glass.position.y = -1.55; gon.add(glass);
+      const corn = new THREE.Mesh(new THREE.CylinderGeometry(1.28, 1.18, 0.3, 12), gc); corn.position.y = -0.85; gon.add(corn); const cabin = base;
       const roof = new THREE.Mesh(new THREE.ConeGeometry(1.4, 0.8, 10), M.white); roof.position.y = -0.3; gon.add(roof);
       const seat = rider(); seat.position.set(0, -2.7, 0.3); gon.add(seat); gon.userData.rider = seat;
       gon.userData.a = a; this.wheel.add(gon); this.gondolas.push(gon);
