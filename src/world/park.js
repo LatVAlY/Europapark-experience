@@ -327,12 +327,12 @@ function instTrees(parent, trees, tickers) {
   // fir tier: a cone whose skirt is star-shaped and drooping, like real spruce branches
   // fir tier: two rings of short, wide, stiff boughs (outer and an offset inner ring) round a slim core, so it reads as spruce, not a cone
   const tierG = (() => { const pos = [], idx = []; let b = 0;
-    for (let k = 0; k < 24; k++) { const inner = k >= 12, a = (k % 12) / 12 * Math.PI * 2 + (inner ? Math.PI / 12 : 0), ca = Math.cos(a), sa = Math.sin(a), droop = 0.08 + (k % 3) * 0.04, L = inner ? 0.62 : 1.0, top = inner ? 0.95 : 0.88;
-      for (let i = 0; i <= 4; i++) { const t = i / 4, r = 0.06 + t * L, y = top - t * 0.62 * L - droop * t * t, w = (inner ? 0.24 : 0.3) * (1 - t * 0.6) + 0.03;
+    for (let k = 0; k < 16; k++) { const inner = k >= 10, a = (inner ? (k - 10) / 6 : k / 10) * Math.PI * 2 + (inner ? Math.PI / 6 : 0), ca = Math.cos(a), sa = Math.sin(a), droop = 0.08 + (k % 3) * 0.04, L = inner ? 0.62 : 1.0, top = inner ? 0.95 : 0.88;
+      for (let i = 0; i <= 2; i++) { const t = i / 2, r = 0.06 + t * L, y = top - t * 0.62 * L - droop * t * t, w = (inner ? 0.24 : 0.3) * (1 - t * 0.6) + 0.03;
         pos.push(ca * r - sa * w, y + 0.03, sa * r + ca * w, ca * r + sa * w, y + 0.03, sa * r - ca * w, ca * r, y + 0.09 * (1 - t), sa * r); }
-      for (let i = 0; i < 4; i++) { const q = b + i * 3; idx.push(q, q + 3, q + 2, q + 2, q + 3, q + 5, q + 1, q + 2, q + 4, q + 2, q + 5, q + 4); } b += 15; }
+      for (let i = 0; i < 2; i++) { const q = b + i * 3; idx.push(q, q + 3, q + 2, q + 2, q + 3, q + 5, q + 1, q + 2, q + 4, q + 2, q + 5, q + 4); } b += 9; }   /* kept light: thousands of these, twice (shadows) */
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx);
-    const core = new THREE.ConeGeometry(0.42, 0.9, 10, 1, true); core.translate(0, 0.55, 0);
+    const core = new THREE.ConeGeometry(0.42, 0.9, 8, 1, true); core.translate(0, 0.55, 0);
     const c2 = core.toNonIndexed(); c2.deleteAttribute('uv'); c2.deleteAttribute('normal');
     const m = mergeGeometries([g.toNonIndexed(), c2]); m.computeVertexNormals(); return m; })();
   const leafM = windMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), 0.035, TREE_WIND);
