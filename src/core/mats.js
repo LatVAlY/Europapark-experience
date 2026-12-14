@@ -80,7 +80,11 @@ export function initMats() {
     gold: std({ color: 0xd8b04a, roughness: 0.3, metalness: 1 }),
     bark: std({ map: tex.bark(), roughness: 1 }),
     concrete: std({ color: 0xb8b3a8, roughness: 0.95 }),
-    trough: std({ color: 0xd9d2c0, roughness: 0.6, side: THREE.DoubleSide }),
+    // fibreglass flume: cream gel-coat in 4 m moulded sections with bolted seams, and a green-brown tide line where the water runs
+    trough: std({ map: (() => { const t = canvasTex(128, 256, (g, w, h) => { noiseFill(g, w, h, '#e4ddcc', 0.06, 3, 71);
+        const gr = g.createLinearGradient(0, 0, w, 0); gr.addColorStop(0.18, 'rgba(90,100,60,0)'); gr.addColorStop(0.3, 'rgba(90,100,60,0.45)'); gr.addColorStop(0.5, 'rgba(70,80,50,0.6)'); gr.addColorStop(0.7, 'rgba(90,100,60,0.45)'); gr.addColorStop(0.82, 'rgba(90,100,60,0)'); g.fillStyle = gr; g.fillRect(0, 0, w, h);
+        g.fillStyle = 'rgba(60,55,45,0.55)'; g.fillRect(0, 0, w, 3); g.fillStyle = 'rgba(255,255,255,0.4)'; g.fillRect(0, 3, w, 1);
+        for (let x = 6; x < w; x += 18) { g.fillStyle = 'rgba(70,70,70,0.6)'; g.beginPath(); g.arc(x, 6, 1.4, 0, 7); g.fill(); } }); t.repeat.set(1, 0.25); return t; })(), roughness: 0.45, side: THREE.DoubleSide }),
     water: std({ map: tex.water(), normalMap: tex.waterNormal(), color: 0x4f9fbf, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.88 }),
     skin: std({ color: 0xe0ac86, roughness: 0.8 }),
     black: std({ color: 0x111111, roughness: 0.6 }),
