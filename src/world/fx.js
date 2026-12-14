@@ -5,15 +5,19 @@ import { canvasTex } from '../core/util.js';
 const N = 4000;
 export const fx = {
   init(scene) {
-    this.pos = new Float32Array(N * 3); this.vel = new Float32Array(N * 3); this.life = new Float32Array(N); this.col = new Float32Array(N * 3); this.base = new Float32Array(N * 3); this.max = new Float32Array(N); this.i = 0;
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
+    this.pos = new Float32Array(N * 3); this.vel = new Float32Array(N * 3); this.life = new Float32Array(N); this.col = new Float32Array(N * 3); this.base = new Float32Array(N * 3); this.max = new Float32Array(N); this.minpx = new Float32Array(N); this.i = 0;
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(this.col, 3)); g.setAttribute('minpx', new THREE.BufferAttribute(this.minpx, 1));
     const sprite = canvasTex(64, 64, (c, w, h) => { const gr = c.createRadialGradient(32, 32, 0, 32, 32, 32); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.4, 'rgba(255,255,255,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = gr; c.fillRect(0, 0, w, h); });
-    this.mat = new THREE.PointsMaterial({ size: 1.1, map: sprite, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, vertexColors: true, sizeAttenuation: true });
+    // points sized in metres like real droplets, but never smaller than a few pixels for sparks that must read from across the park
+    const dpr = Math.min(2, window.devicePixelRatio || 1); this.dpr = dpr;
+    this.mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { map: { value: sprite }, uScale: { value: innerHeight * dpr * 0.5 } /* the same scale three.js uses for attenuated points */ },
+      vertexShader: 'attribute vec3 color; attribute float minpx; uniform float uScale; varying vec3 vC; void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv; gl_PointSize = max(1.1 * uScale / max(-mv.z, 0.1), minpx); vC = color; }',
+      fragmentShader: 'uniform sampler2D map; varying vec3 vC; void main(){ float a = texture2D(map, gl_PointCoord).a; gl_FragColor = vec4(vC, a * 0.45); }' });
     this.points = new THREE.Points(g, this.mat); this.points.frustumCulled = false; scene.add(this.points);
     for (let i = 0; i < N; i++) this.pos[i * 3 + 1] = -1000;
   },
-  emit(p, v, life, c) {
-    const i = this.i = (this.i + 1) % N; this.pos.set([p.x, p.y, p.z], i * 3); this.vel.set(v, i * 3); this.life[i] = life; this.max[i] = life; this.col.set(c, i * 3); this.base.set(c, i * 3);
+  emit(p, v, life, c, px = 0) {
+    const i = this.i = (this.i + 1) % N; this.pos.set([p.x, p.y, p.z], i * 3); this.vel.set(v, i * 3); this.life[i] = life; this.max[i] = life; this.col.set(c, i * 3); this.base.set(c, i * 3); this.minpx[i] = px * (this.dpr || 1);
   },
   splash(p, speed, dir) {
     // a real splashdown: two high wings of water thrown out sideways, a tall plume, and a drifting cloud of mist afterwards
@@ -33,7 +37,7 @@ export const fx = {
     const hot = color.map((c) => c * 3.2), warm = color.map((c) => c * 1.6);
     for (let k = 0; k < 220; k++) {
       const u = Math.random() * 2 - 1, a = Math.random() * Math.PI * 2, r = Math.sqrt(1 - u * u), inner = k > 150, s = (inner ? 7 : 15) + Math.random() * 4;
-      this.emit(p, [r * Math.cos(a) * s, u * s, r * Math.sin(a) * s], (inner ? 1.4 : 2.2) + Math.random(), inner ? warm : hot);
+      this.emit(p, [r * Math.cos(a) * s, u * s, r * Math.sin(a) * s], (inner ? 1.4 : 2.2) + Math.random(), inner ? warm : hot, inner ? 2.5 : 4);
     }
   },
   update(dt) {
@@ -47,6 +51,6 @@ export const fx = {
       const k = 1 - dt * 0.6; Vl[i * 3] *= k; Vl[i * 3 + 2] *= k;
       P[i * 3] += Vl[i * 3] * dt; P[i * 3 + 1] += Vl[i * 3 + 1] * dt; P[i * 3 + 2] += Vl[i * 3 + 2] * dt;
     }
-    this.points.geometry.attributes.position.needsUpdate = true; this.points.geometry.attributes.color.needsUpdate = true;
+    this.points.geometry.attributes.position.needsUpdate = true; this.points.geometry.attributes.color.needsUpdate = true; this.points.geometry.attributes.minpx.needsUpdate = true;
   },
 };
