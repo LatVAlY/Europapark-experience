@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { waterMaterial } from '../world/lake.js';
 import { M, col, glow } from '../core/mats.js';
 import { rider } from './vehicles.js';
-import { textSprite, clamp, smooth, damp, bake, VC_MAT, boxWorldUV } from '../core/util.js';
+import { textSprite, clamp, smooth, damp, bake, VC_MAT, boxWorldUV, canvasTex } from '../core/util.js';
 import { styleFacade } from '../world/buildings.js';
 import { AREAS } from '../world/layout.js';
 
@@ -72,7 +72,12 @@ export class EuroTower extends Flat {
   constructor(def, parent) {
     super(def, parent); const H = 75; this.H = H;
     const g = this.group;
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, H, 20), col(0xe8e8e8, 0.4, 0.3)); shaft.position.y = H / 2; shaft.castShadow = true; g.add(shaft);
+    // steel shaft in bolted 3 m sections, two guide rails for the cabin, on a stepped concrete footing
+    const secT = canvasTex(64, 64, (c, w, h) => { c.fillStyle = '#e2e1dc'; c.fillRect(0, 0, w, h); c.fillStyle = 'rgba(0,0,0,0.28)'; c.fillRect(0, 0, w, 2); c.fillStyle = 'rgba(255,255,255,0.5)'; c.fillRect(0, 2, w, 1);
+      for (let x = 2; x < w; x += 8) { c.fillStyle = 'rgba(60,60,60,0.5)'; c.fillRect(x, 4, 1.5, 1.5); } c.fillStyle = 'rgba(90,80,60,0.08)'; c.fillRect(0, h * 0.6, w, h * 0.4); }); secT.repeat.set(4, H / 3);
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 2.2, H, 28), new THREE.MeshStandardMaterial({ map: secT, roughness: 0.45, metalness: 0.2 })); shaft.position.y = H / 2; shaft.castShadow = true; g.add(shaft);
+    for (const a of [0, Math.PI]) { const rl = new THREE.Mesh(new THREE.BoxGeometry(0.28, H - 2, 0.22), M.darkMetal); rl.position.set(Math.cos(a) * 2.0, H / 2, Math.sin(a) * 2.0); rl.rotation.y = -a; g.add(rl); }
+    for (let k = 0; k < 2; k++) { const ft = new THREE.Mesh(new THREE.CylinderGeometry(4.2 - k * 1.1, 4.4 - k * 1.1, 0.6, 24), M.stone); ft.position.y = 0.3 + k * 0.6; g.add(ft); }
     for (let i = 0; i < 12; i++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(1.95, 0.08, 6, 24), col(0x2d5aa0, 0.5)); ring.rotation.x = Math.PI / 2; ring.position.y = 6 + i * 6; g.add(ring); }
     const cap = new THREE.Mesh(new THREE.SphereGeometry(3, 16, 10), M.gold); cap.position.y = H + 2; g.add(cap);
     const star = new THREE.Mesh(new THREE.OctahedronGeometry(1.4), glow(0xffd23f, 1)); star.position.y = H + 6; g.add(star);
