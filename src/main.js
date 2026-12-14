@@ -530,7 +530,7 @@ async function boot() {
     }
     if (toastT > 0) { toastT -= dt; if (toastT < 0.8) $('toast').style.opacity = Math.max(0, toastT / 0.8); }
     // night fireworks over the lake
-    fwLight.intensity *= Math.exp(-dt * 3.2);   /* each burst flashes its colour over the park, then fades */
+    fwLight.intensity *= Math.exp(-dt * 3.2); WATER.setFirework(fwLight.position, fwLight.color, fwLight.intensity / 260);   /* each burst flashes its colour over the park, then fades */
     if (state.night) { fwTimer -= dt; if (fwTimer < 0) { fwTimer = 0.6 + Math.random() * 1.6; const p = new THREE.Vector3(LAKE.c[0] + (Math.random() - 0.5) * 120, 90 + Math.random() * 60, LAKE.c[1] + (Math.random() - 0.5) * 120); const c = new THREE.Color().setHSL(Math.random(), 1, 0.6); fx.firework(p, [c.r, c.g, c.b]); fwLight.position.copy(p); fwLight.color.copy(c); fwLight.intensity = Math.max(fwLight.intensity, 260); if (p.distanceTo(cp) < 700) setTimeout(() => audio.boom(), p.distanceTo(cp) / 0.34); } }
     fx.mat.size = state.night ? 1.6 : 0.9;
     // shadows follow the camera

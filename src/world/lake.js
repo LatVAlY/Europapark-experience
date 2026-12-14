@@ -11,8 +11,8 @@ const TOD = [
 ];
 
 // shared by every water surface, so one clock and one time of day drive them all
-const SH = { uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() }, uSunCol: { value: new THREE.Vector3(1, 0.96, 0.88) }, uSky: { value: new THREE.Color(TOD[0].sky) }, uHor: { value: new THREE.Color(TOD[0].hor) }, uAmb: { value: 0.42 }, uDim: { value: 1 } };
-export const WATER = { tick(dt) { SH.uTime.value += dt; }, setDim(v) { SH.uDim.value = v; },
+const SH = { uFw: { value: new THREE.Vector3(0, -999, 0) }, uFwC: { value: new THREE.Vector3() }, uTime: { value: 0 }, uSun: { value: new THREE.Vector3(0.4, 0.8, 0.3).normalize() }, uSunCol: { value: new THREE.Vector3(1, 0.96, 0.88) }, uSky: { value: new THREE.Color(TOD[0].sky) }, uHor: { value: new THREE.Color(TOD[0].hor) }, uAmb: { value: 0.42 }, uDim: { value: 1 } };
+export const WATER = { setFirework(p, c, k) { SH.uFw.value.copy(p); SH.uFwC.value.set(c.r * k, c.g * k, c.b * k); }, tick(dt) { SH.uTime.value += dt; }, setDim(v) { SH.uDim.value = v; },
   setTod(i, sun) { const T = TOD[i]; SH.uSky.value.set(T.sky); SH.uHor.value.set(T.hor); SH.uSunCol.value.set(...T.sun); SH.uAmb.value = T.amb; SH.uSun.value.copy(i === 2 ? new THREE.Vector3(0.3, 0.8, -0.5) : sun).normalize(); } };
 // flat > 0: a channel or pool of that depth everywhere, with flow streaks running along the strip at `flow`
 export function waterMaterial({ flat = 0, flow = 0, center = [0, 0], r = 1 } = {}) {
@@ -25,7 +25,7 @@ export function waterMaterial({ flat = 0, flow = 0, center = [0, 0], r = 1 } = {
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform vec3 lpPos[${N_LAMPS}]; uniform float lpOn; uniform float uTime, uAmb, uR, uDim, uFlat, uFlow; uniform vec3 uSun, uSunCol, uSky, uHor; uniform vec2 uCenter; varying vec3 vW; varying vec2 vUv;
+      uniform vec3 lpPos[${N_LAMPS}]; uniform float lpOn; uniform vec3 uFw, uFwC; uniform float uTime, uAmb, uR, uDim, uFlat, uFlow; uniform vec3 uSun, uSunCol, uSky, uHor; uniform vec2 uCenter; varying vec3 vW; varying vec2 vUv;
       #include <common>
       #include <fog_pars_fragment>
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -63,6 +63,8 @@ export function waterMaterial({ flat = 0, flow = 0, center = [0, 0], r = 1 } = {
           for (int i = 0; i < ${N_LAMPS}; i++) { vec3 dl = lpPos[i] - vW; float dist = length(dl); float c = max(dot(Rf, dl / dist), 0.0);
             lr += pow(c, 2500.0) / (1.0 + dist * dist * 0.0008); }
           col += vec3(1.0, 0.72, 0.4) * min(lr, 1.5) * lpOn * 3.0; }
+        // a firework burst overhead: its colour washes the mirrored sky and its reflection shimmers as a broken streak
+        if (uFwC.x + uFwC.y + uFwC.z > 0.001) { vec3 df = normalize(uFw - vW); float cf = max(dot(Rf, df), 0.0); col += uFwC * (pow(cf, 600.0) * 1.2 + pow(cf, 12.0) * 0.03) * fres * 4.0; }
         // a thin line of foam where the water meets the stone rim
         float foam = (1.0 - smoothstep(0.05, 0.3, d0 + (vnoise(p * 1.5 + uTime * 0.4) - 0.5) * 0.18)) * 0.55; col = mix(col, vec3(0.9, 0.95, 0.95) * (uAmb + sunUp * 0.8), foam);
         if (uFlow > 0.0) { float st = vnoise(vec2(vUv.x * 7.0, vUv.y * 2.2 - uTime * uFlow)) * vnoise(vec2(vUv.x * 19.0 + 4.0, vUv.y * 5.0 - uTime * uFlow * 1.6)); col = mix(col, vec3(0.92, 0.97, 0.97) * (uAmb + sunUp * 0.8), smoothstep(0.34, 0.6, st) * 0.5 + (1.0 - smoothstep(0.0, 0.09, min(vUv.x, 1.0 - vUv.x))) * 0.35); }
