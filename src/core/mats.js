@@ -98,7 +98,9 @@ export function col(hex, rough = 0.7, metal = 0, extra = {}) {
 // sharp sky reflections instead of reading as flat colour.
 export function paint(hex, rough = 0.45, coat = 0.85) {
   const k = `paint|${hex}|${rough}|${coat}`;
-  if (!colorCache.has(k)) colorCache.set(k, new THREE.MeshPhysicalMaterial({ color: hex, roughness: rough, metalness: 0, clearcoat: coat, clearcoatRoughness: 0.15, envMapIntensity: 1 }));
+  // real white paint reflects about 80% of the light, not 100%: cap the albedo so white steel keeps its shading instead of blowing out
+  if (!colorCache.has(k)) { const c = new THREE.Color(hex); const hsl = {}; c.getHSL(hsl); if (hsl.l > 0.8) c.setHSL(hsl.h, hsl.s, 0.8);
+    colorCache.set(k, new THREE.MeshPhysicalMaterial({ color: c, roughness: rough, metalness: 0, clearcoat: coat, clearcoatRoughness: 0.15, envMapIntensity: 1 })); }
   return colorCache.get(k);
 }
 // relief maps drawn in code: a greyscale height field painted on a canvas, turned into a tangent-space normal map
