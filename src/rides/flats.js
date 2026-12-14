@@ -20,6 +20,13 @@ export class FerrisWheel extends Flat {
     const g = this.group; g.rotation.y = def.face ?? 0;
     const legM = col(0xffffff, 0.4, 0.5);
     for (const sz of [-3, 3]) for (const sx of [-1, 1]) { const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.7, hub / Math.cos(0.32), 8), legM); leg.position.set(sx * hub * Math.tan(0.32) / 2, hub / 2, sz); leg.rotation.z = sx * 0.32; leg.castShadow = true; g.add(leg); }
+    // boarding station under the wheel: a raised paved platform the gondolas pass, railings, steps up, an operator booth with a lit window
+    { const plat = new THREE.Mesh(new THREE.BoxGeometry(9, 1.1, 7), M.paving); plat.position.y = 0.55; plat.receiveShadow = true; g.add(plat);
+      for (const sx of [-4.4, 4.4]) { const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1, 6.8), M.metal); rail.position.set(sx, 1.6, 0); g.add(rail); const top = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.08, 6.8), M.metal); top.position.set(sx, 2.1, 0); g.add(top); }
+      for (let k = 0; k < 4; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(3, 0.275, 0.4), M.stone); st.position.set(0, 0.14 + k * 0.275, 3.7 + (3 - k) * 0.4); g.add(st); }
+      const booth = new THREE.Mesh(new THREE.BoxGeometry(2.2, 2.4, 2), col(0xe8e2d4, 0.8)); booth.position.set(-6.4, 1.2, -1.5); booth.castShadow = true; g.add(booth);
+      const bw = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.8), glow(0xffe0a0, 0.5)); bw.position.set(-6.4, 1.6, -0.49); g.add(bw);
+      const broof = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.2, 2.4), col(0x2d5aa0, 0.6)); broof.position.set(-6.4, 2.5, -1.5); g.add(broof); }
     this.wheel = new THREE.Group(); this.wheel.position.y = hub; g.add(this.wheel);
     const rimG = new THREE.TorusGeometry(R, 0.35, 6, 96); for (const z of [-1.8, 1.8]) { const rim = new THREE.Mesh(rimG, legM); rim.position.z = z; this.wheel.add(rim); }
     const bulbs = new THREE.Mesh(new THREE.TorusGeometry(R + 0.4, 0.18, 4, 96), glow(0xffd86b, 0.8)); this.wheel.add(bulbs);
