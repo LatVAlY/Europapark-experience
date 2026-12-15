@@ -18,15 +18,15 @@ export function createSkyExtras(scene, sun) {
   const SIZE = 18000, H = 1400;
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: false, side: THREE.DoubleSide,
-    uniforms: { map: { value: tileableClouds() }, uOff: { value: new THREE.Vector2() }, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.7, 0.75, 0.82) }, uOpacity: { value: 0.85 }, uCover: { value: 0.0 } },
+    uniforms: { map: { value: tileableClouds() }, uOff: { value: new THREE.Vector2() }, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.7, 0.75, 0.82) }, uOpacity: { value: 0.85 }, uCover: { value: 0.0 }, uSoft: { value: 0.0 } },
     vertexShader: 'varying vec2 vUv; varying vec2 vP; void main(){ vUv = uv; vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
-    fragmentShader: `uniform sampler2D map; uniform vec2 uOff; uniform vec3 uLit, uShade; uniform float uOpacity, uCover; varying vec2 vUv; varying vec2 vP;
+    fragmentShader: `uniform sampler2D map; uniform vec2 uOff; uniform vec3 uLit, uShade; uniform float uOpacity, uCover, uSoft; varying vec2 vUv; varying vec2 vP;
       void main(){
         vec2 uv = vUv * 3.0 + uOff;
         float a = texture2D(map, uv).a; float a2 = texture2D(map, uv * 2.3 + 0.37).a;
         float a3 = texture2D(map, uv * 5.3 + 0.71).a;
         // cumulus: crisp, cauliflower edges from a third octave eating into the outline, dense grey bases, bright sunlit rims
-        float raw = (a * 0.7 + a2 * 0.32 + (a3 - 0.5) * 0.22) - 0.28 + uCover; float d = smoothstep(0.2, 0.42, raw);
+        float raw = (a * 0.7 + a2 * 0.32 + (a3 - 0.5) * 0.22) - 0.28 + uCover; float d = smoothstep(0.2 - 0.14 * uSoft, 0.42 + 0.12 * uSoft, raw);   /* evening: softer, spreading altocumulus */
         float shade = texture2D(map, uv + vec2(0.012, 0.012)).a * 0.7 + texture2D(map, uv * 2.3 + 0.37 + vec2(0.02, 0.02)).a * 0.3; // self-shadow toward the sun
         float thick = smoothstep(0.1, 0.65, raw);
         vec3 col = mix(uLit, uShade, clamp(shade * 0.75 + thick * 0.45 - 0.15, 0.0, 1.0));
@@ -49,7 +49,8 @@ export function createSkyExtras(scene, sun) {
     setTod(i, sunDir) {
       const U = mat.uniforms;
       if (i === 0) { U.uLit.value.set(1.0, 1.0, 1.0); U.uShade.value.set(0.66, 0.72, 0.82); U.uOpacity.value = 0.95; U.uCover.value = 0.1; }
-      if (i === 1) { U.uLit.value.set(1.0, 0.72, 0.5); U.uShade.value.set(0.45, 0.35, 0.45); U.uOpacity.value = 0.95; U.uCover.value = 0.05; }
+      if (i === 1) { U.uLit.value.set(1.0, 0.68, 0.44); U.uShade.value.set(0.5, 0.42, 0.52); U.uOpacity.value = 0.9; U.uCover.value = 0.15; }   /* lit gold from below, lavender-grey in their own shade */
+      U.uSoft.value = i === 1 ? 1 : 0;
       if (i === 2) { U.uLit.value.set(0.16, 0.19, 0.28); U.uShade.value.set(0.05, 0.06, 0.1); U.uOpacity.value = 0.7; U.uCover.value = -0.05; }
       flareHolder.visible = i !== 2; this.sunDir = sunDir.clone();
     },
