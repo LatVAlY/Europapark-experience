@@ -457,6 +457,8 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
   /* hairstyles beyond the short crop: long hair falling behind the shoulders, and a bun */
   const longG = new THREE.CylinderGeometry(0.118, 0.135, 0.3, 12, 1, true, Math.PI * 0.5, Math.PI); longG.translate(0, -0.13, -0.012); longG.scale(0.95, 1, 1.06);
   const bunG = new THREE.SphereGeometry(0.058, 8, 6).translate(0, 0.07, -0.115);
+  /* a flared summer skirt or dress hem, from the waist to just above the knee */
+  const skirtG = lathe([[0.15, 0.93], [0.165, 0.86], [0.21, 0.7], [0.245, 0.55], [0.23, 0.54], [0.001, 0.54]], 14); skirtG.scale(1, 1, 0.8);
   const headG = new THREE.SphereGeometry(0.115, 10, 8); headG.scale(0.92, 1.12, 1.0); const hairG = new THREE.SphereGeometry(0.128, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.6); hairG.scale(0.95, 1.12, 1.06); hairG.rotateX(-0.38); hairG.translate(0, -0.012, -0.012);   /* tipped back: a hairline above the forehead, hair down to the nape behind */
   const balloonG = new THREE.SphereGeometry(0.28, 10, 8); balloonG.scale(1, 1.2, 1); const stringG = new THREE.CylinderGeometry(0.005, 0.005, 1.1, 3); stringG.translate(0, 0.55, 0);
   const mk = (g, rough = 0.8) => new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: rough }), N);
@@ -472,7 +474,8 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
         float folds = 0.92 + 0.08 * sin(vTp.x * 40.0 + y * 9.0) * sin(y * 23.0);
         diffuseColor.rgb *= stripes * folds; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.9, 0.85), print * 0.85);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.06, 0.05), belt * 0.85); }`); };
-  const head = mk(headG, 0.6), hair = mk(hairG, 0.9), legL = mk(legG, 0.9), legR = mk(legG, 0.9), armL = mk(armG), armR = mk(armG), shinL = mk(shinG, 0.9), shinR = mk(shinG, 0.9), foreL = mk(foreG), foreR = mk(foreG), hairLong = mk(longG, 0.9), hairBun = mk(bunG, 0.9);
+  const head = mk(headG, 0.6), hair = mk(hairG, 0.9), legL = mk(legG, 0.9), legR = mk(legG, 0.9), armL = mk(armG), armR = mk(armG), shinL = mk(shinG, 0.9), shinR = mk(shinG, 0.9), foreL = mk(foreG), foreR = mk(foreG), hairLong = mk(longG, 0.9), hairBun = mk(bunG, 0.9), skirt = mk(skirtG, 0.85);
+  skirt.material.side = THREE.DoubleSide; skirt.castShadow = true;
   hairLong.material.side = THREE.DoubleSide;
   /* per-guest skin tone (for hands below the sleeve) and shoe colour, shared by both arms / both legs */
   const aSkin = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4), aShoe = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
@@ -514,7 +517,8 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
     if (plaza) { const a = ag[ag.length - 1]; a.tx = a.x; a.tz = a.z; }
     { const a = ag[ag.length - 1]; const K = (cc) => [cc.r, cc.g, cc.b];
       a.cSh = K(c.setHex(sh)); a.cArm = K(c.setHex(sh)); a.cSk = K(c.setHex(sk)); a.cPa = K(c.setHex(pa)); a.cHair = K(c.setHex(hairs[Math.floor(r() * hairs.length)])); a.cBal = K(c.setHSL(r(), 0.85, 0.55));
-      a.cut = r() < 0.55 ? -0.27 : -0.52; a.bw = 0.88 + r() * 0.26; a.fr = 0.86 + r() * 0.28; a.amp = 0.4 + r() * 0.22; a.armA = 0.45 + r() * 0.6; a.elb = 0.15 + r() * 0.3; { const hs = r(); a.hs = hs < 0.58 ? 0 : hs < 0.85 ? 1 : 2; } { const sv = r(); a.cShoe = sv < 0.45 ? [0.85, 0.85, 0.83] : sv < 0.8 ? [0.05, 0.05, 0.06] : [0.3, 0.2, 0.13]; }
+      a.cut = r() < 0.55 ? -0.27 : -0.52; a.bw = 0.88 + r() * 0.26; a.fr = 0.86 + r() * 0.28; a.amp = 0.4 + r() * 0.22; a.armA = 0.45 + r() * 0.6; a.elb = 0.15 + r() * 0.3; { const hs = r(); a.hs = hs < 0.58 ? 0 : hs < 0.85 ? 1 : 2; }
+      { const cl = r(); a.low = cl < 0.3 ? 1 : cl < 0.45 && a.hs > 0 ? 2 : 0; }   /* 30% in shorts, some in skirts or dresses, the rest in trousers */ { const sv = r(); a.cShoe = sv < 0.45 ? [0.85, 0.85, 0.83] : sv < 0.8 ? [0.05, 0.05, 0.06] : [0.3, 0.2, 0.13]; }
       a.umb = !a.balloon && r() < 0.6; a.cUmb = K(r() < 0.35 ? c.setHex(0x1b1b22) : c.setHSL(r(), 0.7, 0.45)); }
   }
   // far guests: one 24-triangle body and a 12-triangle head each, instead of seven jointed capsules
@@ -524,13 +528,13 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
     const n = a.attributes.position.count, vc = new Float32Array(n * 6); vc.fill(1, 0, n * 3); vc.fill(0.3, n * 3); g.setAttribute('color', new THREE.BufferAttribute(vc, 3)); return g; })();
   const farBody = new THREE.InstancedMesh(farBodyG, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), N), farHead = mk(new THREE.BoxGeometry(0.24, 0.27, 0.24).translate(0, 1.67, 0));
   farBody.frustumCulled = farHead.frustumCulled = false; parent.add(farBody, farHead);
-  const ALL = [torso, head, hair, legL, legR, armL, armR, shinL, shinR, foreL, foreR, hairLong, hairBun, balloon, string, umb, umbStick, farBody, farHead];
+  const ALL = [torso, head, hair, legL, legR, armL, armR, shinL, shinR, foreL, foreR, hairLong, hairBun, skirt, balloon, string, umb, umbStick, farBody, farHead];
   for (const im of ALL) { im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
   const setC = (im, i, k) => { const A = im.instanceColor.array; A[i * 3] = k[0]; A[i * 3 + 1] = k[1]; A[i * 3 + 2] = k[2]; };
   const NEAR2 = (QUALITY === 'ultra' ? 130 : QUALITY === 'high' ? 85 : 55) ** 2, GONE2 = 520 ** 2;
   torso.castShadow = true; legL.castShadow = legR.castShadow = shinL.castShadow = shinR.castShadow = head.castShadow = true; /* the long evening shadow of a whole figure, legs and head included, grounds them */
-  for (const im of [torso, head, hair, legL, legR, armL, armR, shinL, shinR, foreL, foreR, hairLong, hairBun, balloon, string]) im.frustumCulled = false;
-  parent.add(torso, head, hair, legL, legR, armL, armR, shinL, shinR, foreL, foreR, hairLong, hairBun, balloon, string);
+  for (const im of [torso, head, hair, legL, legR, armL, armR, shinL, shinR, foreL, foreR, hairLong, hairBun, skirt, balloon, string]) im.frustumCulled = false;
+  parent.add(torso, head, hair, legL, legR, armL, armR, shinL, shinR, foreL, foreR, hairLong, hairBun, skirt, balloon, string);
   const m = new THREE.Matrix4(), base = new THREE.Matrix4(), loc = new THREE.Matrix4(), rot = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const HM = new THREE.Matrix4(), JT = new THREE.Matrix4();
   const limb = (im, i, x, y, ang) => { loc.makeTranslation(x, y, 0); rot.makeRotationX(ang); m.multiplyMatrices(base, loc).multiply(rot); im.setMatrixAt(i, m); };
@@ -568,7 +572,8 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
         { const cx = pos.x - WX.cx, cz = pos.z - WX.cz, d2 = cx * cx + cz * cz;
           if (d2 > NEAR2) { if (d2 < GONE2) { farBody.setMatrixAt(fi, base); farHead.setMatrixAt(fi, base); setC(farBody, fi, a.cSh); setC(farHead, fi, a.cSk); fi++; } continue; } }
         torso.setMatrixAt(i, base); setC(torso, i, a.cSh); setC(head, i, a.cSk); setC(hair, i, a.cHair); setC(legL, i, a.cPa); setC(legR, i, a.cPa); setC(armL, i, a.cArm); setC(armR, i, a.cArm); aSkin.setXYZW(i, a.cSk[0], a.cSk[1], a.cSk[2], a.cut); aShoe.setXYZ(i, ...a.cShoe); setC(balloon, i, a.cBal); setC(umb, i, a.cUmb);
-        setC(shinL, i, a.cPa); setC(shinR, i, a.cPa); setC(foreL, i, a.cArm); setC(foreR, i, a.cArm); setC(hairLong, i, a.cHair); setC(hairBun, i, a.cHair);
+        const shin = a.low ? a.cSk : a.cPa; setC(shinL, i, shin); setC(shinR, i, shin); setC(skirt, i, a.cPa);
+        if (a.low === 2) { setC(legL, i, a.cSk); setC(legR, i, a.cSk); skirt.setMatrixAt(i, base); } else skirt.setMatrixAt(i, zero); setC(foreL, i, a.cArm); setC(foreR, i, a.cArm); setC(hairLong, i, a.cHair); setC(hairBun, i, a.cHair);
         { /* standing guests look about; walkers look where they go */ const look = walking ? 0 : Math.sin(t * 0.35 + a.ph * 3.0) * 0.5;
           loc.makeTranslation(0, 1.66, 0).multiply(rot.makeRotationY(look)); const hm = HM.multiplyMatrices(base, loc); head.setMatrixAt(i, hm);
           loc.makeTranslation(0, 0.03, -0.01); m.multiplyMatrices(hm, loc); hair.setMatrixAt(i, m); hairLong.setMatrixAt(i, a.hs === 1 ? m : zero); hairBun.setMatrixAt(i, a.hs === 2 ? m : zero); }
