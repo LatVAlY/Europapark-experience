@@ -34,7 +34,7 @@ export function createSkyExtras(scene, sun) {
         gl_FragColor = vec4(col, d * uOpacity * fade);
       }`,
   });
-  const clouds = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), mat); clouds.rotation.x = Math.PI / 2; clouds.position.y = H; clouds.renderOrder = -1; clouds.frustumCulled = false; scene.add(clouds);
+  const clouds = new THREE.Mesh(new THREE.PlaneGeometry(SIZE, SIZE), mat); clouds.rotation.x = Math.PI / 2; clouds.position.y = H; clouds.renderOrder = -1; clouds.frustumCulled = false; clouds.userData.noAO = true; scene.add(clouds);
 
   // lens flare from canvas textures
   const disc = (size, inner, color) => { const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'); const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2); gr.addColorStop(0, color); gr.addColorStop(inner, color.replace(/[\d.]+\)$/, '0.25)')); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(0, 0, size, size); return new THREE.CanvasTexture(c); };
@@ -52,7 +52,7 @@ export function createSkyExtras(scene, sun) {
       if (i === 1) { U.uLit.value.set(1.0, 0.68, 0.44); U.uShade.value.set(0.5, 0.42, 0.52); U.uOpacity.value = 0.9; U.uCover.value = 0.15; }   /* lit gold from below, lavender-grey in their own shade */
       U.uSoft.value = i === 1 ? 1 : 0;
       if (i === 2) { U.uLit.value.set(0.16, 0.19, 0.28); U.uShade.value.set(0.05, 0.06, 0.1); U.uOpacity.value = 0.7; U.uCover.value = -0.05; }
-      flareHolder.visible = i !== 2; this.sunDir = sunDir.clone();
+      flareHolder.visible = i !== 2 && !this.noFlare; this.sunDir = sunDir.clone();
     },
     update(dt, cam) {
       this.tt = (this.tt || 0) + dt * 1000;

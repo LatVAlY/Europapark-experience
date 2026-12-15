@@ -52,7 +52,7 @@ async function boot() {
   initMats();
 
   // ---- sky, sun, time of day
-  const sky = new Sky(); sky.scale.setScalar(20000); scene.add(sky);
+  const sky = new Sky(); sky.scale.setScalar(20000); sky.userData.noAO = true; /* ambient occlusion on the sky dome drew a hard band across the horizon */ scene.add(sky);
   // the analytic sky is far brighter than the scene, so the filmic tone curve bleaches it toward white; scale it into range so it stays blue
   sky.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, '  gl_FragColor.rgb *= 0.62;\n}'); };
   const sunDir = new THREE.Vector3(), rayTmp = new THREE.Vector3();
@@ -597,8 +597,8 @@ async function boot() {
   if (params.has('name')) { $('pname').value = params.get('name'); state.joinNet(); }
   if (params.has('ride')) { const r = all.find((x) => x.id === params.get('ride')); if (r) { board(r); if (params.has('cam')) state.camMode = +params.get('cam'); if (params.has('at') && r.sim) { r.sim.s = +params.get('at'); r.sim.phase = 'run'; r.sim.departing = false; r.sim.v = +(params.get('v') ?? 10); hide('info'); } if (params.has('at') && !r.sim) { r.phase = +params.get('at'); hide('info'); } } }
   else if (params.has('walk')) { enterWalk(); if (params.has('x')) { player.pos.set(+params.get('x'), 1.7, +params.get('z')); player.yaw = +(params.get('yaw') ?? 0) * DEG; } }
-  window.__park = { LAMPS, THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player };
-  if (FILM) { state.mode = 'film'; document.body.classList.add('film'); hide('menu'); scene.traverse((o) => { if (o.userData.label) o.visible = false; }); /* game signage floats in the air: not in the film */ window.__park.film = createFilm({ THREE, renderer, camera, step, time: () => t }); step(1 / 60); }
+  window.__park = { LAMPS, THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player, post, extras, sky };
+  if (FILM) { state.mode = 'film'; document.body.classList.add('film'); hide('menu'); scene.traverse((o) => { if (o.userData.label) o.visible = false; }); extras.noFlare = true; extras.flare.traverse((o) => { o.visible = false; }); /* the sprite flare is a game effect; the sky's sun and the bloom stand in for the lens */ /* game signage floats in the air: not in the film */ window.__park.film = createFilm({ THREE, renderer, camera, step, time: () => t }); step(1 / 60); }
   else frame();
 }
 if (params.has('pad')) runPadPage(params.get('pad')); else boot().catch((e) => { console.error(e); $('note').textContent = 'Something went wrong: ' + e.message; });

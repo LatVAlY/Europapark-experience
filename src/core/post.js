@@ -32,7 +32,7 @@ const GradeShader = {
       }
       // crepuscular rays: march from each pixel toward the sun on screen, gathering the bright sky seen between trees and buildings
       if (uRays > 0.001) { vec2 dl = (vUv - uSunPos) / 28.0; vec2 sp = vUv; float ill = 0.0, dec = 1.0;
-        for (int i = 0; i < 28; i++) { sp -= dl; vec3 sc = texture2D(tDiffuse, clamp(sp, 0.0, 1.0)).rgb; ill += max(0.0, dot(sc, vec3(0.333)) - 0.72) * dec; dec *= 0.93; }
+        for (int i = 0; i < 28; i++) { sp -= dl; vec3 sc = texture2D(tDiffuse, clamp(sp, 0.0, 1.0)).rgb; ill += max(0.0, dot(sc, vec3(0.333)) - 0.9) * dec; dec *= 0.9; }   /* only the sun's core and the brightest sky feed the shafts, so no wide disc */
         col += uRayCol * ill * uRays * 0.09; }
       // grade: split-tone, saturation, contrast around mid-grey
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -79,7 +79,7 @@ export function createPost(renderer, scene, camera, quality) {
     setLook(i) {
       const G = grade.uniforms;
       if (i === 0) { bloom.strength = 0.16; bloom.threshold = 1.6; G.uTint.value.set(1.02, 1.0, 0.97); G.uShadowTint.value.set(-0.006, 0.0, 0.018); G.uSat.value = 1.1; G.uContrast.value = 1.07; }
-      if (i === 1) { bloom.strength = 0.4; bloom.threshold = 1.1; G.uTint.value.set(1.06, 0.98, 0.9); G.uShadowTint.value.set(0.0, -0.004, 0.03); G.uSat.value = 1.15; G.uContrast.value = 1.08; }
+      if (i === 1) { bloom.strength = 0.3; bloom.threshold = 1.5; G.uTint.value.set(1.06, 0.98, 0.9); G.uShadowTint.value.set(0.0, -0.004, 0.03); G.uSat.value = 1.15; G.uContrast.value = 1.08; }
       if (i === 2) { bloom.strength = 1.05; bloom.threshold = 0.55; bloom.radius = 0.7; G.uTint.value.set(0.95, 0.98, 1.08); G.uShadowTint.value.set(0.0, 0.006, 0.03); G.uSat.value = 1.12; G.uContrast.value = 1.1; }
       else bloom.radius = 0.55;
     },
