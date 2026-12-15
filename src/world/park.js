@@ -506,7 +506,7 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
     if (plaza) { const a = ag[ag.length - 1]; a.tx = a.x; a.tz = a.z; }
     { const a = ag[ag.length - 1]; const K = (cc) => [cc.r, cc.g, cc.b];
       a.cSh = K(c.setHex(sh)); a.cArm = K(c.setHex(sh)); a.cSk = K(c.setHex(sk)); a.cPa = K(c.setHex(pa)); a.cHair = K(c.setHex(hairs[Math.floor(r() * hairs.length)])); a.cBal = K(c.setHSL(r(), 0.85, 0.55));
-      a.cut = r() < 0.55 ? -0.27 : -0.52; { const sv = r(); a.cShoe = sv < 0.45 ? [0.85, 0.85, 0.83] : sv < 0.8 ? [0.05, 0.05, 0.06] : [0.3, 0.2, 0.13]; }
+      a.cut = r() < 0.55 ? -0.27 : -0.52; a.bw = 0.88 + r() * 0.26; { const sv = r(); a.cShoe = sv < 0.45 ? [0.85, 0.85, 0.83] : sv < 0.8 ? [0.05, 0.05, 0.06] : [0.3, 0.2, 0.13]; }
       a.umb = !a.balloon && r() < 0.6; a.cUmb = K(r() < 0.35 ? c.setHex(0x1b1b22) : c.setHSL(r(), 0.7, 0.45)); }
   }
   // far guests: one 24-triangle body and a 12-triangle head each, instead of seven jointed capsules
@@ -554,7 +554,7 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
           if (a.av > 0.01 && e2 > 1e-4) { const el2 = Math.sqrt(e2), push = Math.max(0, 1.6 - el2) * a.av; pos.x += ex / el2 * push; pos.z += ez / el2 * push; } }
         const walking = a.pause <= 0; const ph = t * 6.5 * a.v + a.ph; const sw = walking ? Math.sin(ph) * 0.55 : 0;
         const bob = walking ? Math.abs(Math.cos(ph)) * 0.045 : 0;
-        q.setFromAxisAngle(up, Math.atan2(dx * a.dir, dz * a.dir)); sc.set(a.s, a.s, a.s);
+        q.setFromAxisAngle(up, Math.atan2(dx * a.dir, dz * a.dir)); sc.set(a.s * a.bw, a.s, a.s * (0.5 + a.bw * 0.5));   /* slim to broad builds */
         pos.y = bob; base.compose(pos, q, sc);
         { const cx = pos.x - WX.cx, cz = pos.z - WX.cz, d2 = cx * cx + cz * cz;
           if (d2 > NEAR2) { if (d2 < GONE2) { farBody.setMatrixAt(fi, base); farHead.setMatrixAt(fi, base); setC(farBody, fi, a.cSh); setC(farHead, fi, a.cSk); fi++; } continue; } }
