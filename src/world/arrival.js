@@ -4,7 +4,7 @@
 // an info & tickets hall, toilets, a service point with lockers, and the big souvenir shop. The German area lies
 // beyond the gate.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AREAS } from './layout.js';
 import { building, flagPole, styleFacade } from './buildings.js';
 import { Batcher, rng, mtx, textPlane, canvasTex, noiseFill } from '../core/util.js';
@@ -38,7 +38,7 @@ export function buildArrival(park, { tickers, stone, fallMat, fountains }) {
   const glass = new THREE.MeshStandardMaterial({ color: 0xcfe3e8, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.28, side: THREE.DoubleSide, depthWrite: false });
 
   // --- car park: asphalt with a faint patchwork of repairs, white bay lines, and rows of parked cars
-  const asphaltTex = canvasTex(256, 256, (g, w, h) => { noiseFill(g, w, h, '#4b4c4e', 0.16, 1, 31); const q = rng(32);
+  const asphaltTex = canvasTex(256, 256, (g, w, h) => { noiseFill(g, w, h, '#77787a', 0.16, 1, 31); const q = rng(32);
     for (let i = 0; i < 14; i++) { g.fillStyle = `rgba(${q() < 0.5 ? '30,30,32' : '90,90,92'},0.25)`; g.fillRect(q() * w, q() * h, 20 + q() * 70, 14 + q() * 40); }
     for (let i = 0; i < 900; i++) { const c = 70 + q() * 90; g.fillStyle = `rgba(${c},${c},${c},0.5)`; g.fillRect(q() * w, q() * h, 1, 1); } });
   asphaltTex.repeat.set(60, 34);
@@ -52,20 +52,24 @@ export function buildArrival(park, { tickers, stone, fallMat, fountains }) {
   /* parked cars: a hatchback / estate body with a glasshouse and four wheels; colours as on a real car park, mostly greys */
   /* a compact hatchback in side profile, extruded to its width with rounded edges: bonnet, raked windscreen, glasshouse, hatch */
   const prof = (pts, depth, bev) => { const sh = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? sh.lineTo(x, y) : sh.moveTo(x, y)));
-    const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: bev, bevelThickness: bev, bevelSegments: 2, curveSegments: 4 }); g.translate(0, 0, -depth / 2); g.rotateY(-Math.PI / 2); return g; };
+    const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: bev, bevelThickness: bev, bevelSegments: 3, curveSegments: 4 }); g.translate(0, 0, -depth / 2); g.rotateY(-Math.PI / 2); return toCreasedNormals(g, 0.75); };   /* panels shade smoothly into one another, with creases only at real edges */
   const carBody = mergeGeometries([
-    prof([[-2.05, 0.28], [2.05, 0.28], [2.12, 0.5], [2.08, 0.72], [1.95, 0.84], [1.05, 0.96], [-1.85, 0.98], [-2.1, 0.9], [-2.12, 0.5]], 1.62, 0.08),
+    prof([[-2.0, 0.28], [2.0, 0.28], [2.1, 0.36], [2.13, 0.5], [2.11, 0.64], [2.05, 0.75], [1.92, 0.83], [1.6, 0.9], [1.05, 0.96], [-1.85, 0.98], [-2.04, 0.94], [-2.11, 0.82], [-2.13, 0.5], [-2.08, 0.34]], 1.62, 0.08),
+    ...[-0.2, -1.5].flatMap((z) => [-1, 1].map((s) => new THREE.BoxGeometry(0.03, 0.42, 0.09).rotateZ(s * 0.06).translate(s * 0.8, 1.17, z).toNonIndexed())), ...[-1, 1].map((s) => new THREE.BoxGeometry(0.16, 0.1, 0.1).translate(s * 0.98, 1.02, 0.75).toNonIndexed()),   /* pillars and door mirrors */
     prof([[-1.62, 1.36], [0.42, 1.36], [0.42, 1.44], [-1.62, 1.44]], 1.5, 0.04)]);
   const carGlass = prof([[-1.9, 0.97], [1.02, 0.97], [0.45, 1.38], [-1.62, 1.38], [-1.92, 1.05]], 1.52, 0.03);
   const wheel = new THREE.CylinderGeometry(0.32, 0.32, 0.22, 12).rotateZ(Math.PI / 2);
-  const wheels = mergeGeometries([[-0.8, 1.35], [0.8, 1.35], [-0.8, -1.35], [0.8, -1.35]].map(([x, z]) => wheel.clone().translate(x, 0.32, z)));
+  const AX = [[-0.8, 1.35], [0.8, 1.35], [-0.8, -1.35], [0.8, -1.35]], bx = (w, h, d, x, y, z) => new THREE.BoxGeometry(w, h, d).translate(x, y, z);
+  /* tyres in dark wheel arches, sills, grille and door shut lines */
+  const wheels = mergeGeometries([...AX.map(([x, z]) => wheel.clone().translate(x * 1.02, 0.32, z)), ...AX.map(([x, z]) => new THREE.CylinderGeometry(0.4, 0.4, 0.2, 16).rotateZ(Math.PI / 2).translate(x, 0.36, z)), bx(1.74, 0.1, 2.0, 0, 0.26, 0), bx(1.1, 0.16, 0.04, 0, 0.46, 2.2), ...[0.62, -0.32, -1.02].flatMap((z) => [-1, 1].map((s) => bx(0.01, 0.56, 0.015, s * 0.891, 0.66, z)))]);
+  const rims = mergeGeometries([...AX.flatMap(([x, z]) => [0, 1, 2, 3, 4].map((k) => new THREE.BoxGeometry(0.03, 0.19, 0.06).translate(0, 0.1, 0).rotateX(k * 1.2566).translate(Math.sign(x) * 0.93, 0.32, z))), ...[-1, 1].map((s) => bx(0.36, 0.13, 0.05, s * 0.62, 0.68, 2.165)), bx(0.5, 0.11, 0.02, 0, 0.36, 2.2), bx(0.5, 0.11, 0.02, 0, 0.6, -2.215)]), tails = mergeGeometries([-1, 1].map((s) => bx(0.26, 0.18, 0.05, s * 0.7, 0.8, -2.175)));
   const cars = rows.filter(() => r() < 0.72), N = cars.length;
-  const body = new THREE.InstancedMesh(carBody, new THREE.MeshStandardMaterial({ roughness: 0.32, metalness: 0.55 }), N), gl = new THREE.InstancedMesh(carGlass, new THREE.MeshStandardMaterial({ color: 0x1c2228, roughness: 0.08, metalness: 0.6 }), N), wh = new THREE.InstancedMesh(wheels, col(0x151515, 0.85), N);
+  const body = new THREE.InstancedMesh(carBody, new THREE.MeshStandardMaterial({ roughness: 0.3, metalness: 0.2 }), N), gl = new THREE.InstancedMesh(carGlass, new THREE.MeshStandardMaterial({ color: 0x1c2228, roughness: 0.08, metalness: 0.6 }), N), wh = new THREE.InstancedMesh(wheels, col(0x151515, 0.85), N), rim = new THREE.InstancedMesh(rims, paint(0x8b9095, 0.35, 0.4), N), tail = new THREE.InstancedMesh(tails, col(0x8a1410, 0.25), N);
   const carCols = [0xb8bcc0, 0xb8bcc0, 0x8a8f94, 0x5b6066, 0x1a1c1f, 0x1a1c1f, 0xf0f0ee, 0xf0f0ee, 0x24344f, 0x7a1f1f, 0x3d4a3a, 0x9c9384];
   { const m = new THREE.Matrix4(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(1, 1, 1), c = new THREE.Color();
     cars.forEach(([x, z, f], i) => { q.setFromAxisAngle(Y, (f > 0 ? Math.PI : 0) + (r() - 0.5) * 0.06); const sc = 0.92 + r() * 0.16; S.set(1, 1, sc); m.compose(P.set(x - BAYW / 2 + BAYW / 2 + (r() - 0.5) * 0.2, 0, z + (r() - 0.5) * 0.3), q, S);
-      body.setMatrixAt(i, m); gl.setMatrixAt(i, m); wh.setMatrixAt(i, m); body.setColorAt(i, c.setHex(carCols[Math.floor(r() * carCols.length)])); }); }
-  for (const o of [body, gl, wh]) keep(o);
+      body.setMatrixAt(i, m); gl.setMatrixAt(i, m); wh.setMatrixAt(i, m); rim.setMatrixAt(i, m); tail.setMatrixAt(i, m); body.setColorAt(i, c.setHex(carCols[Math.floor(r() * carCols.length)])); }); }
+  for (const o of [body, gl, wh, rim, tail]) keep(o); rim.castShadow = tail.castShadow = false;
   /* lighting masts in the aisles, and row signs on posts */
   { const mast = mergeGeometries([new THREE.CylinderGeometry(0.1, 0.16, 10, 8).translate(0, 5, 0), new THREE.BoxGeometry(2.4, 0.12, 0.3).translate(0, 10, 0), new THREE.BoxGeometry(0.7, 0.14, 0.45).translate(-1.1, 9.9, 0), new THREE.BoxGeometry(0.7, 0.14, 0.45).translate(1.1, 9.9, 0)]);
     for (let k = 0; k < 8; k++) for (let x = -220; x <= 220; x += 44) if (Math.abs(x) > 20) b.add(mast, steel, mtx(x, 0, 574 + k * 16));

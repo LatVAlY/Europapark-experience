@@ -39,7 +39,7 @@ const GradeShader = {
       col += uShadowTint * (1.0 - smoothstep(0.0, 0.45, l));
       col *= uTint;
       col = mix(vec3(l), col, uSat);
-      col = (col - 0.5) * uContrast + 0.5;
+      { vec3 cc = (col - 0.5) * uContrast + 0.5; col = mix(col, cc, smoothstep(0.0, 0.3, col)); }   /* eased out toward black, so shade keeps its detail */
       // high-G grey-out: colour drains and the view tunnels in
       col = mix(col, vec3(dot(col, vec3(0.3, 0.55, 0.15))) * 0.85, uGLoc * 0.8);
       col *= 1.0 - uGLoc * smoothstep(0.12, 0.62, r);
@@ -68,7 +68,7 @@ export function createPost(renderer, scene, camera, quality) {
     composer.addPass(ao);
   }
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.55, 0.9);
-  composer.addPass(bloom);
+  composer.addPass(bloom); bloom.highPassUniforms.smoothWidth.value = 2.5;   /* a soft knee: with a hard one, the bright sky round a low sun bloomed as a disc with a visible edge */
   composer.addPass(new OutputPass());
   const grade = new ShaderPass(GradeShader); composer.addPass(grade);
   grade.uniforms.uRes.value.set(size.x, size.y);
@@ -82,6 +82,7 @@ export function createPost(renderer, scene, camera, quality) {
       if (i === 1) { bloom.strength = 0.3; bloom.threshold = 1.5; G.uTint.value.set(1.06, 0.98, 0.9); G.uShadowTint.value.set(0.0, -0.004, 0.03); G.uSat.value = 1.15; G.uContrast.value = 1.08; }
       if (i === 2) { bloom.strength = 1.05; bloom.threshold = 0.55; bloom.radius = 0.7; G.uTint.value.set(0.95, 0.98, 1.08); G.uShadowTint.value.set(0.0, 0.006, 0.03); G.uSat.value = 1.12; G.uContrast.value = 1.1; }
       else bloom.radius = 0.55;
+      bloom.highPassUniforms.smoothWidth.value = i === 2 ? 0.1 : 2.5;
     },
     render(dt, speed) {
       const G = grade.uniforms; G.uTime.value += dt; G.uSpeed.value += (speed - G.uSpeed.value) * Math.min(1, dt * 4);

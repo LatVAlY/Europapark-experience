@@ -3,13 +3,13 @@
 //   npm run build
 //   node tools/film.cjs stills [shotNames...]   -> film/stills/<shot>.jpg (one frame per shot, mid-shot)
 //   node tools/film.cjs film [--4k]             -> film/walkthrough.mp4 (every shot back to back)
-// Shots live in tools/shots.json. Needs playwright-core and Chrome (or `playwright` with Chromium) and ffmpeg.
+// Shots live in tools/shots.json (FILM_SHOTS points to another list). Needs playwright-core and Chrome (or `playwright` with Chromium) and ffmpeg.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 let chromium; try { ({ chromium } = require('playwright-core')); } catch { ({ chromium } = require('playwright')); }
 const ROOT = path.resolve(__dirname, '..'), OUT = process.env.FILM_OUT || path.join(ROOT, 'film');
 const argv = process.argv.slice(2), mode = argv[0] || 'stills', k4 = argv.includes('--4k'), names = argv.slice(1).filter((a) => !a.startsWith('--'));
 const opt = (k, d) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); return a ? +a.split('=')[1] : d; };
-const SHOTS = JSON.parse(fs.readFileSync(path.join(__dirname, 'shots.json'), 'utf8')).filter((s) => !names.length || names.includes(s.name));
+const SHOTS = JSON.parse(fs.readFileSync(process.env.FILM_SHOTS || path.join(__dirname, 'shots.json'), 'utf8')).filter((s) => !names.length || names.includes(s.name));
 const FPS = 24, SAMPLES = opt('samples', mode === 'film' ? 24 : 48);
 
 /* page-side: camera along a smoothstepped dolly from `from` to `to` over the shot */
@@ -40,7 +40,7 @@ function shotFn(s, t0) {
       for (let i = 0; i < n; i++) {
         const url = await p.evaluate(`__park.film.frame(__shot, { samples: ${SAMPLES}, fps: ${FPS} })`);
         fs.writeFileSync(path.join(dir, String(i).padStart(5, '0') + '.jpg'), Buffer.from(url.split(',')[1], 'base64'));
-        if (url.length < 60000) { console.error(`${s.name} frame ${i} came back almost empty: the WebGL context was probably lost (another GPU-heavy page running?). Stopping.`); process.exit(2); }
+        if (url.length < W * H * (k4 ? 4 : 1) * 0.06) { /* an all-black 4K frame is still ~66,000 characters, so the limit grows with the resolution */ console.error(`${s.name} frame ${i} came back almost empty: the WebGL context was probably lost (another GPU-heavy page running?). Stopping.`); process.exit(2); }
         if (i % 24 === 0) console.log(s.name, i, '/', n, Math.round((Date.now() - t1) / (i + 1)), 'ms/frame');
       }
     }

@@ -60,7 +60,7 @@ async function boot() {
   const sunDir = new THREE.Vector3(), rayTmp = new THREE.Vector3();
   const fwLight = new THREE.PointLight(0xffffff, 0, 900, 1); scene.add(fwLight);   /* always present (no shader recompiles); only its intensity changes */
   const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true;
-  const S = quality === 'low' ? 1024 : quality === 'high' ? 4096 : 2048; // medium and ultra: 2048 sun.shadow.mapSize.set(S, S);
+  const S = quality === 'low' ? 1024 : quality === 'high' ? 4096 : 2048; /* medium and ultra: 2048 */ sun.shadow.mapSize.set(S, S);
   const sc = sun.shadow.camera; sc.left = -150; sc.right = 150; sc.top = 150; sc.bottom = -150; sc.near = 1; sc.far = 1200; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a6b3a, 0.7); scene.add(hemi);
@@ -72,7 +72,7 @@ async function boot() {
   let weather = null;
   const TOD = [
     { name: 'Day', elev: 50, az: 215, turb: 1.6, ray: 1.7, sunI: 3.4, hemiI: 0.8, exp: 0.7, fog: 0xa9c6e6, night: false },
-    { name: 'Golden hour', elev: 9.5, az: 255, turb: 7, ray: 2.6, sunI: 3.1, hemiI: 0.4, exp: 0.55, fog: 0xa9a59c, fogN: 80, fogF: 1700, night: false },   /* sun high enough to clear the rooftops and rake the plaza; less sky fill for contrast; thicker evening haze */
+    { name: 'Golden hour', elev: 9.5, az: 255, turb: 7, ray: 2.6, sunI: 3.1, hemiI: 0.55, exp: 0.62, fog: 0xa9a59c, fogN: 80, fogF: 1700, night: false },   /* sun high enough to clear the rooftops and rake the plaza; less sky fill for contrast; thicker evening haze */
     { name: 'Night', elev: -9, az: 250, turb: 1, ray: 0.3, sunI: 0, hemiI: 0.22, exp: 1.0, fog: 0x0e1630, night: true },
   ];
   const state = { tod: clamp(+(params.get('h') ?? 0), 0, 2), mode: 'loading', camMode: 0, ride: null, lookYaw: 0, lookPitch: 0, dark: 0, baseExp: 0.6 };

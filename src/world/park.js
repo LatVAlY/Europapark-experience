@@ -271,6 +271,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     const ag = crowd.agents; let k = ag.length - 1; const park1 = AREAS[0];
     const stand = (a, x, z, hd) => { a.plaza = park1; a.x = a.tx = x; a.z = a.tz = z; a.pause = 1e9; a.hd = hd; a.balloon = false; a.umb = false; };
     for (const [x, z, hd] of amen.queues) { if (k < 0) break; stand(ag[k--], x, z, hd); }
+    for (const [x, z, hd, apron] of amen.vendors) { if (k < 0) break; const a = ag[k--]; stand(a, x, z, hd); a.s = 0.95 + r() * 0.1; a.low = 0; a.cSh = a.cArm = apron; a.cPa = [0.04, 0.04, 0.05]; }   /* someone behind every hatch and cart */
     amen.shows.forEach((sp) => { const [x, z] = sp, hd = r() * 6.28; sp[2] = hd; const perf = ag[k--]; if (!perf) return; stand(perf, x, z, hd); perf.perf = true; perf.cSh = perf.cArm = [0.75, 0.08, 0.1]; perf.cPa = [0.08, 0.08, 0.1]; perf.s = 0.98;
       for (let j = 0; j < 8 && k >= 0; j++) { const a2 = hd + (j - 3.5) * 0.42, rr = 3.1 + r() * 0.6; stand(ag[k--], x + Math.sin(a2) * rr, z + Math.cos(a2) * rr, a2 + Math.PI); } });
     buildPerformers(park, amen.shows, tickers); }
@@ -449,13 +450,14 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
   // body parts turned on a lathe from human profiles: hips, waist, chest and shoulders narrowing into the neck; thighs
   // tapering to the knee and ankle with a foot; upper arm, forearm and a hand. Same pivots as before, so the gait still works.
   const lathe = (pts, seg) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
-  const torsoG = lathe([[0.001, 0.86], [0.155, 0.88], [0.165, 0.98], [0.145, 1.12], [0.175, 1.3], [0.2, 1.42], [0.17, 1.48], [0.07, 1.52], [0.055, 1.58], [0.001, 1.6]], 12); torsoG.scale(1, 1, 0.62);
+  const torsoG = lathe([[0.001, 0.86], [0.155, 0.88], [0.165, 0.98], [0.145, 1.12], [0.178, 1.3], [0.2, 1.4], [0.19, 1.45], [0.13, 1.49], [0.065, 1.52], [0.052, 1.58], [0.001, 1.6]], 12); torsoG.scale(1, 1, 0.62);
   /* limbs jointed at knee and elbow: thigh and upper arm hang from the hip and shoulder, shin and forearm from the joint.
      The lower pieces stay in whole-limb coordinates (y down to -0.85), so sleeve and shoe heights in the shaders still apply */
   const legG = lathe([[0.001, 0.02], [0.09, 0], [0.08, -0.35], [0.06, -0.44], [0.001, -0.46]], 8);
   const shinG = mergeGeometries([lathe([[0.001, -0.4], [0.062, -0.42], [0.064, -0.55], [0.045, -0.82], [0.001, -0.84]], 8).toNonIndexed(),
     new THREE.BoxGeometry(0.09, 0.06, 0.22).translate(0, -0.85, 0.05).toNonIndexed()]);
-  const armG = lathe([[0.001, 0.02], [0.058, 0], [0.05, -0.27], [0.044, -0.3], [0.001, -0.31]], 7);
+  /* rounded over the deltoid, so the sleeve runs into the shoulder */
+  const armG = lathe([[0.001, 0.055], [0.036, 0.045], [0.06, 0.01], [0.066, -0.05], [0.056, -0.16], [0.05, -0.27], [0.044, -0.3], [0.001, -0.31]], 7);
   const foreG = mergeGeometries([lathe([[0.001, -0.26], [0.045, -0.28], [0.042, -0.32], [0.038, -0.55], [0.001, -0.58]], 7).toNonIndexed(),
     new THREE.SphereGeometry(0.045, 6, 4).translate(0, -0.6, 0.01).toNonIndexed()]);
   /* hairstyles beyond the short crop: long hair falling behind the shoulders, and a bun */
@@ -583,12 +585,12 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
           loc.makeTranslation(0, 0.03, -0.01); m.multiplyMatrices(hm, loc); hair.setMatrixAt(i, m); hairLong.setMatrixAt(i, a.hs === 1 ? m : zero); hairBun.setMatrixAt(i, a.hs === 2 ? m : zero); }
         /* a knee bends as its leg swings through, and stays soft as it takes the weight; elbows are always slightly bent */
         const kL = walking ? 0.08 + Math.max(0, -cph) * a.amp * 1.5 : 0.05, kR = walking ? 0.08 + Math.max(0, cph) * a.amp * 1.5 : 0.05;
-        const joint = (up, low, j, x, y, ang, bend, jy) => { loc.makeTranslation(x, y, 0); rot.makeRotationX(ang); m.multiplyMatrices(base, loc).multiply(rot); up.setMatrixAt(j, m);
+        const joint = (up, low, j, x, y, ang, bend, jy, splay = 0) => { loc.makeTranslation(x, y, 0); m.multiplyMatrices(base, loc); if (splay) m.multiply(rot.makeRotationZ(splay)); m.multiply(rot.makeRotationX(ang)); up.setMatrixAt(j, m);
           loc.makeTranslation(0, jy, 0).multiply(rot.makeRotationX(bend)).multiply(JT.makeTranslation(0, -jy, 0)); m.multiply(loc); low.setMatrixAt(j, m); };
         joint(legL, shinL, i, -0.1, 0.9, sw, kL, -0.43); joint(legR, shinR, i, 0.1, 0.9, -sw, kR, -0.43);
         const up2 = wet && a.umb, aw = sw * 0.8 * a.armA;
-        joint(armL, foreL, i, -0.26, 1.44, a.perf ? -0.35 + Math.sin(t * 8.4) * 0.15 : -aw, a.perf ? -1.4 : -a.elb - Math.max(0, aw) * 0.5, -0.285);
-        joint(armR, foreR, i, 0.26, 1.44, a.perf ? -0.35 - Math.sin(t * 8.4) * 0.15 : a.balloon ? -0.9 : up2 ? -1.5 : aw, a.perf ? -1.4 : a.balloon || up2 ? -0.5 : -a.elb - Math.max(0, -aw) * 0.5, -0.285);
+        joint(armL, foreL, i, -0.198, 1.415, a.perf ? -0.35 + Math.sin(t * 8.4) * 0.15 : -aw, a.perf ? -1.4 : -a.elb - Math.max(0, aw) * 0.5, -0.285, -0.12);
+        joint(armR, foreR, i, 0.198, 1.415, a.perf ? -0.35 - Math.sin(t * 8.4) * 0.15 : a.balloon ? -0.9 : up2 ? -1.5 : aw, a.perf ? -1.4 : a.balloon || up2 ? -0.5 : -a.elb - Math.max(0, -aw) * 0.5, -0.285, 0.12);
         if (up2) { loc.makeTranslation(0.2, 2.2, 0.28); m.multiplyMatrices(base, loc); umb.setMatrixAt(i, m); umbStick.setMatrixAt(i, m); } else { umb.setMatrixAt(i, zero); umbStick.setMatrixAt(i, zero); }
         if (a.balloon) { loc.makeTranslation(0.3, 1.0, -0.42); m.multiplyMatrices(base, loc); string.setMatrixAt(i, m); loc.makeTranslation(0.3 + Math.sin(t + a.ph) * 0.05, 2.35, -0.42); m.multiplyMatrices(base, loc); balloon.setMatrixAt(i, m); }
         else { balloon.setMatrixAt(i, zero); string.setMatrixAt(i, zero); }
