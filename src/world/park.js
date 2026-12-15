@@ -5,6 +5,7 @@ import { Water } from 'three/examples/jsm/objects/Water.js';
 import { AREAS, PATHS, LAKE, ENTRANCE } from './layout.js';
 import { makeLake, waterMaterial } from './lake.js';
 import { buildArrival, inArrival, arrivalTrees, ARRIVAL_WALKS } from './arrival.js';
+import { buildAmenities, buildPerformers } from './amenities.js';
 import { building, windmill, temple, lighthouse, castle, mountain, onionChurch, flagPole, styleFacade, onion, mushMat } from './buildings.js';
 import { Batcher, rng, mtx, textSprite, textPlane, fbm, clamp, bake, VC_MAT, canvasTex, noiseFill } from '../core/util.js';
 import { M, col, glow, roofMat, tex } from '../core/mats.js';
@@ -263,8 +264,16 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   park.userData.globes = globeM; park.userData.fallLight = FALL_L;   /* the fountains' falling water follows the light of the time of day */
 
   // --- crowd
+  const amen = buildAmenities(park, { pathPts, grid, inPark, inLake, tickers });   /* kiosks, toilets, carts, fingerposts, performer pitches */
   for (const w of ARRIVAL_WALKS) pathPts.push(new THREE.CatmullRomCurve3(w.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal').getSpacedPoints(130));   /* guests walking in from the car park */
   const crowd = makeCrowd(park, pathPts, quality === 'low' ? 450 : quality === 'medium' ? 900 : 1600, quality);
+  { /* some guests stand in the kiosk queues; others gather in a ring round each street performer */
+    const ag = crowd.agents; let k = ag.length - 1; const park1 = AREAS[0];
+    const stand = (a, x, z, hd) => { a.plaza = park1; a.x = a.tx = x; a.z = a.tz = z; a.pause = 1e9; a.hd = hd; a.balloon = false; a.umb = false; };
+    for (const [x, z, hd] of amen.queues) { if (k < 0) break; stand(ag[k--], x, z, hd); }
+    amen.shows.forEach((sp) => { const [x, z] = sp, hd = r() * 6.28; sp[2] = hd; const perf = ag[k--]; if (!perf) return; stand(perf, x, z, hd); perf.perf = true; perf.cSh = perf.cArm = [0.75, 0.08, 0.1]; perf.cPa = [0.08, 0.08, 0.1]; perf.s = 0.98;
+      for (let j = 0; j < 8 && k >= 0; j++) { const a2 = hd + (j - 3.5) * 0.42, rr = 3.1 + r() * 0.6; stand(ag[k--], x + Math.sin(a2) * rr, z + Math.cos(a2) * rr, a2 + Math.PI); } });
+    buildPerformers(park, amen.shows, tickers); }
   tickers.push((dt, t) => crowd.update(dt, t));
 
   // --- parking & distant villages (Rust) for the horizon
@@ -578,8 +587,8 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
           loc.makeTranslation(0, jy, 0).multiply(rot.makeRotationX(bend)).multiply(JT.makeTranslation(0, -jy, 0)); m.multiply(loc); low.setMatrixAt(j, m); };
         joint(legL, shinL, i, -0.1, 0.9, sw, kL, -0.43); joint(legR, shinR, i, 0.1, 0.9, -sw, kR, -0.43);
         const up2 = wet && a.umb, aw = sw * 0.8 * a.armA;
-        joint(armL, foreL, i, -0.26, 1.44, -aw, -a.elb - Math.max(0, aw) * 0.5, -0.285);
-        joint(armR, foreR, i, 0.26, 1.44, a.balloon ? -0.9 : up2 ? -1.5 : aw, a.balloon || up2 ? -0.5 : -a.elb - Math.max(0, -aw) * 0.5, -0.285);
+        joint(armL, foreL, i, -0.26, 1.44, a.perf ? -0.35 + Math.sin(t * 8.4) * 0.15 : -aw, a.perf ? -1.4 : -a.elb - Math.max(0, aw) * 0.5, -0.285);
+        joint(armR, foreR, i, 0.26, 1.44, a.perf ? -0.35 - Math.sin(t * 8.4) * 0.15 : a.balloon ? -0.9 : up2 ? -1.5 : aw, a.perf ? -1.4 : a.balloon || up2 ? -0.5 : -a.elb - Math.max(0, -aw) * 0.5, -0.285);
         if (up2) { loc.makeTranslation(0.2, 2.2, 0.28); m.multiplyMatrices(base, loc); umb.setMatrixAt(i, m); umbStick.setMatrixAt(i, m); } else { umb.setMatrixAt(i, zero); umbStick.setMatrixAt(i, zero); }
         if (a.balloon) { loc.makeTranslation(0.3, 1.0, -0.42); m.multiplyMatrices(base, loc); string.setMatrixAt(i, m); loc.makeTranslation(0.3 + Math.sin(t + a.ph) * 0.05, 2.35, -0.42); m.multiplyMatrices(base, loc); balloon.setMatrixAt(i, m); }
         else { balloon.setMatrixAt(i, zero); string.setMatrixAt(i, zero); }
