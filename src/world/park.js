@@ -339,10 +339,28 @@ function instTrees(parent, trees, tickers) {
     for (let k = 0; k < 3; k++) { const a = k * 2.1 + 0.4, L = 0.75 - k * 0.08; const lb = new THREE.CylinderGeometry(0.06, 0.13, L, 6); lb.translate(0, L / 2, 0);
       lb.rotateZ(0.75 + k * 0.12); lb.rotateY(a); lb.translate(0, 0.7 + k * 0.08, 0); parts.push(lb.toNonIndexed()); }
     const g = mergeGeometries(parts); g.computeVertexNormals(); return g; })();
-  // broadleaf clump: a lumpy, noise-displaced sphere, smooth shaded so it reads as foliage rather than a gem
-  let leafG = mergeVertices(new THREE.IcosahedronGeometry(1, 1)); { const p = leafG.attributes.position; const v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const n = 0.82 + 0.18 * Math.sin(v.x * 5.1 + v.y * 3.3) * Math.cos(v.z * 4.7 - v.y * 2.1) + 0.06 * Math.sin(v.x * 11 + v.z * 9); v.multiplyScalar(n); v.y *= v.y < 0 ? 0.6 : 0.95; p.setXYZ(i, v.x, v.y, v.z); }
-    leafG.computeVertexNormals(); }
+  // broadleaf clump: a ball of leaf-spray cards (alpha-cut leaves on twigs), each card turned roughly outward, with
+  // normals bent to the ball's surface so the clump shades as one soft mass while its outline breaks into leaves
+  const leafG = (() => { const rc = rng(31), pos = [], nrm = [], uv = [], idx = []; const v = new THREE.Vector3(), t1 = new THREE.Vector3(), t2 = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    for (let k = 0; k < 30; k++) { /* card centres fill an ellipsoid, biased toward its skin */
+      do v.set(rc() * 2 - 1, rc() * 2 - 1, rc() * 2 - 1); while (v.lengthSq() > 1); v.normalize().multiplyScalar(0.45 + 0.5 * Math.sqrt(rc())); v.y *= v.y < 0 ? 0.6 : 0.9;
+      const n = v.clone().normalize().add(new THREE.Vector3(rc() - 0.5, rc() - 0.5, rc() - 0.5).multiplyScalar(0.9)).normalize();
+      t1.crossVectors(Math.abs(n.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : up, n).normalize(); t2.crossVectors(n, t1); const sz = 0.42 + rc() * 0.22, rot = rc() * 6.28;
+      const a = t1.clone().multiplyScalar(Math.cos(rot)).addScaledVector(t2, Math.sin(rot)), b = t1.clone().multiplyScalar(-Math.sin(rot)).addScaledVector(t2, Math.cos(rot));
+      const u0 = (k % 2) * 0.5, v0 = Math.floor((k % 4) / 2) * 0.5, base = pos.length / 3;
+      for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { const P = v.clone().addScaledVector(a, sx * sz).addScaledVector(b, sy * sz); pos.push(P.x, P.y, P.z);
+        const N = P.clone().normalize().multiplyScalar(0.75).addScaledVector(n, 0.25).normalize(); nrm.push(N.x, N.y, N.z); uv.push(u0 + (sx + 1) * 0.25, v0 + (sy + 1) * 0.25); }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g; })();
+  /* four leaf sprays in a 2x2 atlas: pointed oval leaves in light-to-dark greys (the instance colour gives the green), on a few twigs */
+  const leafTex = canvasTex(512, 512, (g, W, H) => { g.clearRect(0, 0, W, H); const rl = rng(41);
+    for (let cell = 0; cell < 4; cell++) { const ox = (cell % 2) * 256, oy = Math.floor(cell / 2) * 256; g.save(); g.translate(ox + 128, oy + 128);
+      g.strokeStyle = 'rgba(70,55,40,0.9)'; g.lineWidth = 2; for (let t = 0; t < 4; t++) { const a = rl() * 6.28; g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.cos(a) * 90, Math.sin(a) * 90); g.stroke(); }
+      for (let i = 0; i < 95; i++) { const rr = 105 * Math.sqrt(rl()), a = rl() * 6.28, x = Math.cos(a) * rr, y = Math.sin(a) * rr, L = 11 + rl() * 9, l = 150 + rl() * 105 - rr * 0.5;
+        g.save(); g.translate(x, y); g.rotate(rl() * 6.28); g.fillStyle = `rgb(${l * 0.97 | 0},${l | 0},${l * 0.86 | 0})`;
+        g.beginPath(); g.moveTo(-L, 0); g.quadraticCurveTo(0, -L * 0.48, L, 0); g.quadraticCurveTo(0, L * 0.48, -L, 0); g.fill();
+        g.strokeStyle = `rgba(0,0,0,0.18)`; g.lineWidth = 1; g.beginPath(); g.moveTo(-L, 0); g.lineTo(L, 0); g.stroke(); g.restore(); }
+      g.restore(); } });
   // fir tier: a cone whose skirt is star-shaped and drooping, like real spruce branches
   // fir tier: two rings of short, wide, stiff boughs (outer and an offset inner ring) round a slim core, so it reads as spruce, not a cone
   TIER_LO ??= (() => { const g = mergeVertices(new THREE.ConeGeometry(1, 1, 10, 1, true)); g.translate(0, 0.5, 0); g.computeVertexNormals(); return g; })();
@@ -355,9 +373,13 @@ function instTrees(parent, trees, tickers) {
     const core = new THREE.ConeGeometry(0.42, 0.9, 8, 1, true); core.translate(0, 0.55, 0);
     const c2 = core.toNonIndexed(); c2.deleteAttribute('uv'); c2.deleteAttribute('normal');
     const m = mergeGeometries([g.toNonIndexed(), c2]); m.computeVertexNormals(); return m; })();
-  const leafM = windMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), 0.035, TREE_WIND);
+  const leafM = windMat(new THREE.MeshStandardMaterial({ color: 0xffffff, map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.78 }), 0.035, TREE_WIND);
+  { const prev = leafM.onBeforeCompile; leafM.onBeforeCompile = (sh, r) => { prev?.(sh, r); /* clumps darken toward their underside and core, where leaves shade each other */
+      sh.vertexShader = 'varying vec3 vCl;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCl = position;');
+      sh.fragmentShader = 'varying vec3 vCl;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb *= mix(0.5, 1.12, smoothstep(-0.6, 0.7, vCl.y)) * mix(0.62, 1.0, smoothstep(0.35, 0.95, length(vCl)));'); };
+    const key = leafM.customProgramCacheKey.bind(leafM); leafM.customProgramCacheKey = () => key() + '|cards'; }
   const firM = windMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.92, side: THREE.DoubleSide }), 0.02, TREE_WIND);
-  leafClumps(leafM, 7.0); leafClumps(firM, 11.0);
+  leafClumps(firM, 11.0);
   const m = new THREE.Matrix4(), c = new THREE.Color(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3();
   // trees are grouped into 170 m map cells, each its own instanced batch, so whole cells outside the view
   // (or outside the sun's shadow area) are skipped instead of drawing every tree in the park every frame
