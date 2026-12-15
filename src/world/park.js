@@ -422,14 +422,37 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
         float folds = 0.92 + 0.08 * sin(vTp.x * 40.0 + y * 9.0) * sin(y * 23.0);
         diffuseColor.rgb *= stripes * folds; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.9, 0.85), print * 0.85);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.06, 0.05), belt * 0.85); }`); };
-  const head = mk(headG), hair = mk(hairG, 0.9), legL = mk(legG, 0.9), legR = mk(legG, 0.9), armL = mk(armG), armR = mk(armG);
+  const head = mk(headG, 0.6), hair = mk(hairG, 0.9), legL = mk(legG, 0.9), legR = mk(legG, 0.9), armL = mk(armG), armR = mk(armG);
+  /* per-guest skin tone (for hands below the sleeve) and shoe colour, shared by both arms / both legs */
+  const aSkin = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4), aShoe = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
+  aSkin.setUsage(THREE.DynamicDrawUsage); aShoe.setUsage(THREE.DynamicDrawUsage); armG.setAttribute('aSkin', aSkin); legG.setAttribute('aShoe', aShoe);
+  const patch = (mat, decl, vsrc, frag) => { mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = decl.v + 'varying vec3 vLp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLp = position; ' + vsrc);
+    sh.fragmentShader = decl.f + 'varying vec3 vLp;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + frag); }; };
+  /* sleeves end at the elbow or the wrist; hands are skin */
+  patch(armL.material, { v: 'attribute vec4 aSkin; varying vec4 vSk;\n', f: 'varying vec4 vSk;\n' }, 'vSk = aSkin;',
+    'diffuseColor.rgb = mix(diffuseColor.rgb, vSk.rgb, step(vLp.y, vSk.a));');
+  armR.material = armL.material;
+  /* trousers or shorts, then trainers: white, black or brown */
+  patch(legL.material, { v: 'attribute vec3 aShoe; varying vec3 vShoe;\n', f: 'varying vec3 vShoe;\n' }, 'vShoe = aShoe;',
+    'diffuseColor.rgb = mix(diffuseColor.rgb, vShoe, step(vLp.y, -0.79));');
+  legR.material = legL.material;
+  /* a face, read at a distance: shadowed eye sockets under a brow, a lighter nose ridge and the mouth line */
+  patch(head.material, { v: '', f: '' }, '',
+    `{ vec3 h = vLp / 0.115; float front = smoothstep(0.35, 0.8, h.z);
+       float eyes = exp(-pow((abs(h.x) - 0.36) / 0.16, 2.0) - pow((h.y - 0.12) / 0.09, 2.0));
+       float brow = exp(-pow((abs(h.x) - 0.36) / 0.22, 2.0) - pow((h.y - 0.27) / 0.05, 2.0));
+       float mouth = exp(-pow(h.x / 0.22, 2.0) - pow((h.y + 0.38) / 0.04, 2.0));
+       float nose = exp(-pow(h.x / 0.08, 2.0) - pow((h.y + 0.05) / 0.2, 2.0));
+       diffuseColor.rgb *= 1.0 - front * (eyes * 0.55 + brow * 0.25 + mouth * 0.35 - nose * 0.08); }`);
   const balloon = mk(balloonG, 0.25), string = new THREE.InstancedMesh(stringG, new THREE.MeshBasicMaterial({ color: 0xeeeeee }), N);
   const umbG = new THREE.ConeGeometry(0.62, 0.24, 10, 1, true); const umbS = new THREE.CylinderGeometry(0.012, 0.012, 0.85, 4); umbS.translate(0, -0.45, 0);
   const umb = new THREE.InstancedMesh(umbG, new THREE.MeshStandardMaterial({ roughness: 0.5, side: THREE.DoubleSide }), N), umbStick = new THREE.InstancedMesh(umbS, new THREE.MeshStandardMaterial({ color: 0x333333, roughness: 0.4 }), N);
   umb.frustumCulled = umbStick.frustumCulled = false; umb.castShadow = true; parent.add(umb, umbStick);
-  const shirts = [0xd94f3d, 0x3d7dd9, 0xf2c14e, 0x5bb36a, 0x8e5bd9, 0xffffff, 0x222222, 0xe68a2e, 0x2bb3b3, 0xd94f9b, 0x7f8c8d, 0x34495e, 0xc9e2f5, 0x9b2d30];
+  /* what a summer crowd actually wears: mostly white, navy, black, grey, denim and khaki, with a few washed-out colours */
+  const shirts = [0xe9e7e2, 0xf4f2ee, 0x1f2633, 0x2b2b2e, 0x8a8d91, 0x5d7290, 0x9fb4c8, 0xc8b99a, 0x6b6f52, 0xb5534a, 0xd9c27a, 0x7a9a86, 0xd8a7a0, 0x3f5d7a, 0xe6dcc8, 0x4a4a52];
   const skins = [0xf0c8a8, 0xe0ac86, 0xc68a5e, 0x8d5a3a, 0x5e3a24], hairs = [0x2a1a10, 0x4a3020, 0x8a6a3a, 0xd8b878, 0x111111, 0x9a9a9a, 0xa0482a];
-  const pants = [0x223355, 0x2a2a2a, 0x5a4a3a, 0x6688aa, 0xd8c8a8, 0x3a5a3a];
+  const pants = [0x2c3a55, 0x3b4a66, 0x56709a, 0x262626, 0x4a4540, 0xb8a888, 0xcfc4ae, 0x5a5f4a, 0x3a3f4a];
   const ag = []; const c = new THREE.Color();
   for (let i = 0; i < N; i++) {
     const p = Math.floor(r() * pathPts.length); const pts = pathPts[p];
@@ -439,7 +462,8 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
       plaza, x: plaza ? plaza.c[0] + (r() - 0.5) * 30 : 0, z: plaza ? plaza.c[1] + (r() - 0.5) * 30 : 0, tx: 0, tz: 0, hd: 0 });
     if (plaza) { const a = ag[ag.length - 1]; a.tx = a.x; a.tz = a.z; }
     { const a = ag[ag.length - 1]; const K = (cc) => [cc.r, cc.g, cc.b];
-      a.cSh = K(c.setHex(sh)); a.cArm = K(c.setHex(r() < 0.6 ? sh : sk)); a.cSk = K(c.setHex(sk)); a.cPa = K(c.setHex(pa)); a.cHair = K(c.setHex(hairs[Math.floor(r() * hairs.length)])); a.cBal = K(c.setHSL(r(), 0.85, 0.55));
+      a.cSh = K(c.setHex(sh)); a.cArm = K(c.setHex(sh)); a.cSk = K(c.setHex(sk)); a.cPa = K(c.setHex(pa)); a.cHair = K(c.setHex(hairs[Math.floor(r() * hairs.length)])); a.cBal = K(c.setHSL(r(), 0.85, 0.55));
+      a.cut = r() < 0.55 ? -0.27 : -0.52; { const sv = r(); a.cShoe = sv < 0.45 ? [0.85, 0.85, 0.83] : sv < 0.8 ? [0.05, 0.05, 0.06] : [0.3, 0.2, 0.13]; }
       a.umb = !a.balloon && r() < 0.6; a.cUmb = K(r() < 0.35 ? c.setHex(0x1b1b22) : c.setHSL(r(), 0.7, 0.45)); }
   }
   // far guests: one 24-triangle body and a 12-triangle head each, instead of seven jointed capsules
@@ -491,7 +515,7 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
         pos.y = bob; base.compose(pos, q, sc);
         { const cx = pos.x - WX.cx, cz = pos.z - WX.cz, d2 = cx * cx + cz * cz;
           if (d2 > NEAR2) { if (d2 < GONE2) { farBody.setMatrixAt(fi, base); farHead.setMatrixAt(fi, base); setC(farBody, fi, a.cSh); setC(farHead, fi, a.cSk); fi++; } continue; } }
-        torso.setMatrixAt(i, base); setC(torso, i, a.cSh); setC(head, i, a.cSk); setC(hair, i, a.cHair); setC(legL, i, a.cPa); setC(legR, i, a.cPa); setC(armL, i, a.cArm); setC(armR, i, a.cArm); setC(balloon, i, a.cBal); setC(umb, i, a.cUmb);
+        torso.setMatrixAt(i, base); setC(torso, i, a.cSh); setC(head, i, a.cSk); setC(hair, i, a.cHair); setC(legL, i, a.cPa); setC(legR, i, a.cPa); setC(armL, i, a.cArm); setC(armR, i, a.cArm); aSkin.setXYZW(i, a.cSk[0], a.cSk[1], a.cSk[2], a.cut); aShoe.setXYZ(i, ...a.cShoe); setC(balloon, i, a.cBal); setC(umb, i, a.cUmb);
         loc.makeTranslation(0, 1.66, 0); m.multiplyMatrices(base, loc); head.setMatrixAt(i, m); loc.makeTranslation(0, 1.69, -0.01); m.multiplyMatrices(base, loc); hair.setMatrixAt(i, m);
         limb(legL, i, -0.1, 0.9, sw); limb(legR, i, 0.1, 0.9, -sw);
         limb(armL, i, -0.26, 1.44, -sw * 0.8); const up2 = wet && a.umb; limb(armR, i, 0.26, 1.44, a.balloon ? -0.9 : up2 ? -1.5 : sw * 0.8);
@@ -500,6 +524,7 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
         else { balloon.setMatrixAt(i, zero); string.setMatrixAt(i, zero); }
         i++;
       }
+      aSkin.needsUpdate = aShoe.needsUpdate = true;
       for (const im of ALL) { const far = im === farBody || im === farHead; im.count = far ? fi : i; im.visible = im.count > 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
     },
   };
