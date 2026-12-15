@@ -32,7 +32,7 @@ const GradeShader = {
       }
       // crepuscular rays: march from each pixel toward the sun on screen, gathering the bright sky seen between trees and buildings
       if (uRays > 0.001) { vec2 dl = (vUv - uSunPos) / 28.0; vec2 sp = vUv; float ill = 0.0, dec = 1.0;
-        for (int i = 0; i < 28; i++) { sp -= dl; vec3 sc = texture2D(tDiffuse, clamp(sp, 0.0, 1.0)).rgb; ill += max(0.0, dot(sc, vec3(0.333)) - 0.9) * dec; dec *= 0.9; }   /* only the sun's core and the brightest sky feed the shafts, so no wide disc */
+        for (int i = 0; i < 28; i++) { sp -= dl; vec3 sc = texture2D(tDiffuse, clamp(sp, 0.0, 1.0)).rgb; ill += max(0.0, dot(sc, vec3(0.333)) - 0.97) * 3.0 * dec; dec *= 0.9; }   /* only the sun's core and the brightest sky feed the shafts, so no wide disc */
         col += uRayCol * ill * uRays * 0.09; }
       // grade: split-tone, saturation, contrast around mid-grey
       float l = dot(col, vec3(0.2126, 0.7152, 0.0722));
