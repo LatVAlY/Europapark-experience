@@ -181,6 +181,15 @@ export function building(b, style, x, z, ry, r, { w = 10, d = 9, floors = 2 } = 
       // dormers: a cream cheek with a white-framed window, under a little pitched cap of the roof's slate
       for (const dx of [-w / 4, w / 4]) { b.add(geo('dorm', () => new THREE.BoxGeometry(1.2, 1.4, 1)), dormerMat(), T(dx, h + 1.8, d / 2 - 0.6));
         b.add(geo('dormCap', () => { const g = new THREE.CylinderGeometry(0.01, 0.95, 0.7, 4, 1); g.rotateY(Math.PI / 4); g.scale(1, 1, 0.85); return g; }), rm, T(dx, h + 2.85, d / 2 - 0.6)); }
+      /* a moulded stone cornice under the roof and a string course between the floors throw the shadow lines a real facade has */
+      { const stone = col(0xe6dfcf, 0.88);
+        b.add(geo('cornice', () => { const g = mergeGeometries([new THREE.BoxGeometry(1, 0.16, 1).translate(0, -0.2, 0), new THREE.BoxGeometry(1, 0.22, 1).translate(0, 0, 0)]); return g; }), stone, T(0, h - 0.05, 0, 0, w + 0.5, 1, d + 0.5));
+        for (let f = 1; f < floors; f++) b.add(geo('string', () => new THREE.BoxGeometry(1, 0.14, 1)), stone, T(0, f * 3.2 - 0.05, 0, 0, w + 0.14, 1, d + 0.14));
+        /* rendered chimney stacks rising through the mansard, with a stone cap and terracotta pots */
+        for (const sx of [-1, 1]) { if (sx > 0 && r() < 0.4) continue; const cx = sx * (w / 2 - 1.2), cz = -d * 0.1;
+          b.add(geo('chimS', () => new THREE.BoxGeometry(0.9, 1, 0.6)), fm, T(cx, h + 2.6, cz, 0, 1, 2.8, 1));
+          b.add(geo('chimC', () => new THREE.BoxGeometry(1.05, 0.12, 0.75)), stone, T(cx, h + 4.05, cz));
+          for (const px of [-0.2, 0.2]) b.add(geo('chimP', () => new THREE.CylinderGeometry(0.08, 0.1, 0.38, 8)), col(0xa65a3a, 0.8), T(cx + px, h + 4.3, cz)); } }
       break;
     }
     case 'greek': {
