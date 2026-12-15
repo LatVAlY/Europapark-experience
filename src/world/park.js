@@ -305,9 +305,19 @@ const FALL_MAT = new THREE.ShaderMaterial({ transparent: true, depthWrite: false
   fragmentShader: `uniform float uT; uniform vec3 uL; varying vec2 vUv;
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
-    void main(){ vec2 q = vec2(vUv.x * 60.0, vUv.y * 3.0 + uT * 2.6); float s = n(q) * 0.6 + n(q * vec2(2.3, 2.0) + 4.0) * 0.4;
-      float a = smoothstep(0.42, 0.75, s) * (0.35 + 0.65 * vUv.y) * smoothstep(0.0, 0.12, vUv.y);
-      gl_FragColor = vec4(mix(vec3(0.75, 0.86, 0.92), vec3(1.0), s) * uL, a * 0.75); }` });
+    /* overflow from a rim: a clear, glassy sheet at the lip that breaks into rope-like strands and drops as it falls,
+       catching bright highlights, then whitening into aerated foam where it lands */
+    void main(){ float fall = 1.0 - vUv.y, x = vUv.x * 150.0;
+      float rope = n(vec2(x, 0.5)) * 0.7 + n(vec2(x * 2.7, 3.0)) * 0.3;
+      float flow = n(vec2(x * 1.3, fall * 7.0 - uT * 5.0)) * 0.6 + n(vec2(x * 3.1, fall * 15.0 - uT * 8.0)) * 0.4;
+      float sheet = 1.0 - smoothstep(0.0, 0.3, fall);
+      float strands = smoothstep(0.5 - fall * 0.1, 0.62, rope) * (0.55 + 0.45 * flow);
+      float drops = step(0.8, n(vec2(x * 4.0, fall * 30.0 - uT * 14.0))) * smoothstep(0.3, 0.9, fall);
+      float foam = smoothstep(0.82, 1.0, fall) * (0.5 + 0.5 * n(vec2(x * 2.0, uT * 3.0)));
+      float a = max(max(sheet * (0.28 + 0.25 * flow), strands * 0.6), max(drops * 0.5, foam * 0.75)) * smoothstep(0.0, 0.03, vUv.y);
+      float hl = smoothstep(0.55, 0.85, flow) * (strands + sheet * 0.6);
+      vec3 c = mix(vec3(0.62, 0.72, 0.78), vec3(1.0), clamp(hl * 0.8 + foam + drops * 0.6, 0.0, 1.0));
+      gl_FragColor = vec4(c * uL, a); }` });
 // procedural foliage breakup in each crown's own space: many small leaf clumps with dark gaps between them, plus a crown
 // that darkens toward its underside and core (self-shadowing), so a smooth blob reads as a mass of leaves
 function leafClumps(mat, freq) {
