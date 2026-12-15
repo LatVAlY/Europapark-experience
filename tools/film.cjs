@@ -40,6 +40,7 @@ function shotFn(s, t0) {
       for (let i = 0; i < n; i++) {
         const url = await p.evaluate(`__park.film.frame(__shot, { samples: ${SAMPLES}, fps: ${FPS} })`);
         fs.writeFileSync(path.join(dir, String(i).padStart(5, '0') + '.jpg'), Buffer.from(url.split(',')[1], 'base64'));
+        if (url.length < 60000) { console.error(`${s.name} frame ${i} came back almost empty: the WebGL context was probably lost (another GPU-heavy page running?). Stopping.`); process.exit(2); }
         if (i % 24 === 0) console.log(s.name, i, '/', n, Math.round((Date.now() - t1) / (i + 1)), 'ms/frame');
       }
     }
