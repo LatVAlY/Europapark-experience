@@ -16,10 +16,13 @@ export const tex = {
     for (let y = 0; y < h; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(w, y); g.stroke(); for (let x = (y / 32) % 2 * 16; x < w; x += 32) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke(); } }
   })),
   // segmental-arc setts (Bogenpflaster): small granite cubes laid in overlapping fans, in mixed grey, rust and buff
-  cobble: () => once('cobble', () => canvasTex(256, 256, (g, w, h) => {
-    g.fillStyle = '#5e584f'; g.fillRect(0, 0, w, h); const r = rng(4);
-    for (const [x, y, a, sw] of SETTS()) { const t = r(), c = 110 + r() * 70; g.fillStyle = t < 0.18 ? `rgb(${c + 20},${c - 15},${c - 40})` : t < 0.35 ? `rgb(${c + 15},${c + 5},${c - 20})` : `rgb(${c},${c - 4},${c - 10})`;
-      for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { g.save(); g.translate(x + ox, y + oy); g.rotate(a); g.fillRect(-sw / 2, -3.4, sw, 6.8); g.restore(); } }
+  cobble: () => once('cobble', () => canvasTex(512, 512, (g, W, H) => { g.scale(2, 2); const w = 256, h = 256;
+    /* granite setts: a narrow band of warm greys, darker sand-filled joints, each stone a little lighter on top where feet polish it */
+    g.fillStyle = '#4a453e'; g.fillRect(0, 0, w, h); const r = rng(4);
+    const fill = [], rf = rng(5); for (let y = 0; y < h; y += 7) for (let x = 0; x < w; x += 8) fill.push([x + rf() * 3, y + rf() * 2, (rf() - 0.5) * 0.6, 6 + rf() * 2]); /* loose setts packed where the fans meet */
+    for (const [x, y, a, sw] of [...fill, ...SETTS()]) { const c = 128 + r() * 34, warm = r() < 0.25 ? 8 : 0, d = (k) => `rgb(${Math.round(c * k + warm)},${Math.round((c - 3) * k + warm * 0.4)},${Math.round((c - 9) * k)})`;
+      for (const ox of [-w, 0, w]) for (const oy of [-h, 0, h]) { g.save(); g.translate(x + ox, y + oy); g.rotate(a);
+        g.fillStyle = d(0.86); g.fillRect(-sw / 2, -3.3, sw, 6.6); g.fillStyle = d(1.0); g.fillRect(-sw / 2 + 0.8, -2.5, sw - 1.6, 5.0); g.fillStyle = d(1.06); g.fillRect(-sw / 2 + 1.8, -1.4, sw - 3.6, 2.6); g.restore(); } }
   })),
   plaster: () => once('plaster', () => canvasTex(128, 128, (g, w, h) => noiseFill(g, w, h, '#f1ead8', 0.07, 4, 8))),
   stone: () => once('stone', () => canvasTex(256, 256, (g, w, h) => {
@@ -64,7 +67,7 @@ export function initMats() {
   Object.assign(M, {
     grass: std({ map: tex.grass(), roughness: 1 }),
     paving: std({ map: tex.paving(), normalMap: RELIEF.paving(), normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.9 }),
-    cobble: std({ map: tex.cobble(), normalMap: RELIEF.cobble(), normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.95 }),
+    cobble: std({ map: tex.cobble(), normalMap: RELIEF.cobble(), normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.82 }),
     plaster: std({ map: tex.plaster(), roughness: 0.9 }),
     stone: std({ map: tex.stone(), normalMap: RELIEF.stone(), normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.95 }),
     rock: std({ map: tex.rock(), roughness: 1, flatShading: true }),
