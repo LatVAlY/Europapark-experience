@@ -9,11 +9,13 @@ const hash = (x, z, k) => { const s = Math.sin(x * 127.1 + z * 311.7 + k * 74.7)
 export function createGrass(scene, quality) {
   if (quality === 'low') return { update() {} };
   const R = quality === 'ultra' ? 46 : quality === 'medium' ? 24 : 36, PER = quality === 'ultra' ? 12 : quality === 'medium' ? 7 : 9, N = Math.ceil(Math.PI * R * R * PER);
-  // one blade: 4 segments, tapering to a point, bent slightly forward; colour darkens to the root
-  const seg = 4, pos = [], colr = [], idx = [];
-  for (let i = 0; i <= seg; i++) { const f = i / seg, w = 0.04 * (1 - f * 0.92), y = f, z = f * f * 0.18;
-    pos.push(-w, y, z, w, y, z); const c = 0.35 + f * 0.75; colr.push(c, c, c, c, c, c); }
-  for (let i = 0; i < seg; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  // one tuft: seven thin blades fanned out from a shared root, each 3 segments, tapering to a point and arching
+  // outward; colour darkens to the root. Thin blades in a tuft read as turf; one wide blade read as a paper cut-out
+  const seg = 3, pos = [], colr = [], idx = []; let base = 0;
+  for (let b = 0; b < 7; b++) { const a = b * 0.9 + (b % 2) * 2.2, ca = Math.cos(a), sa = Math.sin(a), lean = 0.1 + (b % 3) * 0.1, hk = 0.7 + ((b * 37) % 10) / 22, ox = Math.cos(a * 1.7) * 0.03, oz = Math.sin(a * 1.3) * 0.03;
+    for (let i = 0; i <= seg; i++) { const f = i / seg, w = 0.011 * (1 - f * 0.85), y = f * hk, out = f * f * lean;
+      pos.push(ox + ca * out - sa * w, y, oz + sa * out + ca * w, ox + ca * out + sa * w, y, oz + sa * out - ca * w); const c = 0.3 + f * 0.85; colr.push(c, c, c, c, c, c); }
+    for (let i = 0; i < seg; i++) { const q = base + i * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } base += (seg + 1) * 2; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(colr, 3)); g.setIndex(idx);
   g.setAttribute('normal', new THREE.Float32BufferAttribute(new Array(pos.length / 3).fill(0).flatMap(() => [0, 1, 0.25]), 3));
   const uT = { value: 0 };
@@ -35,7 +37,7 @@ export function createGrass(scene, quality) {
       const gv = grid.get(px, pz); if (gv >= 2 || !inPark(px, pz) || inLake(px, pz, 2.5)) continue;   // never in the lake
       const h = (0.13 + hash(x, z, 3) * 0.2) * Math.min(1, (R - d) / (R * 0.25));
       q.setFromAxisAngle(Y, hash(x, z, 4) * 6.283); m.compose(P.set(px, 0, pz), q, S.set(1, h, 1)); im.setMatrixAt(k, m);
-      c.setHSL(0.24 + hash(x, z, 5) * 0.07, 0.5 + hash(x, z, 6) * 0.2, 0.2 + hash(x, z, 7) * 0.08); im.setColorAt(k, c); k++;
+      { const dry = hash(x * 0.05, z * 0.05, 8); /* broad patches of greener and drier, straw-tinted turf */ c.setHSL(0.25 + hash(x, z, 5) * 0.05 - dry * 0.08, 0.42 + hash(x, z, 6) * 0.15 - dry * 0.1, 0.22 + hash(x, z, 7) * 0.08 + dry * 0.06); } im.setColorAt(k, c); k++;
     }
     im.count = k; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true;
   }
