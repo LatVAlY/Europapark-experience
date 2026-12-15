@@ -177,6 +177,14 @@ export class Ride {
       m.compose(new THREE.Vector3(x[1].x, x[2] + h / 2, x[1].z), new THREE.Quaternion(), new THREE.Vector3(rr, h, rr)); im.setMatrixAt(i++, m);
     }
     im.count = i; im.castShadow = true; im.receiveShadow = true; this.group.add(im);
+    if (st !== 'wood') { /* bolted splice flanges every ~9 m up each steel leg and column, and a base plate at the foot: tubes read as fabricated sections */
+      const fl = []; const up = new THREE.Vector3(0, 1, 0);
+      for (const x of mats) { let A, B, rr;
+        if (x[0] === 'leg') { A = x[1]; B = x[2]; rr = x[3]; } else if (x[0] === 'col' || x[0] === 'post') { const top = x[3] ?? x[1].y, h = top - x[2]; rr = x[0] === 'post' ? r : r * (h > 30 ? 1.6 : h > 15 ? 1.25 : 1); A = new THREE.Vector3(x[1].x, x[2], x[1].z); B = new THREE.Vector3(x[1].x, top, x[1].z); } else continue;
+        const dir = B.clone().sub(A), L = dir.length(); dir.normalize(); const q = new THREE.Quaternion().setFromUnitVectors(up, dir);
+        fl.push([A.clone().addScaledVector(dir, 0.08), q, rr * 1.9]); for (let u = 9; u < L - 2; u += 9) fl.push([A.clone().addScaledVector(dir, u), q, rr * 1.45]); }
+      const fim = new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 0.1, 12), smat, fl.length);
+      fl.forEach(([P, q, rr], k) => { m.compose(P, q, new THREE.Vector3(rr, 1, rr)); fim.setMatrixAt(k, m); }); fim.castShadow = true; this.group.add(fim); }
     if (st === 'wood') { // lattice cross bracing between paired posts
       const pairs = []; for (let k = 0; k + 1 < posts.length; k += 2) pairs.push([posts[k], posts[k + 1]]);
       const bg = new THREE.BoxGeometry(0.08, 1, 0.12); const bm = new THREE.InstancedMesh(bg, timber(0.92), pairs.length * 12); let j = 0;
