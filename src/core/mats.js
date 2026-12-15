@@ -67,7 +67,7 @@ export function initMats() {
   Object.assign(M, {
     grass: std({ map: tex.grass(), roughness: 1 }),
     paving: std({ map: tex.paving(), normalMap: RELIEF.paving(), normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.9 }),
-    cobble: std({ map: tex.cobble(), normalMap: RELIEF.cobble(), normalScale: new THREE.Vector2(1.0, 1.0), roughness: 0.82 }),
+    cobble: std({ map: tex.cobble(), normalMap: RELIEF.cobble(), normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.82 }),
     plaster: std({ map: tex.plaster(), roughness: 0.9 }),
     stone: std({ map: tex.stone(), normalMap: RELIEF.stone(), normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.95 }),
     rock: std({ map: tex.rock(), roughness: 1, flatShading: true }),
