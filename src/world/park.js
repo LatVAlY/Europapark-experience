@@ -141,24 +141,35 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
       for (let i = 0; i < 40; i++) { const x = r() * w, y = r() * h, rr = 10 + r() * 30, gr = g.createRadialGradient(x, y, 0, x, y, rr); gr.addColorStop(0, `rgba(${r() < 0.5 ? '120,110,90' : '255,250,240'},0.10)`); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - rr, y - rr, rr * 2, rr * 2); }
       for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(70,62,50,${0.15 + r() * 0.25})`; g.fillRect(r() * w, r() * h, 1, 1); } }) /* fine-grained limestone: pale, faint mottling and pitting */;
     const tint = (c) => new THREE.MeshStandardMaterial({ color: c, map: lime, normalMap: M.stone.normalMap, normalScale: new THREE.Vector2(0.25, 0.25), roughness: 0.88 }); const marble = new THREE.MeshStandardMaterial({ color: 0xf7f4ee, map: M.plaster?.map ?? null, roughness: 0.32 }) /* polished white marble, not tinted grey stone */, basalt = tint(0x9a9a96), sand = tint(0xe0c9a0);
-    return { default: M.stone, greek: marble, italian: marble, portuguese: marble, spanish: sand, french: tint(0xe8e0cf), iceland: basalt, scandi: basalt, russian: tint(0xd8cdb8), croatian: sand, english: tint(0xc9c2b2) }; })();
+    return { default: M.stone, bed: tint(0xcdc4b2), kerb: tint(0xa9a59d), greek: marble, italian: marble, portuguese: marble, spanish: sand, french: tint(0xe8e0cf), iceland: basalt, scandi: basalt, russian: tint(0xd8cdb8), croatian: sand, english: tint(0xc9c2b2) }; })();
   // --- plazas
   // flower beds: stone-edged planters around the inside of each plaza, kept off the paths that enter it, planted thick with blooms
   { const rB = rng(808), beds = [];
     const nearPath = (x, z) => pathPts.some((pts) => pts.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 30));
     for (const a of AREAS) for (let k = 0; k < 8; k++) { const ang = k / 8 * Math.PI * 2 + 0.2, x = a.c[0] + Math.cos(ang) * 18.5, z = a.c[1] + Math.sin(ang) * 18.5; if (!nearPath(x, z)) beds.push([x, z]); }
-    const edge = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.7, 1.8, 0.5, 20, 1, true), FOUNTAIN_STONE.default, beds.length), soil = new THREE.InstancedMesh(new THREE.CircleGeometry(1.65, 20).rotateX(-Math.PI / 2), col(0x3a2a1c, 1), beds.length);
-    const leafC = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.3, 1), col(0x3f6e2a, 0.8), beds.length * 18), bloom = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.1, 1), new THREE.MeshStandardMaterial({ roughness: 0.6 }), beds.length * 60);
-    const m4 = new THREE.Matrix4(), c4 = new THREE.Color(), pal = [0xe8304a, 0xf6c12e, 0xf27ab0, 0xffffff, 0x8a5ad8, 0xff8a2a]; let nl = 0, nb = 0;
+    const edge = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.7, 1.8, 0.5, 28, 1, true), FOUNTAIN_STONE.bed, beds.length), soil = new THREE.InstancedMesh(new THREE.CircleGeometry(1.65, 20).rotateX(-Math.PI / 2), col(0x3a2a1c, 1), beds.length);
+    /* bedding plants: each one two crossed cards, a leafy tuft below and a spray of small five-petal flowers above (tinted per bed) */
+    const cross = (w, h, y0) => { const a = new THREE.PlaneGeometry(w, h).translate(0, y0 + h / 2, 0), b = a.clone().rotateY(Math.PI / 2); return mergeGeometries([a, b]); };
+    const tuftTex = canvasTex(256, 256, (g, W, H) => { g.clearRect(0, 0, W, H); const rt = rng(61);
+      for (let i = 0; i < 70; i++) { const x = 128 + (rt() - 0.5) * 220 * rt(), y = 250 - rt() * 170, L = 18 + rt() * 22, a = -Math.PI / 2 + (x - 128) / 150 + (rt() - 0.5) * 0.8, l = 60 + rt() * 70;
+        g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = `rgb(${l * 0.55 | 0},${l | 0},${l * 0.38 | 0})`; g.beginPath(); g.moveTo(0, 0); g.quadraticCurveTo(L * 0.5, -L * 0.35, L, 0); g.quadraticCurveTo(L * 0.5, L * 0.35, 0, 0); g.fill(); g.restore(); } });
+    const flowerTex = canvasTex(256, 256, (g, W, H) => { g.clearRect(0, 0, W, H); const rt = rng(62);
+      g.strokeStyle = '#3f6a2a'; g.lineWidth = 2; for (let i = 0; i < 22; i++) { const x = 30 + rt() * 196; g.beginPath(); g.moveTo(128 + (x - 128) * 0.3, 256); g.lineTo(x, 60 + rt() * 120); g.stroke(); }
+      for (let i = 0; i < 30; i++) { const x = 25 + rt() * 206, y = 40 + rt() * 150, R = 7 + rt() * 7, l = 215 + rt() * 40;
+        g.fillStyle = `rgb(${l | 0},${l | 0},${l | 0})`; for (let k = 0; k < 5; k++) { const a = k * 1.2566 + rt(); g.beginPath(); g.ellipse(x + Math.cos(a) * R * 0.55, y + Math.sin(a) * R * 0.55, R * 0.55, R * 0.36, a, 0, 6.29); g.fill(); }
+        g.fillStyle = '#e8c23a'; g.beginPath(); g.arc(x, y, R * 0.25, 0, 6.29); g.fill(); } });
+    const leafC = new THREE.InstancedMesh(cross(0.5, 0.36, 0), new THREE.MeshStandardMaterial({ map: tuftTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 }), beds.length * 26),
+      bloom = new THREE.InstancedMesh(cross(0.42, 0.42, 0.06), new THREE.MeshStandardMaterial({ map: flowerTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }), beds.length * 34);
+    const m4 = new THREE.Matrix4(), c4 = new THREE.Color(), pal = [0xd8283e, 0xf2b81e, 0xe8649c, 0xf4f2ee, 0x7a4cc8, 0xf07a22]; let nl = 0, nb = 0;
     beds.forEach(([x, z], i) => { m4.makeTranslation(x, 0.25, z); edge.setMatrixAt(i, m4); m4.makeTranslation(x, 0.42, z); soil.setMatrixAt(i, m4); const p1 = pal[Math.floor(rB() * pal.length)], p2 = pal[Math.floor(rB() * pal.length)];
-      for (let j = 0; j < 18; j++) { const a = rB() * 6.28, d = Math.sqrt(rB()) * 1.4; m4.makeTranslation(x + Math.cos(a) * d, 0.55, z + Math.sin(a) * d); leafC.setMatrixAt(nl++, m4); }
-      for (let j = 0; j < 60; j++) { const a = rB() * 6.28, d = Math.sqrt(rB()) * 1.5; m4.makeTranslation(x + Math.cos(a) * d, 0.72 + rB() * 0.2, z + Math.sin(a) * d); bloom.setMatrixAt(nb, m4); bloom.setColorAt(nb++, c4.setHex(rB() < 0.6 ? p1 : p2)); } });
+      for (let j = 0; j < 26; j++) { const a = rB() * 6.28, d = Math.sqrt(rB()) * 1.45; m4.makeRotationY(rB() * 3.14).setPosition(x + Math.cos(a) * d, 0.42, z + Math.sin(a) * d); leafC.setMatrixAt(nl++, m4); }
+      for (let j = 0; j < 34; j++) { const a = rB() * 6.28, d = Math.sqrt(rB()) * 1.5; m4.makeRotationY(rB() * 3.14).setPosition(x + Math.cos(a) * d, 0.42 + rB() * 0.1, z + Math.sin(a) * d); bloom.setMatrixAt(nb, m4); bloom.setColorAt(nb++, c4.setHex(rB() < 0.6 ? p1 : p2)); } });
     for (const o of [edge, soil, leafC, bloom]) { o.receiveShadow = true; o.userData.keep = true; park.add(o); } edge.castShadow = leafC.castShadow = true; }
   for (const a of AREAS) {
     const plG = new THREE.CircleGeometry(22, 40); { const uv = plG.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 11, uv.getY(i) * 11); }   // one tile per 4 m: real-size slabs, not 5 m ones
     const pl = new THREE.Mesh(plG, ['italian', 'croatian', 'french', 'english'].includes(a.style) ? M.cobble : M.paving); pl.rotation.x = -Math.PI / 2; pl.position.set(a.c[0], 0.08, a.c[1]); pl.receiveShadow = true; park.add(pl);
     // a granite kerb ring where the paving meets the lawn, slightly proud of both
-    { const kerb = new THREE.Mesh(new THREE.TorusGeometry(22.05, 0.22, 5, 96), FOUNTAIN_STONE.default); kerb.rotation.x = -Math.PI / 2; kerb.scale.set(1, 1, 0.55); kerb.position.set(a.c[0], 0.1, a.c[1]); kerb.receiveShadow = true; park.add(kerb); }
+    { const kerb = new THREE.Mesh(new THREE.TorusGeometry(22.05, 0.22, 5, 96), FOUNTAIN_STONE.kerb); kerb.rotation.x = -Math.PI / 2; kerb.scale.set(1, 1, 0.55); kerb.position.set(a.c[0], 0.1, a.c[1]); kerb.receiveShadow = true; park.add(kerb); }
     grid.mark(a.c[0], a.c[1], 24, 2);
   }
 
