@@ -135,7 +135,7 @@ export const SCENERY = {
       geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(out, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); geo.computeVertexNormals();
     }
     ride.dome = { c: new THREE.Vector3(c.x, R * 0.5, c.z), R };
-    const sphere = new THREE.Mesh(geo, col(0xd0d4da, 0.4, 0.55, { flatShading: true, side: THREE.DoubleSide, vertexColors: true }));   /* weathered, brushed aluminium rather than a mirror */ sphere.position.set(c.x, R * 0.5, c.z); sphere.castShadow = true; sphere.userData.keep = true; /* not merged by bake(), which would drop its panel colours */ ride.group.add(sphere);
+    const sphere = new THREE.Mesh(geo, col(0xd6dadf, 0.3, 0.78, { flatShading: true, side: THREE.DoubleSide, vertexColors: true }));   /* weathered, brushed aluminium rather than a mirror */ sphere.position.set(c.x, R * 0.5, c.z); sphere.castShadow = true; sphere.userData.keep = true; /* not merged by bake(), which would drop its panel colours */ ride.group.add(sphere);
     // stars and cabaret lights inside
     const r = rng(5); const pos = []; for (let i = 0; i < 900; i++) { const u = r() * 2 - 1, a = r() * Math.PI * 2, rr = R * 0.97; const y = Math.abs(u) * rr; pos.push(c.x + Math.sqrt(1 - u * u) * Math.cos(a) * rr, sphere.position.y + u * rr, c.z + Math.sqrt(1 - u * u) * Math.sin(a) * rr); void y; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));

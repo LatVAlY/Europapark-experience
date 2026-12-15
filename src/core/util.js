@@ -36,7 +36,7 @@ export function canvasTex(w, h, draw, { repeat = 1, srgb = true } = {}) {
   const g = c.getContext('2d'); draw(g, w, h);
   const t = new THREE.CanvasTexture(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(repeat, repeat);
-  t.anisotropy = 8;
+  t.anisotropy = 16;   /* grazing views of paving stay crisp instead of swimming into moire */
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }

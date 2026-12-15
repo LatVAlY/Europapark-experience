@@ -520,7 +520,7 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
   for (const im of ALL) { im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
   const setC = (im, i, k) => { const A = im.instanceColor.array; A[i * 3] = k[0]; A[i * 3 + 1] = k[1]; A[i * 3 + 2] = k[2]; };
   const NEAR2 = (QUALITY === 'ultra' ? 130 : QUALITY === 'high' ? 85 : 55) ** 2, GONE2 = 520 ** 2;
-  torso.castShadow = true; // one shadow caster per guest is enough to ground them
+  torso.castShadow = true; legL.castShadow = legR.castShadow = head.castShadow = true; /* the long evening shadow of a whole figure, legs and head included, grounds them */
   for (const im of [torso, head, hair, legL, legR, armL, armR, balloon, string]) im.frustumCulled = false;
   parent.add(torso, head, hair, legL, legR, armL, armR, balloon, string);
   const m = new THREE.Matrix4(), base = new THREE.Matrix4(), loc = new THREE.Matrix4(), rot = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);

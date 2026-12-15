@@ -180,7 +180,7 @@ export class Ride {
       } else if (!inPath(pt.x, pt.z, pt.y, s, 2.0)) mats.push(['col', pt.clone(), ground]);
     }
     const colGeo = new THREE.CylinderGeometry(1, 1, 1, st === 'wood' ? 4 : 10);
-    const smat = st === 'wood' ? timber() : paint(d.supportColor ?? 0xd8d8d0, 0.55, 0.12);   /* weathered paint: a faint sheen, not a mirror of the sky */
+    const smat = st === 'wood' ? timber() : paint(d.supportColor ?? 0xd8d8d0, 0.4, 0.15);   /* weathered paint: a faint sheen, not a mirror of the sky */
     const posts = mats.filter((x) => x[0] === 'col' || x[0] === 'post' || x[0] === 'leg');
     const im = new THREE.InstancedMesh(colGeo, st === 'wood' ? timber() : smat, mats.length);
     const m = new THREE.Matrix4(); let i = 0;
