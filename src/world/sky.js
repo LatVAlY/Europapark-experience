@@ -54,8 +54,9 @@ export function createSkyExtras(scene, sun) {
       flareHolder.visible = i !== 2; this.sunDir = sunDir.clone();
     },
     update(dt, cam) {
+      this.tt = (this.tt || 0) + dt * 1000;
       clouds.position.x = cam.position.x; clouds.position.z = cam.position.z;
-      const U = mat.uniforms; U.uOff.value.x = cam.position.x / 6000 + performance.now() * 0.0000025; U.uOff.value.y = cam.position.z / 6000 + performance.now() * 0.0000012;
+      const U = mat.uniforms; U.uOff.value.x = cam.position.x / 6000 + this.tt * 0.0000025; U.uOff.value.y = cam.position.z / 6000 + this.tt * 0.0000012;
       if (this.sunDir) flareHolder.position.copy(cam.position).addScaledVector(this.sunDir, 5000);
     },
   };

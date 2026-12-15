@@ -27,9 +27,13 @@ import { runPadPage } from './net/padpage.js';
 import { createGrass } from './world/grass.js';
 import { createPost } from './core/post.js';
 import { createSkyExtras } from './world/sky.js';
+import { createFilm } from './core/film.js';
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
+const FILM = params.has('film');
+/* film mode: a seeded Math.random so crowds, fireworks and clouds land the same way on every render */
+if (FILM) { let a = 0x9e3779b9; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let z = Math.imul(a ^ (a >>> 15), 1 | a); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; }; }
 const mobile = matchMedia('(pointer: coarse)').matches;
 const quality = params.get('q') || (mobile ? 'medium' : 'high'); // phones: bloom, grading and grass but no ambient occlusion; steps down by itself if slow
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
@@ -426,9 +430,10 @@ async function boot() {
   const clock = new THREE.Clock(); let t = 0, fwTimer = 0, menuA = 0, lastArea = null;
   state.mode = 'menu';
   const vF = new THREE.Vector3(), vR = new THREE.Vector3();
-  function frame() {
-    requestAnimationFrame(frame);
-    const rawDt = clock.getDelta(), dt = Math.min(rawDt, 1 / 20); t += dt;
+  function frame() { requestAnimationFrame(frame); step(clock.getDelta()); }
+  /* one tick of the world; film mode calls it directly with fixed time steps, and draw=false advances without rendering */
+  function step(rawDt, draw = true) {
+    const dt = Math.min(rawDt, 1 / 20); t += dt;
     const riding = state.mode === 'ride' ? state.ride : null;
     pollPad(dt, riding);
     if (document.body.dataset.mode !== state.mode) document.body.dataset.mode = state.mode;
@@ -491,6 +496,7 @@ async function boot() {
       const mz = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) - joy.y - gp.y, mx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + joy.x + gp.x;
       fly.pos.addScaledVector(f, mz * sp).addScaledVector(rr, mx * sp); fly.pos.y += ((keys.has('Space') ? 1 : 0) - (keys.has('ControlLeft') || keys.has('KeyQ') ? 1 : 0)) * sp; fly.pos.y = clamp(fly.pos.y, 2, 900);
       camera.position.copy(fly.pos); camera.up.set(0, 1, 0);
+    } else if (state.mode === 'film') { /* the film camera is placed from outside */
     } else if (riding) {
       state.rideT += dt; rideCamera(riding, dt, t);
       streak.update(riding.kind === 'track' ? riding.sim.v : 0, dt, state.camMode === 0 && !riding.inDark && quality !== 'low');
@@ -546,7 +552,7 @@ async function boot() {
     const spd = riding ? (riding.kind === 'track' ? riding.sim.v : riding.v || 0) : 0;
     const sAmt = pov ? clamp((spd - 12) / 28, 0, 1) : 0;
     const fov = 72 + sAmt * 14 + (pov && riding.kind === 'track' ? clamp((riding.gf.vert - 1) * -2, -3, 4) : 0);
-    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
+    if (state.mode !== 'film' && Math.abs(camera.fov - fov) > 0.05) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
     if (riding && !state.photoTaken && state.rideT > 3) {
       const tr = riding.kind === 'track'; const slow = tr && (riding.def.exciteV ?? 0) >= 99;
       const moment = tr ? (slow ? riding.progress() > 0.45 : riding.sim.v > riding.stats.maxV * 0.9) : riding.progress() > 0.5;
@@ -559,6 +565,7 @@ async function boot() {
           if (state.qStep === 1 && post) { state.noPost = true; renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25)); renderer.setSize(innerWidth, innerHeight); }
           else { state.qStep = 2; state.noPost = true; if (grass.mesh) grass.mesh.visible = false; renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight); }
           toast('<span style="font-size:.6em">Graphics lowered for smoother play</span>'); } } }
+    if (!draw) return;
     if (post && !state.noPost) { // where the sun is on screen, and how strong its shafts are at this time of day
       const G = post.grade.uniforms, sp = rayTmp.copy(camera.position).addScaledVector(sunDir, 3000).project(camera), on = sp.z < 1 && !state.night && sunDir.y > -0.02;
       const edge = on ? Math.max(0, 1 - Math.max(0, Math.hypot(sp.x, sp.y) - 1) * 1.5) : 0; G.uSunPos.value.set(sp.x * 0.5 + 0.5, sp.y * 0.5 + 0.5);
@@ -591,6 +598,7 @@ async function boot() {
   if (params.has('ride')) { const r = all.find((x) => x.id === params.get('ride')); if (r) { board(r); if (params.has('cam')) state.camMode = +params.get('cam'); if (params.has('at') && r.sim) { r.sim.s = +params.get('at'); r.sim.phase = 'run'; r.sim.departing = false; r.sim.v = +(params.get('v') ?? 10); hide('info'); } if (params.has('at') && !r.sim) { r.phase = +params.get('at'); hide('info'); } } }
   else if (params.has('walk')) { enterWalk(); if (params.has('x')) { player.pos.set(+params.get('x'), 1.7, +params.get('z')); player.yaw = +(params.get('yaw') ?? 0) * DEG; } }
   window.__park = { LAMPS, THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player };
-  frame();
+  if (FILM) { state.mode = 'film'; document.body.classList.add('film'); hide('menu'); scene.traverse((o) => { if (o.userData.label) o.visible = false; }); /* game signage floats in the air: not in the film */ window.__park.film = createFilm({ THREE, renderer, camera, step, time: () => t }); step(1 / 60); }
+  else frame();
 }
 if (params.has('pad')) runPadPage(params.get('pad')); else boot().catch((e) => { console.error(e); $('note').textContent = 'Something went wrong: ' + e.message; });

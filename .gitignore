@@ -6,3 +6,4 @@ blender/renders/*.png
 blender/tracks.json
 blender/assets/
 __pycache__/
+film/

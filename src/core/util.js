@@ -66,7 +66,7 @@ export function textSprite(text, { size = 64, color = '#fff', bg = 'rgba(20,30,6
   g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, w / 2, h / 2 + size * 0.05);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   const m = new THREE.SpriteMaterial({ map: t, depthWrite: true, alphaTest: 0.5, fog: true, toneMapped: false });
-  const s = new THREE.Sprite(m); s.scale.set(w / h * 2 * scale, 2 * scale, 1);
+  const s = new THREE.Sprite(m); s.scale.set(w / h * 2 * scale, 2 * scale, 1); s.userData.label = true;
   return s;
 }
 export function textPlane(text, w, h, { color = '#fff', bg = '#1d3a7a', border = '#f5c542', size = 80 } = {}) {
