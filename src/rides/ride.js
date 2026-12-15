@@ -39,7 +39,7 @@ export class Ride {
     this.stats = { maxV: this.sim.maxV, lap: this.sim.lapTime, length: this.track.length, top: Math.max(...Array.from({ length: this.track.count }, (_, i) => this.track.pos[i * 3 + 1])) };
     this.splashS = (def.splashAt || []).map((tag) => this.markS(tag));
     this.darkR = envRanges(this.track, 'dark'); this.tunnelR = envRanges(this.track, 'tunnel'); this.waterR = envRanges(this.track, 'water');
-    this.buildTrack(); this.buildLights(); this.buildSupports(); this.buildStation(); this.buildTrain();
+    this.buildTrack(); this.buildLights(); this.buildSupports(); this.buildCatwalk(); this.buildStation(); this.buildTrain();
     this.shows = showBuildings(this);
     if (typeof def.scenery === 'string') SCENERY[def.scenery](this); else def.scenery?.(this);
     bake(this.group, { vertexColorKey: VC_MAT });
@@ -128,6 +128,20 @@ export class Ride {
       m.compose(f.pos.clone().addScaledVector(f.up, yOff), q, new THREE.Vector3(1, 1, 1)); im.setMatrixAt(i, m);
     }
     im.castShadow = true; this.group.add(im);
+  }
+  /* steel lift hills carry a galvanised grating catwalk beside the track, with handrail posts and a top rail, for the maintenance crew */
+  buildCatwalk() {
+    const d = this.def; if (d.track !== 'steel') return; const tr = this.track, secs = this.sim.secs, runs = [];
+    secs.forEach((x, k) => { if (x.type === 'lift') runs.push([x.s + 2, (secs[k + 1]?.s ?? tr.length) - 1]); }); if (!runs.length) return;
+    const f = tr.frame(), m = new THREE.Matrix4(), B = new THREE.Matrix4(), P = new THREE.Vector3(), items = { deck: [], post: [], rail: [] };
+    for (const [a, b] of runs) for (let s = a; s < b; s += 1) { tr.sample(s, f); B.makeBasis(f.right, f.up, f.tan);
+      for (const side of [1, -1]) { if (side < 0 && d.id !== 'silverstar') continue;
+        P.copy(f.pos).addScaledVector(f.right, side * 1.35).addScaledVector(f.up, -0.45); items.deck.push(m.copy(B).setPosition(P).clone());
+        P.copy(f.pos).addScaledVector(f.right, side * 1.68).addScaledVector(f.up, 0.1); items.rail.push(m.copy(B).setPosition(P).clone());
+        if (Math.round(s) % 2 === 0) { P.copy(f.pos).addScaledVector(f.right, side * 1.68).addScaledVector(f.up, -0.2); items.post.push(m.copy(B).setPosition(P).clone()); } } }
+    const steel = paint(0x9aa0a6, 0.6, 0.35);
+    for (const [k, g] of [['deck', new THREE.BoxGeometry(0.62, 0.05, 1.04)], ['post', new THREE.BoxGeometry(0.04, 0.55, 0.04)], ['rail', new THREE.BoxGeometry(0.045, 0.045, 1.04)]]) {
+      const im = new THREE.InstancedMesh(g, steel, items[k].length); items[k].forEach((x, i) => im.setMatrixAt(i, x)); im.castShadow = true; im.receiveShadow = true; this.group.add(im); }
   }
   buildSupports() {
     const d = this.def, tr = this.track; if (d.supports === false) return;
