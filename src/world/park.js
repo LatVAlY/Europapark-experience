@@ -446,11 +446,18 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
   // tapering to the knee and ankle with a foot; upper arm, forearm and a hand. Same pivots as before, so the gait still works.
   const lathe = (pts, seg) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
   const torsoG = lathe([[0.001, 0.86], [0.155, 0.88], [0.165, 0.98], [0.145, 1.12], [0.175, 1.3], [0.2, 1.42], [0.17, 1.48], [0.07, 1.52], [0.055, 1.58], [0.001, 1.6]], 12); torsoG.scale(1, 1, 0.62);
-  const legG = mergeGeometries([lathe([[0.001, 0.02], [0.09, 0], [0.08, -0.35], [0.058, -0.45], [0.064, -0.55], [0.045, -0.82], [0.001, -0.84]], 8).toNonIndexed(),
+  /* limbs jointed at knee and elbow: thigh and upper arm hang from the hip and shoulder, shin and forearm from the joint.
+     The lower pieces stay in whole-limb coordinates (y down to -0.85), so sleeve and shoe heights in the shaders still apply */
+  const legG = lathe([[0.001, 0.02], [0.09, 0], [0.08, -0.35], [0.06, -0.44], [0.001, -0.46]], 8);
+  const shinG = mergeGeometries([lathe([[0.001, -0.4], [0.062, -0.42], [0.064, -0.55], [0.045, -0.82], [0.001, -0.84]], 8).toNonIndexed(),
     new THREE.BoxGeometry(0.09, 0.06, 0.22).translate(0, -0.85, 0.05).toNonIndexed()]);
-  const armG = mergeGeometries([lathe([[0.001, 0.02], [0.058, 0], [0.05, -0.28], [0.042, -0.32], [0.038, -0.55], [0.001, -0.58]], 7).toNonIndexed(),
+  const armG = lathe([[0.001, 0.02], [0.058, 0], [0.05, -0.27], [0.044, -0.3], [0.001, -0.31]], 7);
+  const foreG = mergeGeometries([lathe([[0.001, -0.26], [0.045, -0.28], [0.042, -0.32], [0.038, -0.55], [0.001, -0.58]], 7).toNonIndexed(),
     new THREE.SphereGeometry(0.045, 6, 4).translate(0, -0.6, 0.01).toNonIndexed()]);
-  const headG = new THREE.SphereGeometry(0.115, 10, 8); headG.scale(0.92, 1.12, 1.0); const hairG = new THREE.SphereGeometry(0.128, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.6); hairG.scale(0.95, 1.12, 1.06);
+  /* hairstyles beyond the short crop: long hair falling behind the shoulders, and a bun */
+  const longG = new THREE.CylinderGeometry(0.118, 0.135, 0.3, 12, 1, true, Math.PI * 0.5, Math.PI); longG.translate(0, -0.13, -0.012); longG.scale(0.95, 1, 1.06);
+  const bunG = new THREE.SphereGeometry(0.058, 8, 6).translate(0, 0.07, -0.115);
+  const headG = new THREE.SphereGeometry(0.115, 10, 8); headG.scale(0.92, 1.12, 1.0); const hairG = new THREE.SphereGeometry(0.128, 14, 7, 0, Math.PI * 2, 0, Math.PI * 0.6); hairG.scale(0.95, 1.12, 1.06); hairG.rotateX(-0.38); hairG.translate(0, -0.012, -0.012);   /* tipped back: a hairline above the forehead, hair down to the nape behind */
   const balloonG = new THREE.SphereGeometry(0.28, 10, 8); balloonG.scale(1, 1.2, 1); const stringG = new THREE.CylinderGeometry(0.005, 0.005, 1.1, 3); stringG.translate(0, 0.55, 0);
   const mk = (g, rough = 0.8) => new THREE.InstancedMesh(g, new THREE.MeshStandardMaterial({ roughness: rough }), N);
   const torso = mk(torsoG);
@@ -465,21 +472,22 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
         float folds = 0.92 + 0.08 * sin(vTp.x * 40.0 + y * 9.0) * sin(y * 23.0);
         diffuseColor.rgb *= stripes * folds; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.92, 0.9, 0.85), print * 0.85);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.08, 0.06, 0.05), belt * 0.85); }`); };
-  const head = mk(headG, 0.6), hair = mk(hairG, 0.9), legL = mk(legG, 0.9), legR = mk(legG, 0.9), armL = mk(armG), armR = mk(armG);
+  const head = mk(headG, 0.6), hair = mk(hairG, 0.9), legL = mk(legG, 0.9), legR = mk(legG, 0.9), armL = mk(armG), armR = mk(armG), shinL = mk(shinG, 0.9), shinR = mk(shinG, 0.9), foreL = mk(foreG), foreR = mk(foreG), hairLong = mk(longG, 0.9), hairBun = mk(bunG, 0.9);
+  hairLong.material.side = THREE.DoubleSide;
   /* per-guest skin tone (for hands below the sleeve) and shoe colour, shared by both arms / both legs */
   const aSkin = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4), aShoe = new THREE.InstancedBufferAttribute(new Float32Array(N * 3), 3);
-  aSkin.setUsage(THREE.DynamicDrawUsage); aShoe.setUsage(THREE.DynamicDrawUsage); armG.setAttribute('aSkin', aSkin); legG.setAttribute('aShoe', aShoe);
+  aSkin.setUsage(THREE.DynamicDrawUsage); aShoe.setUsage(THREE.DynamicDrawUsage); armG.setAttribute('aSkin', aSkin); foreG.setAttribute('aSkin', aSkin); legG.setAttribute('aShoe', aShoe); shinG.setAttribute('aShoe', aShoe);
   const patch = (mat, decl, vsrc, frag) => { mat.onBeforeCompile = (sh) => {
     sh.vertexShader = decl.v + 'varying vec3 vLp;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vLp = position; ' + vsrc);
     sh.fragmentShader = decl.f + 'varying vec3 vLp;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n' + frag); }; };
   /* sleeves end at the elbow or the wrist; hands are skin */
   patch(armL.material, { v: 'attribute vec4 aSkin; varying vec4 vSk;\n', f: 'varying vec4 vSk;\n' }, 'vSk = aSkin;',
     'diffuseColor.rgb = mix(diffuseColor.rgb, vSk.rgb, step(vLp.y, vSk.a));');
-  armR.material = armL.material;
+  armR.material = foreL.material = foreR.material = armL.material;
   /* trousers or shorts, then trainers: white, black or brown */
   patch(legL.material, { v: 'attribute vec3 aShoe; varying vec3 vShoe;\n', f: 'varying vec3 vShoe;\n' }, 'vShoe = aShoe;',
     'diffuseColor.rgb = mix(diffuseColor.rgb, vShoe, step(vLp.y, -0.79));');
-  legR.material = legL.material;
+  legR.material = shinL.material = shinR.material = legL.material;
   /* a face, read at a distance: shadowed eye sockets under a brow, a lighter nose ridge and the mouth line */
   patch(head.material, { v: '', f: '' }, '',
     `{ vec3 h = vLp / 0.115; float front = smoothstep(0.35, 0.8, h.z);
@@ -494,7 +502,7 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
   umb.frustumCulled = umbStick.frustumCulled = false; umb.castShadow = true; parent.add(umb, umbStick);
   /* what a summer crowd actually wears: mostly white, navy, black, grey, denim and khaki, with a few washed-out colours */
   const shirts = [0xe9e7e2, 0xf4f2ee, 0x1f2633, 0x2b2b2e, 0x8a8d91, 0x5d7290, 0x9fb4c8, 0xc8b99a, 0x6b6f52, 0xb5534a, 0xd9c27a, 0x7a9a86, 0xd8a7a0, 0x3f5d7a, 0xe6dcc8, 0x4a4a52];
-  const skins = [0xf0c8a8, 0xe0ac86, 0xc68a5e, 0x8d5a3a, 0x5e3a24], hairs = [0x2a1a10, 0x4a3020, 0x8a6a3a, 0xd8b878, 0x111111, 0x9a9a9a, 0xa0482a];
+  const skins = [0xf0c8a8, 0xe0ac86, 0xc68a5e, 0x8d5a3a, 0x5e3a24], hairs = [0x2a1a10, 0x2a1a10, 0x3b2616, 0x4a3020, 0x4a3020, 0x6b4a2e, 0x8a6a3a, 0xc8a870, 0x161210, 0x161210, 0x8f8c88, 0x6e3a22];   /* mostly dark and mid browns and near-black, a few blondes, greys and one copper */
   const pants = [0x2c3a55, 0x3b4a66, 0x56709a, 0x262626, 0x4a4540, 0xb8a888, 0xcfc4ae, 0x5a5f4a, 0x3a3f4a];
   const ag = []; const c = new THREE.Color();
   for (let i = 0; i < N; i++) {
@@ -506,7 +514,7 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
     if (plaza) { const a = ag[ag.length - 1]; a.tx = a.x; a.tz = a.z; }
     { const a = ag[ag.length - 1]; const K = (cc) => [cc.r, cc.g, cc.b];
       a.cSh = K(c.setHex(sh)); a.cArm = K(c.setHex(sh)); a.cSk = K(c.setHex(sk)); a.cPa = K(c.setHex(pa)); a.cHair = K(c.setHex(hairs[Math.floor(r() * hairs.length)])); a.cBal = K(c.setHSL(r(), 0.85, 0.55));
-      a.cut = r() < 0.55 ? -0.27 : -0.52; a.bw = 0.88 + r() * 0.26; { const sv = r(); a.cShoe = sv < 0.45 ? [0.85, 0.85, 0.83] : sv < 0.8 ? [0.05, 0.05, 0.06] : [0.3, 0.2, 0.13]; }
+      a.cut = r() < 0.55 ? -0.27 : -0.52; a.bw = 0.88 + r() * 0.26; a.fr = 0.86 + r() * 0.28; a.amp = 0.4 + r() * 0.22; a.armA = 0.45 + r() * 0.6; a.elb = 0.15 + r() * 0.3; { const hs = r(); a.hs = hs < 0.58 ? 0 : hs < 0.85 ? 1 : 2; } { const sv = r(); a.cShoe = sv < 0.45 ? [0.85, 0.85, 0.83] : sv < 0.8 ? [0.05, 0.05, 0.06] : [0.3, 0.2, 0.13]; }
       a.umb = !a.balloon && r() < 0.6; a.cUmb = K(r() < 0.35 ? c.setHex(0x1b1b22) : c.setHSL(r(), 0.7, 0.45)); }
   }
   // far guests: one 24-triangle body and a 12-triangle head each, instead of seven jointed capsules
@@ -516,14 +524,15 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
     const n = a.attributes.position.count, vc = new Float32Array(n * 6); vc.fill(1, 0, n * 3); vc.fill(0.3, n * 3); g.setAttribute('color', new THREE.BufferAttribute(vc, 3)); return g; })();
   const farBody = new THREE.InstancedMesh(farBodyG, new THREE.MeshStandardMaterial({ roughness: 0.85, vertexColors: true }), N), farHead = mk(new THREE.BoxGeometry(0.24, 0.27, 0.24).translate(0, 1.67, 0));
   farBody.frustumCulled = farHead.frustumCulled = false; parent.add(farBody, farHead);
-  const ALL = [torso, head, hair, legL, legR, armL, armR, balloon, string, umb, umbStick, farBody, farHead];
+  const ALL = [torso, head, hair, legL, legR, armL, armR, shinL, shinR, foreL, foreR, hairLong, hairBun, balloon, string, umb, umbStick, farBody, farHead];
   for (const im of ALL) { im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(N * 3).fill(1), 3); im.instanceColor.setUsage(THREE.DynamicDrawUsage); im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); }
   const setC = (im, i, k) => { const A = im.instanceColor.array; A[i * 3] = k[0]; A[i * 3 + 1] = k[1]; A[i * 3 + 2] = k[2]; };
   const NEAR2 = (QUALITY === 'ultra' ? 130 : QUALITY === 'high' ? 85 : 55) ** 2, GONE2 = 520 ** 2;
-  torso.castShadow = true; legL.castShadow = legR.castShadow = head.castShadow = true; /* the long evening shadow of a whole figure, legs and head included, grounds them */
-  for (const im of [torso, head, hair, legL, legR, armL, armR, balloon, string]) im.frustumCulled = false;
-  parent.add(torso, head, hair, legL, legR, armL, armR, balloon, string);
+  torso.castShadow = true; legL.castShadow = legR.castShadow = shinL.castShadow = shinR.castShadow = head.castShadow = true; /* the long evening shadow of a whole figure, legs and head included, grounds them */
+  for (const im of [torso, head, hair, legL, legR, armL, armR, shinL, shinR, foreL, foreR, hairLong, hairBun, balloon, string]) im.frustumCulled = false;
+  parent.add(torso, head, hair, legL, legR, armL, armR, shinL, shinR, foreL, foreR, hairLong, hairBun, balloon, string);
   const m = new THREE.Matrix4(), base = new THREE.Matrix4(), loc = new THREE.Matrix4(), rot = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
+  const HM = new THREE.Matrix4(), JT = new THREE.Matrix4();
   const limb = (im, i, x, y, ang) => { loc.makeTranslation(x, y, 0); rot.makeRotationX(ang); m.multiplyMatrices(base, loc).multiply(rot); im.setMatrixAt(i, m); };
   return {
     agents: ag,
@@ -552,16 +561,25 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
         { const ex = pos.x - WX.px, ez = pos.z - WX.pz, e2 = ex * ex + ez * ez; // guests give the player room: they lean out of the way as you pass
           const want = e2 < 2.6 && e2 > 1e-4 ? 1 : 0; a.av = (a.av || 0) + (want - (a.av || 0)) * Math.min(1, dt * 6);
           if (a.av > 0.01 && e2 > 1e-4) { const el2 = Math.sqrt(e2), push = Math.max(0, 1.6 - el2) * a.av; pos.x += ex / el2 * push; pos.z += ez / el2 * push; } }
-        const walking = a.pause <= 0; const ph = t * 6.5 * a.v + a.ph; const sw = walking ? Math.sin(ph) * 0.55 : 0;
+        const walking = a.pause <= 0; const ph = t * 6.5 * a.v * a.fr + a.ph; const sw = walking ? Math.sin(ph) * a.amp : 0, cph = Math.cos(ph);
         const bob = walking ? Math.abs(Math.cos(ph)) * 0.045 : 0;
         q.setFromAxisAngle(up, Math.atan2(dx * a.dir, dz * a.dir)); sc.set(a.s * a.bw, a.s, a.s * (0.5 + a.bw * 0.5));   /* slim to broad builds */
         pos.y = bob; base.compose(pos, q, sc);
         { const cx = pos.x - WX.cx, cz = pos.z - WX.cz, d2 = cx * cx + cz * cz;
           if (d2 > NEAR2) { if (d2 < GONE2) { farBody.setMatrixAt(fi, base); farHead.setMatrixAt(fi, base); setC(farBody, fi, a.cSh); setC(farHead, fi, a.cSk); fi++; } continue; } }
         torso.setMatrixAt(i, base); setC(torso, i, a.cSh); setC(head, i, a.cSk); setC(hair, i, a.cHair); setC(legL, i, a.cPa); setC(legR, i, a.cPa); setC(armL, i, a.cArm); setC(armR, i, a.cArm); aSkin.setXYZW(i, a.cSk[0], a.cSk[1], a.cSk[2], a.cut); aShoe.setXYZ(i, ...a.cShoe); setC(balloon, i, a.cBal); setC(umb, i, a.cUmb);
-        loc.makeTranslation(0, 1.66, 0); m.multiplyMatrices(base, loc); head.setMatrixAt(i, m); loc.makeTranslation(0, 1.69, -0.01); m.multiplyMatrices(base, loc); hair.setMatrixAt(i, m);
-        limb(legL, i, -0.1, 0.9, sw); limb(legR, i, 0.1, 0.9, -sw);
-        limb(armL, i, -0.26, 1.44, -sw * 0.8); const up2 = wet && a.umb; limb(armR, i, 0.26, 1.44, a.balloon ? -0.9 : up2 ? -1.5 : sw * 0.8);
+        setC(shinL, i, a.cPa); setC(shinR, i, a.cPa); setC(foreL, i, a.cArm); setC(foreR, i, a.cArm); setC(hairLong, i, a.cHair); setC(hairBun, i, a.cHair);
+        { /* standing guests look about; walkers look where they go */ const look = walking ? 0 : Math.sin(t * 0.35 + a.ph * 3.0) * 0.5;
+          loc.makeTranslation(0, 1.66, 0).multiply(rot.makeRotationY(look)); const hm = HM.multiplyMatrices(base, loc); head.setMatrixAt(i, hm);
+          loc.makeTranslation(0, 0.03, -0.01); m.multiplyMatrices(hm, loc); hair.setMatrixAt(i, m); hairLong.setMatrixAt(i, a.hs === 1 ? m : zero); hairBun.setMatrixAt(i, a.hs === 2 ? m : zero); }
+        /* a knee bends as its leg swings through, and stays soft as it takes the weight; elbows are always slightly bent */
+        const kL = walking ? 0.08 + Math.max(0, -cph) * a.amp * 1.5 : 0.05, kR = walking ? 0.08 + Math.max(0, cph) * a.amp * 1.5 : 0.05;
+        const joint = (up, low, j, x, y, ang, bend, jy) => { loc.makeTranslation(x, y, 0); rot.makeRotationX(ang); m.multiplyMatrices(base, loc).multiply(rot); up.setMatrixAt(j, m);
+          loc.makeTranslation(0, jy, 0).multiply(rot.makeRotationX(bend)).multiply(JT.makeTranslation(0, -jy, 0)); m.multiply(loc); low.setMatrixAt(j, m); };
+        joint(legL, shinL, i, -0.1, 0.9, sw, kL, -0.43); joint(legR, shinR, i, 0.1, 0.9, -sw, kR, -0.43);
+        const up2 = wet && a.umb, aw = sw * 0.8 * a.armA;
+        joint(armL, foreL, i, -0.26, 1.44, -aw, -a.elb - Math.max(0, aw) * 0.5, -0.285);
+        joint(armR, foreR, i, 0.26, 1.44, a.balloon ? -0.9 : up2 ? -1.5 : aw, a.balloon || up2 ? -0.5 : -a.elb - Math.max(0, -aw) * 0.5, -0.285);
         if (up2) { loc.makeTranslation(0.2, 2.2, 0.28); m.multiplyMatrices(base, loc); umb.setMatrixAt(i, m); umbStick.setMatrixAt(i, m); } else { umb.setMatrixAt(i, zero); umbStick.setMatrixAt(i, zero); }
         if (a.balloon) { loc.makeTranslation(0.3, 1.0, -0.42); m.multiplyMatrices(base, loc); string.setMatrixAt(i, m); loc.makeTranslation(0.3 + Math.sin(t + a.ph) * 0.05, 2.35, -0.42); m.multiplyMatrices(base, loc); balloon.setMatrixAt(i, m); }
         else { balloon.setMatrixAt(i, zero); string.setMatrixAt(i, zero); }
