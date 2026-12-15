@@ -83,6 +83,8 @@ function win(g, x, y, w, h, { frame = '#f4f1ea', glass = '#2c3e50', shutters = n
   if (arch) { g.beginPath(); g.moveTo(x, y + h); g.lineTo(x, y + w / 2); g.arc(x + w / 2, y + w / 2, w / 2, Math.PI, 0); g.lineTo(x + w, y + h); g.fill(); } else g.fillRect(x, y, w, h);
   const gr = g.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, 'rgba(255,255,255,0.25)'); gr.addColorStop(0.5, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(x, y, w, h);
   if (cross) { g.fillStyle = frame; g.fillRect(x + w / 2 - 2, y, 4, h); g.fillRect(x, y + h * 0.45, w, 4); }
+  { /* rain streaks: grime washed down from the sill, fading out below */ const sy = y + h + 4, L = 26 + Math.random() * 22, gs = g.createLinearGradient(0, sy, 0, sy + L); gs.addColorStop(0, 'rgba(70,60,48,0.2)'); gs.addColorStop(1, 'rgba(70,60,48,0)'); g.fillStyle = gs;
+    for (let k = 0; k < 6; k++) g.fillRect(x + (k + 0.3 + Math.random() * 0.4) * w / 6 - 1, sy, 1.5 + Math.random() * 2.5, L * (0.4 + Math.random() * 0.6)); }
   if (shutters) { g.fillStyle = shutters; g.fillRect(x - 22, y - 2, 16, h + 4); g.fillRect(x + w + 6, y - 2, 16, h + 4); g.fillStyle = 'rgba(0,0,0,0.25)'; for (let k = 0; k < h; k += 8) { g.fillRect(x - 22, y + k, 16, 2); g.fillRect(x + w + 6, y + k, 16, 2); } }
 }
 export function styleFacade(style, variant = 0) {
