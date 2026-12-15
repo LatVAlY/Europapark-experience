@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Water } from 'three/examples/jsm/objects/Water.js';
 import { AREAS, PATHS, LAKE, ENTRANCE } from './layout.js';
 import { makeLake, waterMaterial } from './lake.js';
+import { buildArrival, inArrival, arrivalTrees, ARRIVAL_WALKS } from './arrival.js';
 import { building, windmill, temple, lighthouse, castle, mountain, onionChurch, flagPole, styleFacade, onion, mushMat } from './buildings.js';
 import { Batcher, rng, mtx, textSprite, textPlane, fbm, clamp, bake, VC_MAT, canvasTex, noiseFill } from '../core/util.js';
 import { M, col, glow, roofMat, tex } from '../core/mats.js';
@@ -222,17 +223,9 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   }
   landmarks(park, tickers); newLandmarks(park, tickers); newAreas(park);
 
-  // --- entrance gate
-  {
-    const g = new THREE.Group(); g.position.set(ENTRANCE[0], 0, ENTRANCE[1] - 15); park.add(g);
-    for (const sx of [-14, 14]) { const t = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 16, 16), M.stone); t.position.set(sx, 8, 0); g.add(t); const c = new THREE.Mesh(new THREE.ConeGeometry(4.2, 7, 16), roofMat(0x2d5aa0)); c.position.set(sx, 19.5, 0); g.add(c); }
-    const arch = new THREE.Mesh(new THREE.BoxGeometry(25, 3.5, 3), col(0x2d5aa0, 0.5)); arch.position.y = 12; g.add(arch);
-    const txt = textPlane('EUROPA-PARK', 22, 3, { bg: '#1d3a8a', color: '#ffd23f', size: 110 }); txt.position.set(0, 12, 1.6); g.add(txt);
-    const txt2 = txt.clone(); txt2.position.z = -1.6; txt2.rotation.y = Math.PI; g.add(txt2);
-    // EU stars ring
-    for (let i = 0; i < 12; i++) { const st = new THREE.Mesh(new THREE.OctahedronGeometry(0.6), glow(0xffd23f, 0.6)); const a = i / 12 * Math.PI * 2; st.position.set(Math.cos(a) * 3.2, 17.5 + Math.sin(a) * 3.2, 1.7); g.add(st); }
-    g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
-  }
+  // --- arrival: car park, moving walkways, forecourt and the entrance buildings (see arrival.js)
+  buildArrival(park, { tickers, stone: FOUNTAIN_STONE.bed, fallMat: FALL_MAT, fountains: FOUNTAINS });
+  for (const [x0, x1] of [[-66, -44], [-42, -20], [-10, -5], [5, 10], [20, 42], [44, 66]]) for (let x = x0; x <= x1; x += 2) for (let z = 446; z <= 458; z += 2) grid.mark(x, z, 0, 4);   /* entrance buildings are solid */
 
   // --- trees
   const trees = { decid: [], conifer: [] };
@@ -242,10 +235,11 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     if (inside && r() < 0.35) continue;
     if (grid.get(x, z) || inLake(x, z, 8)) continue;
     if (inside && [[5, 0], [-5, 0], [0, 5], [0, -5], [3.5, 3.5], [-3.5, -3.5], [3.5, -3.5], [-3.5, 3.5]].some(([dx, dz]) => grid.get(x + dx, z + dz) === 1)) continue; // canopies clear of ride tracks
-    if (!inside && Math.hypot(x - ENTRANCE[0], z - ENTRANCE[1] - 60) < 80) continue; // keep the car park clear
+    if (inArrival(x, z) || (!inside && Math.hypot(x - ENTRANCE[0], z - ENTRANCE[1] - 60) < 80)) continue; /* keep the car park and forecourt clear */
     (r() < (inside ? 0.3 : 0.55) ? trees.conifer : trees.decid).push([x, z, 0.7 + r() * 0.7, r()]);
     if (inside) grid.mark(x, z, 0, 4); // trunks are solid: you walk around trees, not through them
   }
+  trees.decid.push(...arrivalTrees());
   instTrees(park, trees, tickers);
 
   // --- lamps and benches along the promenades
@@ -269,6 +263,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   park.userData.globes = globeM; park.userData.fallLight = FALL_L;   /* the fountains' falling water follows the light of the time of day */
 
   // --- crowd
+  for (const w of ARRIVAL_WALKS) pathPts.push(new THREE.CatmullRomCurve3(w.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal').getSpacedPoints(130));   /* guests walking in from the car park */
   const crowd = makeCrowd(park, pathPts, quality === 'low' ? 450 : quality === 'medium' ? 900 : 1600, quality);
   tickers.push((dt, t) => crowd.update(dt, t));
 

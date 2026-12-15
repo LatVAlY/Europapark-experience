@@ -28,6 +28,8 @@ import { createGrass } from './world/grass.js';
 import { createPost } from './core/post.js';
 import { createSkyExtras } from './world/sky.js';
 import { createFilm } from './core/film.js';
+import { inArrival, beltVel } from './world/arrival.js';
+const ARRIVAL_AREA = { id: 'arrival', en: 'Arrival', name: 'Parkplatz & Eingang', style: 'german', c: [0, 600], r: 140 };
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
@@ -146,7 +148,7 @@ async function boot() {
   if (params.has('wx')) { weather.set(+params.get('wx')); const W = WEATHER[weather.state.i]; Object.assign(weather.state, { ov: W.ov, rain: W.rain, storm: W.storm, wet: W.rain > 0 ? 1 : 0 }); $('tWx').textContent = W.icon; }
 
   // ---- player
-  const player = { pos: new THREE.Vector3(ENTRANCE[0], 1.7, ENTRANCE[1] - 20), yaw: 0, pitch: -0.03, vy: 0, jy: 0, vel: new THREE.Vector3() };
+  const player = { pos: new THREE.Vector3(-1.25, 1.7, 686),   /* the visit starts where the car is parked, at the foot of the moving walkway */ yaw: 0, pitch: -0.03, vy: 0, jy: 0, vel: new THREE.Vector3() };
   const avatar = createAvatar(); scene.add(avatar.root); avatar.root.visible = false; state.tp = !params.has('fp'); state.camD = 4.2;
   // small things far away cost a draw call in every pass and cover less than a pixel or two: hide them by size over distance
   const smallCull = (() => { const list = [], K = quality === 'ultra' ? 320 : quality === 'high' ? 220 : quality === 'medium' ? 150 : 110; let at = 0; const c = new THREE.Vector3();
@@ -471,9 +473,10 @@ async function boot() {
       player.vel.lerp(want, 1 - Math.exp(-dt * (player.jy > 0 ? 1.5 : 10))); const step = player.vel.clone().multiplyScalar(dt);
       if (player.jy > 0 || player.vy > 0) { player.vy -= 9.81 * dt; player.jy += player.vy * dt; if (player.jy <= 0) { player.jy = 0; if (player.vy < -3) state.land = 0.12; player.vy = 0; } }
       state.land = Math.max(0, (state.land || 0) - dt);
-      const blocked = (x, z) => { const g = grid.get(x, z); return g === 4 || g === 3 || !inPark(x, z); };
+      const blocked = (x, z) => { const g = grid.get(x, z); return g === 4 || g === 3 || (!inPark(x, z) && !inArrival(x, z)); };
       if (!blocked(player.pos.x + step.x, player.pos.z)) player.pos.x += step.x;
       if (!blocked(player.pos.x, player.pos.z + step.z)) player.pos.z += step.z;
+      player.pos.z += beltVel(player.pos.x, player.pos.z) * dt;   /* the moving walkways carry you */
       const bob = len > 0.1 ? Math.sin(t * (run > 5 ? 13 : 9)) * 0.04 : 0;
       eul.set(player.pitch, player.yaw, 0); camera.quaternion.setFromEuler(eul); camera.up.set(0, 1, 0);
       if (state.tp) { // third person: the character turns toward where it is going, the camera orbits behind the right shoulder
@@ -527,9 +530,10 @@ async function boot() {
 
     // area tracking + music
     const cp = camera.position; let area = null, ad = 1e9; for (const a of AREAS) { const d = Math.hypot(a.c[0] - cp.x, a.c[1] - cp.z); if (d < ad) { ad = d; area = a; } }
+    if (inArrival(cp.x, cp.z) && cp.z > 461) { area = ARRIVAL_AREA; ad = 0; }   /* the car park and forecourt are not a themed area */
     if (state.mode !== 'menu') {
       if (riding && riding.area) area = riding.area;
-      if (area !== lastArea) { lastArea = area; $('where').querySelector('.t').innerHTML = `${area.en} <span style="opacity:.6;font-size:.7em">${area.name !== area.en ? area.name : ''}</span>`; const rs = all.filter((r) => r.def.area === area.id).map((r) => r.name); $('where').querySelector('.s').textContent = rs.length ? rs.join(' · ') : 'Shops, food and shows'; }
+      if (area !== lastArea) { lastArea = area; $('where').querySelector('.t').innerHTML = `${area.en} <span style="opacity:.6;font-size:.7em">${area.name !== area.en ? area.name : ''}</span>`; const rs = all.filter((r) => r.def.area === area.id).map((r) => r.name); $('where').querySelector('.s').textContent = rs.length ? rs.join(' · ') : area === ARRIVAL_AREA ? 'Car park · Express Lane · Tickets & entrance' : 'Shops, food and shows'; }
       const mv = state.mode === 'walk' ? clamp(1.3 - ad / (area.r * 1.4), 0, 1) * 0.5 : state.mode === 'ride' ? 0.06 : 0.15;
       audio.music(area.style, audio.muted ? 0 : mv); audio.ambient(state.mode === 'walk' ? 1 : 0.3, dt);
       drawMini();
