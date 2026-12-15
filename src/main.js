@@ -70,7 +70,7 @@ async function boot() {
   let weather = null;
   const TOD = [
     { name: 'Day', elev: 50, az: 215, turb: 1.6, ray: 1.7, sunI: 3.4, hemiI: 0.8, exp: 0.7, fog: 0xa9c6e6, night: false },
-    { name: 'Golden hour', elev: 6, az: 255, turb: 7, ray: 2.6, sunI: 2.4, hemiI: 0.62, exp: 0.55, fog: 0xe2b38a, night: false },
+    { name: 'Golden hour', elev: 9.5, az: 255, turb: 7, ray: 2.6, sunI: 3.1, hemiI: 0.4, exp: 0.55, fog: 0xd9b48f, fogN: 70, fogF: 1500, night: false },   /* sun high enough to clear the rooftops and rake the plaza; less sky fill for contrast; thicker evening haze */
     { name: 'Night', elev: -9, az: 250, turb: 1, ray: 0.3, sunI: 0, hemiI: 0.22, exp: 1.0, fog: 0x0e1630, night: true },
   ];
   const state = { tod: clamp(+(params.get('h') ?? 0), 0, 2), mode: 'loading', camMode: 0, ride: null, lookYaw: 0, lookPitch: 0, dark: 0, baseExp: 0.6 };
@@ -82,11 +82,11 @@ async function boot() {
     sun.intensity = T.sunI; sun.color.set(i === 1 ? 0xffc890 : 0xfff4e6); hemi.intensity = T.hemiI; hemi.color.set(T.night ? 0x5a70b0 : 0xcfe3ff); moon.intensity = T.night ? 0.65 : 0;
     for (const m of NIGHT_MATS) m.emissiveIntensity = T.night ? 1.3 : i === 1 ? 0.15 : 0;
     for (const m of RIDE_LIGHTS) { m.emissiveIntensity = T.night ? 3 : i === 1 ? 0.6 : 0; if (m.userData.mesh) m.userData.mesh.visible = m.emissiveIntensity > 0; } // bulbs are hidden by day: unlit they read as black balls
-    scene.fog.color.set(T.fog); state.baseExp = T.exp; state.night = T.night;
+    scene.fog.color.set(T.fog); scene.fog.near = T.fogN ?? 160; scene.fog.far = T.fogF ?? 2900; state.baseExp = T.exp; state.night = T.night;
     sky.visible = !T.night; scene.background = T.night ? new THREE.Color(0x070b18) : null;
     if (envRT) envRT.dispose();
     const tmp = new THREE.Scene(); const sk = new Sky(); sk.scale.setScalar(10000); sk.material.uniforms.sunPosition.value.copy(T.night ? new THREE.Vector3(0, 0.05, -1) : sunDir); sk.material.uniforms.turbidity.value = T.turb; sk.material.uniforms.rayleigh.value = T.ray; tmp.add(sk);
-    envRT = pmrem.fromScene(tmp); scene.environment = envRT.texture; scene.environmentIntensity = T.night ? 0.08 : i === 1 ? 0.6 : 1;
+    envRT = pmrem.fromScene(tmp); scene.environment = envRT.texture; scene.environmentIntensity = T.night ? 0.08 : i === 1 ? 0.42 : 1;
     FOLIAGE.sun.value.copy(T.night ? new THREE.Vector3(0, -1, 0) : sunDir); FOLIAGE.light.value.set(T.night ? 0x000000 : i === 1 ? 0xffb070 : 0xfff0c8).multiplyScalar(T.night ? 0 : 0.8);
     if (park) { park.group.userData.globes.material.emissiveIntensity = T.night ? 1.6 : 0.3; park.group.userData.fallLight?.value.setRGB(...(T.night ? [0.32, 0.27, 0.2] : i === 1 ? [0.95, 0.75, 0.55] : [1, 1, 1])); park.group.userData.globes.material.emissive?.setHex(0xffc27a); /* warm globes, not blown-out squares */ park.lakeFx.setTod(i, sunDir); }
     if (nightStars) nightStars.visible = T.night;
