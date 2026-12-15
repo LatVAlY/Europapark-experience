@@ -6,7 +6,7 @@
 // Shots live in tools/shots.json. Needs playwright-core and Chrome (or `playwright` with Chromium) and ffmpeg.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 let chromium; try { ({ chromium } = require('playwright-core')); } catch { ({ chromium } = require('playwright')); }
-const ROOT = path.resolve(__dirname, '..'), OUT = path.join(ROOT, 'film');
+const ROOT = path.resolve(__dirname, '..'), OUT = process.env.FILM_OUT || path.join(ROOT, 'film');
 const argv = process.argv.slice(2), mode = argv[0] || 'stills', k4 = argv.includes('--4k'), names = argv.slice(1).filter((a) => !a.startsWith('--'));
 const opt = (k, d) => { const a = argv.find((x) => x.startsWith(`--${k}=`)); return a ? +a.split('=')[1] : d; };
 const SHOTS = JSON.parse(fs.readFileSync(path.join(__dirname, 'shots.json'), 'utf8')).filter((s) => !names.length || names.includes(s.name));
@@ -24,9 +24,11 @@ function shotFn(s, t0) {
   for (const s of SHOTS) {
     const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: k4 ? 2 : 1 });
     p.on('pageerror', (e) => console.error('page error:', e.message));
-    await p.goto('file://' + path.join(ROOT, 'dist/index.html') + `?film&h=${s.h ?? 1}&wx=${s.wx ?? 0}&q=high`);
+    await p.goto('file://' + (process.env.FILM_HTML || path.join(ROOT, 'dist/index.html')) + `?film&h=${s.h ?? 1}&wx=${s.wx ?? 0}&q=high`);
     await p.waitForFunction(() => window.__park?.film, null, { timeout: 240000 });
     await p.evaluate(`window.__S = ${JSON.stringify(s)}; window.__shot = (${shotFn})(__S, 0); __park.film.advance(${s.settle ?? 6});`);
+    /* optional: put a coaster train at a point on its track (metres) and speed when the shot starts */
+    if (s.ride) await p.evaluate(`{ const r = __park.rides.find((x) => x.id === ${JSON.stringify(s.ride.id)}); r.sim.s = ${s.ride.s}; r.sim.v = ${s.ride.v ?? 5}; r.sim.phase = 'run'; r.sim.departing = false; }`);
     await p.evaluate(`{ const f = __park.film, t0 = f.time(); window.__shot = (${shotFn})(__S, t0); }`);
     if (mode === 'stills') {
       await p.evaluate(`__park.film.advance(${(s.at ?? 0.5) * s.dur})`);

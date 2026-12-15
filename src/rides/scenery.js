@@ -124,16 +124,18 @@ export const SCENERY = {
         for (let n = 0; n < near.length && !hit; n += 3) if (Math.hypot(near[n] - cx, near[n + 1] - cy, near[n + 2] - cz) < 4.2) hit = true; if (!hit) for (let j = 0; j < 9; j++) keep.push(src[k + j]); }
       geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(keep, 3)); geo.computeVertexNormals(); }
     { // stud every panel: raise each triangle's centre into a low pyramid, as on the real ball (and the Blender model)
-      const src = geo.index ? geo.toNonIndexed().attributes.position.array : geo.attributes.position.array, out = new Float32Array(src.length * 3); let o = 0;
+      const src = geo.index ? geo.toNonIndexed().attributes.position.array : geo.attributes.position.array, out = new Float32Array(src.length * 3), cols = []; let o = 0;
       for (let k = 0; k < src.length; k += 9) {
         const cx = (src[k] + src[k + 3] + src[k + 6]) / 3, cy = (src[k + 1] + src[k + 4] + src[k + 7]) / 3, cz = (src[k + 2] + src[k + 5] + src[k + 8]) / 3, L = Math.hypot(cx, cy, cz) || 1, h = 0.5;
         const px = cx + cx / L * h, py = cy + cy / L * h, pz = cz + cz / L * h;
-        for (let e = 0; e < 3; e++) { const a = k + e * 3, b = k + ((e + 1) % 3) * 3; out.set([src[a], src[a + 1], src[a + 2], src[b], src[b + 1], src[b + 2], px, py, pz], o); o += 9; }
+        const tone = 0.86 + ((Math.sin(cx * 12.9898 + cy * 78.233 + cz * 37.719) * 43758.5453) % 1 + 1) % 1 * 0.14;   /* each aluminium panel a slightly different tone */
+        for (let e = 0; e < 3; e++) { const a = k + e * 3, b = k + ((e + 1) % 3) * 3; out.set([src[a], src[a + 1], src[a + 2], src[b], src[b + 1], src[b + 2], px, py, pz], o); o += 9;
+          cols.push(tone * 0.7, tone * 0.7, tone * 0.7, tone * 0.7, tone * 0.7, tone * 0.7, tone, tone, tone); }   /* darker at the panel seams, full at the stud's apex */
       }
-      geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(out, 3)); geo.computeVertexNormals();
+      geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(out, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3)); geo.computeVertexNormals();
     }
     ride.dome = { c: new THREE.Vector3(c.x, R * 0.5, c.z), R };
-    const sphere = new THREE.Mesh(geo, col(0xb8bdc4, 0.32, 1, { flatShading: true, side: THREE.DoubleSide })); sphere.position.set(c.x, R * 0.5, c.z); sphere.castShadow = true; ride.group.add(sphere);
+    const sphere = new THREE.Mesh(geo, col(0xd0d4da, 0.4, 0.55, { flatShading: true, side: THREE.DoubleSide, vertexColors: true }));   /* weathered, brushed aluminium rather than a mirror */ sphere.position.set(c.x, R * 0.5, c.z); sphere.castShadow = true; sphere.userData.keep = true; /* not merged by bake(), which would drop its panel colours */ ride.group.add(sphere);
     // stars and cabaret lights inside
     const r = rng(5); const pos = []; for (let i = 0; i < 900; i++) { const u = r() * 2 - 1, a = r() * Math.PI * 2, rr = R * 0.97; const y = Math.abs(u) * rr; pos.push(c.x + Math.sqrt(1 - u * u) * Math.cos(a) * rr, sphere.position.y + u * rr, c.z + Math.sqrt(1 - u * u) * Math.sin(a) * rr); void y; }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
