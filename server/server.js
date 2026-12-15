@@ -13,6 +13,11 @@ const INDEX = fileURLToPath(new URL('../index.html', import.meta.url));
 const server = http.createServer(async (req, res) => {
   const path = (req.url || '/').split('?')[0];
   if (path === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end(`ok ${players.size}`); return; }
+  /* the optional scanned visitors (git-ignored people/, see blender/export_people.py): only ever served to this same computer */
+  const scan = /^\/people\/([\w-]+\.(json|glb|jpg))$/.exec(path);
+  if (scan && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && !req.headers['x-forwarded-for']) {
+    try { const f = await readFile(new URL('../people/' + scan[1], import.meta.url)); res.writeHead(200, { 'content-type': { json: 'application/json', glb: 'model/gltf-binary', jpg: 'image/jpeg' }[scan[2]] }); res.end(f); } catch { res.writeHead(404); res.end('not found'); }
+    return; }
   if (path !== '/' && path !== '/index.html') { res.writeHead(404); res.end('not found'); return; }
   try { const html = await readFile(INDEX); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); res.end(html); }
   catch { res.writeHead(500); res.end('index.html missing: run "npm run build" first'); }

@@ -7,3 +7,7 @@ blender/tracks.json
 blender/assets/
 __pycache__/
 film/
+
+# Renderpeople scans: their licence allows use but not redistribution, so they never go into this public repo
+people/
+*.fbx

@@ -25,6 +25,7 @@ import { loadCarModels } from './rides/carmodel.js';
 import { createNet } from './net/net.js';
 import { runPadPage } from './net/padpage.js';
 import { createGrass } from './world/grass.js';
+import { peopleBase, loadPeople } from './world/people.js';
 import { createPost } from './core/post.js';
 import { createSkyExtras } from './world/sky.js';
 import { createFilm } from './core/film.js';
@@ -119,6 +120,7 @@ async function boot() {
     const skip = (o) => clean.has(o) || o.userData.noWeather || o === park.lake || /water|grass|sky|cloud|ground|lake/i.test(o.name || '');
     weatherAll(park.group, skip); for (const r of [...rides, ...flats]) weatherAll(r.group, skip, 0.8);
   }
+  { const base = peopleBase(params), people = base && quality !== 'low' ? await loadPeople(base, scene) : null; if (people) park.crowd.usePeople(people); }
   const grass = createGrass(scene, quality);
   applyTod(state.tod);
   await progress('Calling the guests in…', 0.9);
@@ -439,7 +441,7 @@ async function boot() {
     const riding = state.mode === 'ride' ? state.ride : null;
     pollPad(dt, riding);
     if (document.body.dataset.mode !== state.mode) document.body.dataset.mode = state.mode;
-    avatar.root.visible = state.mode === 'walk' && state.tp; WX.rain = weather.state.rain; WX.cx = camera.position.x; WX.cz = camera.position.z; WX.px = state.mode === 'walk' ? player.pos.x : 1e9; WX.pz = player.pos.z;
+    avatar.root.visible = state.mode === 'walk' && state.tp; WX.rain = weather.state.rain; if (FILM) WX.eye = window.__park?.film?.eye; WX.cx = camera.position.x; WX.cz = camera.position.z; WX.px = state.mode === 'walk' ? player.pos.x : 1e9; WX.pz = player.pos.z;
     // slow stretches of a ride (lift, brake run, the roll back into the station, a gentle flat ride) can be fast-forwarded
     let ffN = 1; { const el = $('bFF');
       if (riding && !riding.drive) { const slow = riding.kind === 'track' ? riding.sim.v < 7 : true; state.slowT = slow ? (state.slowT || 0) + dt : 0; const offer = state.slowT > 1.2;
@@ -601,7 +603,7 @@ async function boot() {
   if (params.has('name')) { $('pname').value = params.get('name'); state.joinNet(); }
   if (params.has('ride')) { const r = all.find((x) => x.id === params.get('ride')); if (r) { board(r); if (params.has('cam')) state.camMode = +params.get('cam'); if (params.has('at') && r.sim) { r.sim.s = +params.get('at'); r.sim.phase = 'run'; r.sim.departing = false; r.sim.v = +(params.get('v') ?? 10); hide('info'); } if (params.has('at') && !r.sim) { r.phase = +params.get('at'); hide('info'); } } }
   else if (params.has('walk')) { enterWalk(); if (params.has('x')) { player.pos.set(+params.get('x'), 1.7, +params.get('z')); player.yaw = +(params.get('yaw') ?? 0) * DEG; } }
-  window.__park = { LAMPS, THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player, post, extras, sky };
+  window.__park = { LAMPS, THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player, post, extras, sky, crowd: park.crowd };
   if (FILM) { state.mode = 'film'; document.body.classList.add('film'); hide('menu'); scene.traverse((o) => { if (o.userData.label) o.visible = false; }); extras.noFlare = true; extras.flare.traverse((o) => { o.visible = false; }); /* the sprite flare is a game effect; the sky's sun and the bloom stand in for the lens */ /* game signage floats in the air: not in the film */ window.__park.film = createFilm({ THREE, renderer, camera, step, time: () => t }); step(1 / 60); }
   else frame();
 }

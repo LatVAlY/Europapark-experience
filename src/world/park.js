@@ -163,7 +163,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     const leafC = new THREE.InstancedMesh(cross(0.5, 0.36, 0), new THREE.MeshStandardMaterial({ map: tuftTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 }), beds.length * 26),
       bloom = new THREE.InstancedMesh(cross(0.42, 0.42, 0.06), new THREE.MeshStandardMaterial({ map: flowerTex, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.6 }), beds.length * 34);
     const m4 = new THREE.Matrix4(), c4 = new THREE.Color(), pal = [0xd8283e, 0xf2b81e, 0xe8649c, 0xf4f2ee, 0x7a4cc8, 0xf07a22]; let nl = 0, nb = 0;
-    beds.forEach(([x, z], i) => { m4.makeTranslation(x, 0.25, z); edge.setMatrixAt(i, m4); m4.makeTranslation(x, 0.42, z); soil.setMatrixAt(i, m4); const p1 = pal[Math.floor(rB() * pal.length)], p2 = pal[Math.floor(rB() * pal.length)];
+    beds.forEach(([x, z], i) => { obstacle(x, z, 2.15); m4.makeTranslation(x, 0.25, z); edge.setMatrixAt(i, m4); m4.makeTranslation(x, 0.42, z); soil.setMatrixAt(i, m4); const p1 = pal[Math.floor(rB() * pal.length)], p2 = pal[Math.floor(rB() * pal.length)];
       for (let j = 0; j < 26; j++) { const a = rB() * 6.28, d = Math.sqrt(rB()) * 1.45; m4.makeRotationY(rB() * 3.14).setPosition(x + Math.cos(a) * d, 0.42, z + Math.sin(a) * d); leafC.setMatrixAt(nl++, m4); }
       for (let j = 0; j < 34; j++) { const a = rB() * 6.28, d = Math.sqrt(rB()) * 1.5; m4.makeRotationY(rB() * 3.14).setPosition(x + Math.cos(a) * d, 0.42 + rB() * 0.1, z + Math.sin(a) * d); bloom.setMatrixAt(nb, m4); bloom.setColorAt(nb++, c4.setHex(rB() < 0.6 ? p1 : p2)); } });
     for (const o of [edge, soil, leafC, bloom]) { o.receiveShadow = true; o.userData.keep = true; park.add(o); } edge.castShadow = leafC.castShadow = true; }
@@ -257,7 +257,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   const binG = mergeGeometries([new THREE.CylinderGeometry(0.27, 0.24, 0.85, 12).translate(0, 0.43, 0), new THREE.CylinderGeometry(0.3, 0.3, 0.06, 12).translate(0, 0.88, 0)]); const binM = new THREE.InstancedMesh(binG, col(0x2c4a34, 0.55, 0.3), lampPos.length);
   const q4b = new THREE.Quaternion(), Yb = new THREE.Vector3(0, 1, 0), Pb = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1); let nBin = 0;
   const mm = new THREE.Matrix4();
-  lampPos.forEach(([x, z], i) => { mm.makeTranslation(x, 2.25, z); lm.setMatrixAt(i, mm); mm.makeTranslation(x, 4.6, z); globeM.setMatrixAt(i, mm); const tx = lampPos[i][2] ?? 1, tz = lampPos[i][3] ?? 0; q4b.setFromAxisAngle(Yb, Math.atan2(tz, -tx));   /* face the path */
+  lampPos.forEach(([x, z, dx = 1, dz = 0], i) => { obstacle(x, z, 0.45); obstacle(x + dx * 2.2, z + dz * 2.2, 1.15); if (i % 2 === 0) obstacle(x - dx * 1.1, z - dz * 1.1, 0.6); mm.makeTranslation(x, 2.25, z); lm.setMatrixAt(i, mm); mm.makeTranslation(x, 4.6, z); globeM.setMatrixAt(i, mm); const tx = lampPos[i][2] ?? 1, tz = lampPos[i][3] ?? 0; q4b.setFromAxisAngle(Yb, Math.atan2(tz, -tx));   /* face the path */
     mm.compose(Pb.set(x + tx * 2.2, 0, z + tz * 2.2), q4b, S1); benchM.setMatrixAt(i, mm); benchF.setMatrixAt(i, mm);
     if (i % 2 === 0) { mm.makeTranslation(x - tx * 1.1, 0, z - tz * 1.1); binM.setMatrixAt(nBin++, mm); } }); binM.count = nBin; benchF.castShadow = binM.castShadow = true; park.add(benchF, binM);
   lm.castShadow = true; park.add(lm, globeM, benchM);
@@ -284,7 +284,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
 
   lake.userData.keep = true; jets.forEach((j) => { j.userData.keep = true; });
   bake(park, { vertexColorKey: VC_MAT });
-  return { group: park, tick: (dt, t) => tickers.forEach((f) => f(dt, t)), lake, lakeFx, lampPos, groundMat };
+  return { group: park, crowd, tick: (dt, t) => tickers.forEach((f) => f(dt, t)), lake, lakeFx, lampPos, groundMat };
 }
 
 // light shining through leaves: looking toward the sun, foliage glows with its own colour (set from main.js per time of day)
@@ -314,6 +314,9 @@ export function updateTreeLod(cam) { for (let k = 0; k < 6 && TREE_LOD.length; k
 // falling water: bright streaks racing downward with gaps between them, fading at the bottom where it breaks into the basin
 const FALL_T = { value: 0 }, FALL_L = { value: new THREE.Color(1, 1, 1) };
 let FOUNTAIN_STONE = null;
+/* round obstacles the crowd walks around: [x, z, radius], looked up by 4 m cell */
+const OBST = new Map(), ocell = (x, z) => (Math.floor(x / 4) + 2048) * 4096 + Math.floor(z / 4) + 2048;
+const obstacle = (x, z, r) => { for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = ocell(x + i * 4, z + j * 4); if (!OBST.has(k)) OBST.set(k, []); OBST.get(k).push([x, z, r]); } };
 const FOUNTAINS = []; /* plaza fountain centres: the crowd walks around their basins */
 let KERB_MAT = null, GRAVEL_MAT = null;
 const FALL_MAT = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: FALL_T, uL: FALL_L },
@@ -544,9 +547,20 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
   const m = new THREE.Matrix4(), base = new THREE.Matrix4(), loc = new THREE.Matrix4(), rot = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
   const HM = new THREE.Matrix4(), JT = new THREE.Matrix4();
   const limb = (im, i, x, y, ang) => { loc.makeTranslation(x, y, 0); rot.makeRotationX(ang); m.multiplyMatrices(base, loc).multiply(rot); im.setMatrixAt(i, m); };
+  const was = new Map();   /* who was where on the last step, by 2 m cell */
+  /* keep a guest outside a round obstacle and let them slide round it, on the side nearer to where they are going */
+  const skirt2 = (a, cx, cz, R, ex, ez, e, dt) => {
+    const nx = ex / e, nz = ez / e; pos.x = cx + nx * R; pos.z = cz + nz * R;
+    if (a.pause <= 0) { if (a.plaza && Math.hypot(a.tx - cx, a.tz - cz) < R + 0.6) { a.tx = cx + nx * (R + 3); a.tz = cz + nz * (R + 3); }
+      const s = Math.sign(-nz * (a.tx - pos.x) + nx * (a.tz - pos.z)) || 1, v = a.v * 0.8 * dt; pos.x += -nz * s * v; pos.z += nx * s * v; a.hd = Math.atan2(-nz * s, nx * s); }
+    if (a.plaza) { a.x = pos.x; a.z = pos.z; } };
   return {
-    agents: ag,
+    agents: ag, people: null,
+    /* scanned bodies for the guests near the camera; there are no scanned children, so the small ones grow up */
+    usePeople(p) { this.people = p; for (const a of ag) { a.balloon = false; if (a.s < 0.85) { a.s = 0.95; a.v = Math.min(a.v, 1.5); } } },
     update(dt, t) {
+      const ppl = this.people; ppl?.begin();
+      was.clear(); for (const a of ag) if (a.px !== undefined) { const k = (Math.floor(a.px / 2) + 2048) * 4096 + Math.floor(a.pz / 2) + 2048, l = was.get(k); if (l) l.push(a); else was.set(k, [a]); }
       const wet = WX.rain > 0.25 ? 1 : 0;
       let i = 0, fi = 0;
       for (let ai = 0; ai < N; ai++) {
@@ -564,10 +578,21 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
           const k = Math.floor(a.t), f = a.t - k; const p0 = pts[k], p1 = pts[Math.min(pts.length - 1, k + 1)];
           dx = p1.x - p0.x; dz = p1.z - p0.z; const l = Math.hypot(dx, dz) || 1;
           const off = a.off * a.dir;
-          pos.set(p0.x + dx * f - dz / l * off, 0, p0.z + dz * f + dx / l * off);
+          pos.set(p0.x + dx * f - dz / l * off, 0, p0.z + dz * f + dx / l * off); a.tx = pos.x; a.tz = pos.z;
+          /* that is where they want to be; they get there on foot, never faster than a brisk walk */
+          if (a.px !== undefined) { const ex = pos.x - a.px, ez = pos.z - a.pz, e = Math.hypot(ex, ez), most = a.v * (1 + wet * 0.35) * 1.4 * dt; if (e > most) { pos.x = a.px + ex / e * most; pos.z = a.pz + ez / e * most; } }
         }
         for (const [fx, fz] of FOUNTAINS) { const ex = pos.x - fx, ez = pos.z - fz, e2 = ex * ex + ez * ez; /* step around a fountain basin rather than through it */
-          if (e2 < 6.4 * 6.4) { const el = Math.sqrt(e2) || 1, k = 6.4 / el; pos.x = fx + ex * k; pos.z = fz + ez * k; if (a.plaza) { a.x = pos.x; a.z = pos.z; } } }
+          if (e2 < 6.4 * 6.4) skirt2(a, fx, fz, 6.4, ex, ez, Math.sqrt(e2) || 1, dt); }
+        { const near = OBST.get(ocell(pos.x, pos.z)); if (near && a.pause < 1e8) for (const [ox, oz, or] of near) { const ex = pos.x - ox, ez = pos.z - oz, e2 = ex * ex + ez * ez; if (e2 < or * or) skirt2(a, ox, oz, or, ex, ez, Math.sqrt(e2) || 1, dt); } }
+        if (WX.eye && a.pause < 1e8) { const ex = pos.x - WX.eye[0], ez = pos.z - WX.eye[2], e2 = ex * ex + ez * ez; if (e2 < 2.6 * 2.6) skirt2(a, WX.eye[0], WX.eye[2], 2.6, ex, ez, Math.sqrt(e2) || 1, dt); }   /* nobody walks into the film camera */
+        if (a.pause < 1e8) { /* and nobody walks through anybody: close neighbours (where they stood a moment ago) ease apart */
+          let fx = 0, fz = 0; const cx = Math.floor(pos.x / 2), cz = Math.floor(pos.z / 2);
+          for (let i2 = -1; i2 <= 1; i2++) for (let j2 = -1; j2 <= 1; j2++) { const l = was.get((cx + i2 + 2048) * 4096 + cz + j2 + 2048); if (l) for (const o of l) { if (o === a) continue; const ex = pos.x - o.px, ez = pos.z - o.pz, e = Math.hypot(ex, ez); if (e < 0.85 && e > 1e-4) { const f = (0.85 - e) / 0.85; fx += ex / e * f; fz += ez / e * f; } } }
+          const k = Math.min(1, dt * 5); a.ox = (a.ox || 0) * (1 - dt * 0.4) + fx * k * 0.6; a.oz = (a.oz || 0) * (1 - dt * 0.4) + fz * k * 0.6; const ol = Math.hypot(a.ox, a.oz); if (ol > 1.4) { a.ox *= 1.4 / ol; a.oz *= 1.4 / ol; }
+          if (a.plaza) { a.x += a.ox; a.z += a.oz; pos.x = a.x; pos.z = a.z; a.ox = a.oz = 0; } else { pos.x += a.ox * Math.min(1, dt * 3); pos.z += a.oz * Math.min(1, dt * 3); } }
+        { /* how they really moved, for the stride and the way they face */ const mx = pos.x - (a.px ?? pos.x), mz = pos.z - (a.pz ?? pos.z), mv = Math.hypot(mx, mz) / Math.max(dt, 1e-5); a.mv = (a.mv ?? a.v) + (mv - (a.mv ?? a.v)) * Math.min(1, dt * 8); if (mv > 0.35) a.mh = Math.atan2(mx, mz); }
+        a.px = pos.x; a.pz = pos.z;
         { const ex = pos.x - WX.px, ez = pos.z - WX.pz, e2 = ex * ex + ez * ez; // guests give the player room: they lean out of the way as you pass
           const want = e2 < 2.6 && e2 > 1e-4 ? 1 : 0; a.av = (a.av || 0) + (want - (a.av || 0)) * Math.min(1, dt * 6);
           if (a.av > 0.01 && e2 > 1e-4) { const el2 = Math.sqrt(e2), push = Math.max(0, 1.6 - el2) * a.av; pos.x += ex / el2 * push; pos.z += ez / el2 * push; } }
@@ -576,6 +601,7 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
         q.setFromAxisAngle(up, Math.atan2(dx * a.dir, dz * a.dir)); sc.set(a.s * a.bw, a.s, a.s * (0.5 + a.bw * 0.5));   /* slim to broad builds */
         pos.y = bob; base.compose(pos, q, sc);
         { const cx = pos.x - WX.cx, cz = pos.z - WX.cz, d2 = cx * cx + cz * cz;
+          if (ppl && !a.perf) { ppl.live(a, ai, dt, a.pause < 1e8 && a.mv > 0.3 ? a.mv : 0, a.pause < 1e8 && a.mv > 0.3 && a.mh !== undefined ? a.mh : Math.atan2(dx * a.dir, dz * a.dir)); if (!(wet && a.umb) && ppl.draw(a, pos.x, pos.z, d2)) continue; }
           if (d2 > NEAR2) { if (d2 < GONE2) { farBody.setMatrixAt(fi, base); farHead.setMatrixAt(fi, base); setC(farBody, fi, a.cSh); setC(farHead, fi, a.cSk); fi++; } continue; } }
         torso.setMatrixAt(i, base); setC(torso, i, a.cSh); setC(head, i, a.cSk); setC(hair, i, a.cHair); setC(legL, i, a.cPa); setC(legR, i, a.cPa); setC(armL, i, a.cArm); setC(armR, i, a.cArm); aSkin.setXYZW(i, a.cSk[0], a.cSk[1], a.cSk[2], a.cut); aShoe.setXYZ(i, ...a.cShoe); setC(balloon, i, a.cBal); setC(umb, i, a.cUmb);
         const shin = a.low ? a.cSk : a.cPa; setC(shinL, i, shin); setC(shinR, i, shin); setC(skirt, i, a.cPa);
@@ -596,7 +622,7 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
         else { balloon.setMatrixAt(i, zero); string.setMatrixAt(i, zero); }
         i++;
       }
-      aSkin.needsUpdate = aShoe.needsUpdate = true;
+      ppl?.end(); aSkin.needsUpdate = aShoe.needsUpdate = true;
       for (const im of ALL) { const far = im === farBody || im === farHead; im.count = far ? fi : i; im.visible = im.count > 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
     },
   };

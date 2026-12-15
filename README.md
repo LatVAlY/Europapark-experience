@@ -175,6 +175,8 @@ npm install && npm run build && npm start     # http://localhost:8080
 - `src/core/`: procedural textures and materials, WebAudio sound design, and mesh baking.
 - `tools/`: headless checks for ride physics (G-forces, speeds) and layout conflicts.
 
+**Scanned visitors (optional).** The guests near the camera can be drawn with [Renderpeople's free scanned people](https://renderpeople.com/free-3d-people/). Their licence allows use in renders and games but not passing the files on, so they are not in this repository or on the public site. Download the animated, rigged and posed sets (FBX), unpack them, and run `blender -b --factory-startup -P blender/export_people.py -- <unpacked folder> "$PWD/people"`. Film renders and `npm start` on your own computer then pick them up from the git-ignored `people/` folder.
+
 There is no asset pipeline. Geometry comes from splines, sweeps and instanced primitives; textures are drawn on canvases; sound is synthesised with Web Audio.
 
 ## Contributing

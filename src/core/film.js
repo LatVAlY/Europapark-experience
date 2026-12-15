@@ -25,7 +25,7 @@ export function createFilm({ THREE, renderer, camera, step, time }) {
   }
   /* place the camera for time tc: shot(tc) returns { p:[x,y,z], l:[x,y,z], fov, focus (m), fstop, mm (focal length, for the aperture) } */
   function place(shot, tc, k, n) {
-    const s = shot(tc); camera.position.set(...s.p); camera.up.set(0, 1, 0); camera.lookAt(...s.l);
+    const s = shot(tc); api.eye = s.p; camera.position.set(...s.p); camera.up.set(0, 1, 0); camera.lookAt(...s.l);
     if (s.fov && camera.fov !== s.fov) { camera.fov = s.fov; camera.updateProjectionMatrix(); }
     camera.getWorldDirection(fwd); rt.crossVectors(fwd, camera.up).normalize(); up.crossVectors(rt, fwd);
     const focus = s.focus ?? tmp.set(...s.l).distanceTo(camera.position);
@@ -36,10 +36,10 @@ export function createFilm({ THREE, renderer, camera, step, time }) {
     const jx = n > 1 ? ((k * 0.7548777) % 1) - 0.5 : 0, jy = n > 1 ? ((k * 0.5698403) % 1) - 0.5 : 0;
     renderer.getDrawingBufferSize(size); camera.setViewOffset(size.x, size.y, jx, jy, size.x, size.y);
   }
-  return {
-    time,
+  const api = {
+    time, eye: null,   /* where the lens stands, before aperture jitter: the crowd leaves it some room */
     /* advance the world without drawing (to settle crowds, rides and weather before rolling) */
-    advance(sec, dt = 1 / 30) { for (let x = 0; x < sec - 1e-6; x += dt) step(Math.min(dt, sec - x), false); },
+    advance(sec, dt = 1 / 30, shot = null) { for (let x = 0; x < sec - 1e-6; x += dt) { const d = Math.min(dt, sec - x); if (shot) api.eye = shot(time() + d / 2).p; step(d, false); } },
     /* render one frame of duration 1/fps starting now, then leave the world at the start of the next frame */
     frame(shot, { fps = 24, samples = 16, shutter = 0.5 } = {}) {
       ensure(); const n = Math.max(1, samples), T = 1 / fps, open = T * shutter, sub = open / n, t0 = time();
@@ -56,4 +56,5 @@ export function createFilm({ THREE, renderer, camera, step, time }) {
       return renderer.domElement.toDataURL('image/jpeg', 0.93);
     },
   };
+  return api;
 }
