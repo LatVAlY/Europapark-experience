@@ -1,7 +1,7 @@
 // Everyday park furniture along the promenades: food kiosks selling each country's snacks (timber huts with a
 // striped awning, a serving hatch and a menu board, with standing tables and parasols), toilet blocks, souvenir and
-// balloon carts, fingerposts at the junctions, and pitches for street performers. Returns where guests should queue
-// and where audiences should gather, so the crowd can fill them.
+// balloon carts, fingerposts at the junctions, and pitches for street performers. Returns where everything
+// stands, so the guests' minds (minds.js) can use it.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { AREAS } from './layout.js';
@@ -15,7 +15,7 @@ const FOOD = { german: ['Bratwurst', 'Brezeln'], italian: ['Pizza', 'Gelato'], d
 const near = (x, z) => { let best = AREAS[0], bd = 1e9; for (const a of AREAS) { const d = Math.hypot(a.c[0] - x, a.c[1] - z); if (d < bd) { bd = d; best = a; } } return best; };
 
 export function buildAmenities(park, { pathPts, grid, inPark, inLake, tickers }) {
-  const b = new Batcher(), r = rng(9090), queues = [], shows = [], used = [], vendors = [], pads = [];
+  const b = new Batcher(), r = rng(9090), places = [], shows = [], used = [], vendors = [], pads = [];
   const frost = new THREE.MeshStandardMaterial({ color: 0xc9d6da, roughness: 0.35, emissive: 0xffe2b0, emissiveIntensity: 0.18 });
   const timber = col(0x8a6a48, 0.85), dark = col(0x2a2420, 0.9), white = col(0xf3f0e8, 0.7), steel = paint(0x5a6168, 0.5, 0.3);
   const tiles = new THREE.MeshStandardMaterial({ color: 0xe9e4d6, roughness: 0.35, emissive: 0xffd9a0, emissiveIntensity: 0.22 }), lampM = new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xffdfae, emissiveIntensity: 2.2 });   /* the hut's own light on its back wall */
@@ -49,9 +49,8 @@ export function buildAmenities(park, { pathPts, grid, inPark, inLake, tickers })
     for (const [lx, lz] of [[2.7, 4.2], [-3.4, 2.8]]) { b.add(new THREE.CylinderGeometry(0.06, 0.06, 1.05, 6), steel, t(lx, 0.52, lz)); b.add(new THREE.CylinderGeometry(0.4, 0.4, 0.04, 14), white, t(lx, 1.06, lz)); }
     for (const [lx, lz] of [[3.5, 0.9]]) { b.add(new THREE.CylinderGeometry(0.5, 0.5, 0.04, 14), white, t(lx, 0.74, lz)); b.add(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 6), steel, t(lx, 1.2, lz)); b.add(new THREE.ConeGeometry(1.5, 0.45, 10, 1, true), awning(f1, f2), t(lx, 2.3, lz));
       for (const a of [0, 2.1, 4.2]) b.add(new THREE.BoxGeometry(0.42, 0.45, 0.42), steel, t(lx + Math.cos(a) * 0.85, 0.23, lz + Math.sin(a) * 0.85)); }
-    /* two or three guests queue at the hatch, facing it */
-    const n = 2 + Math.floor(r() * 2); for (let k = 0; k < n; k++) { const lz = 2.3 + k * 0.85, lx = (r() - 0.5) * 0.5; queues.push([x + lx * c + lz * s, z - lx * s + lz * c, ry + Math.PI]); }
-    used.push(name);
+    { const n = 2 + Math.floor(r() * 2); for (let k = 0; k < n; k++) r(); }   /* keeps the layout's random sequence */
+    used.push(name); return name;
   }
   function toilets(x, z, ry) {
     const t = T(x, z, ry);
@@ -105,13 +104,13 @@ export function buildAmenities(park, { pathPts, grid, inPark, inLake, tickers })
     { /* a paved pad joining it to the promenade, kept free of lawn grass */ const fx = -nx, fz = -nz, cx = kind === 'show' ? x : x + fx * 2.2, cz = kind === 'show' ? z : z + fz * 2.2, w = kind === 'show' ? 10 : kind === 'post' ? 2 : 9, d = kind === 'show' ? 10 : kind === 'post' ? 2 : 10;
       if (kind !== 'post') { const g = kind === 'show' ? new THREE.CircleGeometry(5.2, 32) : new THREE.PlaneGeometry(w, d); g.rotateX(-Math.PI / 2); const uv = g.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, uv.getX(k) * w / 4, uv.getY(k) * d / 4); b.add(g, M.paving, mtx(cx, 0.045, cz, ry)); }
       grid.mark(cx, cz, Math.max(w, d) / 2, 2); if (kind !== 'post') pads.push([cx, cz, ry, w, d]); }
-    if (kind === 'kiosk') kiosk(x, z, ry, area); else if (kind === 'toilets') toilets(x, z, ry); else if (kind === 'cart' || kind === 'balloons') cart(x, z, ry, area, kind === 'balloons'); else if (kind === 'post') fingerpost(x, z); else shows.push([x, z]);
-    if (kind !== 'show') grid.mark(x, z, rad, 4);
+    let label = ''; if (kind === 'kiosk') label = kiosk(x, z, ry, area); else if (kind === 'toilets') toilets(x, z, ry); else if (kind === 'cart' || kind === 'balloons') cart(x, z, ry, area, kind === 'balloons'); else if (kind === 'post') fingerpost(x, z); else shows.push([x, z]);
+    places.push([kind, x, z, ry, label]); if (kind !== 'show') grid.mark(x, z, rad, 4);
     placed.push([kind, Math.round(x), Math.round(z), +ry.toFixed(2)]);
   }
   b.build(park); 
   for (const [cx, cz, ry, w, d] of pads) { const c = Math.cos(ry), s = Math.sin(ry); for (let lx = 1 - w / 2; lx <= w / 2 - 1; lx += 1) for (let lz = 1 - d / 2; lz <= d / 2 - 1; lz += 1) grid.mark(cx + lx * c + lz * s, cz - lx * s + lz * c, 0, 2); }   /* right into the corners, so no grass grows through the paving */
-  return { queues, shows, vendors };
+  return { places, shows, vendors };
 }
 
 /* street performers: a juggler's clubs wheeling between their hands, drawn as an instanced ring of small clubs */

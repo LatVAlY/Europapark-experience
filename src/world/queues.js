@@ -40,6 +40,7 @@ export function waitFor(def, r) {
 }
 
 export function buildEntrances(scene, all, grid) {
+  /* the guests in the queues are real: minds.js sends them here and they move up as the trains leave */
   _grid = grid;
   const r = rng(77); const out = [];
   const rail = col(0x9aa4ae, 0.35, 0.8), postM = col(0x5a646e, 0.4, 0.8), stone = col(0xcfc5b4, 0.9);
@@ -58,6 +59,7 @@ export function buildEntrances(scene, all, grid) {
     // wait-time board beside the gate
     const wait = waitFor(ride.def, r); ride.wait = wait;
     const board = textPlane(`${wait} min`, 1.6, 0.8, { bg: '#0d1a2e', border: '#3ad0ff', color: '#ffd23f', size: 150 }); board.position.set(3.6, 2.2, 0.2); board.userData.keep = true; grp.add(board);
+    ride.setWait = (min) => { if (min === ride.wait) return; ride.wait = min; const old = board.material.map; board.material.map = textPlane(`${min} min`, 1.6, 0.8, { bg: '#0d1a2e', border: '#3ad0ff', color: '#ffd23f', size: 150 }).material.map; old.dispose(); };
     const bp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2, 6), postM); bp.position.set(3.6, 0.9, 0.15);
     const lab = textPlane('Wartezeit · Wait', 1.6, 0.3, { bg: '#0d1a2e', border: '#0d1a2e', color: '#cfe6ff', size: 60 }); lab.position.set(3.6, 2.78, 0.2); lab.userData.keep = true; grp.add(lab); grp.add(bp);
     // the gate faces an enclosed show building: give that wall a real-looking doorway and pave up to it
@@ -86,7 +88,9 @@ export function buildEntrances(scene, all, grid) {
     if (best) { slab(p.x - d.x * 1.5, p.z - d.z * 1.5, best[0], best[1], 4.5, scene); for (let k = 0; k <= 1; k += 0.05) grid.pave(p.x + (best[0] - p.x) * k, p.z + (best[1] - p.z) * k, 2.2); }
     else slab(p.x - d.x * 1.5, p.z - d.z * 1.5, p.x + d.x * 6, p.z + d.z * 6, 4.5, scene);
     // switchback queue on the clear side: lanes run parallel to d, between the gate and the walkway
-    const lanes = 3 + Math.min(2, Math.floor(wait / 20)), laneW = 1.2, len = 9;
+    const lanes = wait >= 40 ? 5 : 3, laneW = 1.2, len = 9;   /* an odd number, so the way in is at the open end */
+    const W = (lx, lz) => ({ x: p.x + lx * Math.cos(yaw) + lz * Math.sin(yaw), z: p.z - lx * Math.sin(yaw) + lz * Math.cos(yaw) });
+    const plat = ride.door ? { x: ride.door.position.x + d.x * 0.6, z: ride.door.position.z + d.z * 0.6 } : W(0, -3.4); ride.queue = { pts: Array.from({ length: 9 }, (_, k) => W(1.2, 1.2 + k * 0.85)), gate: W(0, 0.8), platform: plat, front: W(1.2, 9.6), out: yaw };
     let side = 0;
     for (const sg of [1, -1]) {
       let ok = true; for (let a = 0; a <= len && ok; a += 2) for (let b = 0; b <= lanes * laneW && ok; b += 1.2) { const q = p.clone().addScaledVector(d, a + 1).addScaledVector(t, sg * (3.2 + b)); const gv = grid.get(q.x, q.z); if (gv === 3 || gv === 4) ok = false; }
@@ -98,16 +102,11 @@ export function buildEntrances(scene, all, grid) {
       for (let i = 0; i <= lanes; i++) {
         const x = x0 - side * i * laneW;
         // alternate openings at each end make the zig-zag
-        const z0 = i === 0 || i === lanes ? 0.5 : i % 2 ? 1.7 : 0.5, z1 = i === 0 || i === lanes ? len + 0.5 : i % 2 ? len + 0.5 : len - 0.7;
+        const z0 = i === 0 || i === lanes ? 0.5 : i % 2 ? 0.5 : 1.7, z1 = i === 0 || i === lanes ? len + 0.5 : i % 2 ? len - 0.7 : len + 0.5;
         for (const h of [0.95, 0.5]) { const rl = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, z1 - z0, 5), rail); rl.rotation.x = Math.PI / 2; rl.position.set(x, h, (z0 + z1) / 2); grp.add(rl); }
         for (let z = z0; z <= z1 + 0.01; z += 1.6) { const po = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.0, 6), postM); po.position.set(x, 0.5, z); grp.add(po); }
       }
-      // guests waiting, more for longer queues
-      const n = Math.min(lanes * 7, Math.round(wait / 2.5));
-      for (let k = 0; k < n; k++) {
-        const lane = Math.floor(r() * lanes), z = 1.2 + r() * (len - 1.6);
-        const gu = guest(r, r() < 0.2); gu.position.set(x0 - side * (lane + 0.5) * laneW + (r() - 0.5) * 0.3, 0, z); gu.rotation.y = (lane % 2 ? 0 : Math.PI) + (r() - 0.5) * 0.8; grp.add(gu);
-      }
+      { const pts = []; for (let i = 0; i < lanes; i++) for (let k = 0; k <= 9; k++) { const z = 1.0 + k * 0.92; pts.push(W(x0 - side * (i + 0.5) * laneW, i % 2 ? 1.0 + 9 * 0.92 - k * 0.92 : z)); } ride.queue.pts = pts; ride.queue.front = W(x0 - side * (lanes - 0.5) * laneW, len + 1.7); }
       // mark the queue so the crowd and the player walk around it
       for (let a = 0; a <= len; a += 1.5) for (let b = 0; b <= lanes * laneW; b += 1) { const q = p.clone().addScaledVector(d, a + 0.5).addScaledVector(t, side * (3.2 + b)); grid.mark(q.x, q.z, 0, 4); }
     }

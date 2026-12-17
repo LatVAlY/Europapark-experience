@@ -1,3 +1,4 @@
+import { Street } from './contact.js';
 import { mergeVertices, mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // The park: ground and hills, the lake, promenades, themed areas, trees, lamps and the crowd.
 import * as THREE from 'three';
@@ -20,7 +21,7 @@ export class Grid {
   free(x, z, r) { for (let dz = -r; dz <= r; dz += this.cell) for (let dx = -r; dx <= r; dx += this.cell) { if (dx * dx + dz * dz > r * r) continue; if (this.get(x + dx, z + dz)) return false; } return true; }
 }
 export const grid = new Grid();
-export const WX = { rain: 0, px: 1e9, pz: 0, cx: 0, cz: 0 }; // set by the weather each frame; the crowd opens umbrellas and hurries in rain
+export const WX = { rain: 0, px: 1e9, pz: 0, cx: 0, cz: 0, cam: { x: 0, z: 0 } }; // set by the weather each frame; the crowd opens umbrellas and hurries in rain
 
 export function inPark(x, z) { const nx = (x - 40) / 620, nz = (z + 20) / 530; return nx * nx + nz * nz < 1; }
 export function lakeR(a) { return LAKE.r * (1 + 0.18 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5 + 2)); }
@@ -108,10 +109,46 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
       if (R < lakeR(a) - 1.2) { if (np < NP) { const sc = 0.6 + rr() * 0.8; m4.compose(new THREE.Vector3(x, -0.33, z), q4, new THREE.Vector3(sc, 1, sc)); pads.setMatrixAt(np, m4); pads.setColorAt(np++, c4.setHSL(0.24 + rr() * 0.05, 0.45, 0.2 + rr() * 0.08)); } }
       else if (nr < NR) { const sc = 0.7 + rr() * 0.6; m4.compose(new THREE.Vector3(x, -0.45, z), q4, new THREE.Vector3(sc, sc, sc)); reeds.setMatrixAt(nr, m4); reeds.setColorAt(nr++, c4.setHSL(0.17 + rr() * 0.07, 0.4 + rr() * 0.15, 0.2 + rr() * 0.12)); } }
     reeds.count = nr; pads.count = np; reeds.castShadow = true; for (const o of [reeds, pads]) { o.userData.keep = true; o.receiveShadow = true; park.add(o); } }
-  // fountain jets in the lake
-  const jetG = new THREE.ConeGeometry(0.7, 1, 10, 1, true); const jetM = new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.55, roughness: 0.2 });
-  const jets = []; for (let i = 0; i < 7; i++) { const j = new THREE.Mesh(jetG, jetM); const a = i / 7 * Math.PI * 2; j.position.set(LAKE.c[0] + Math.cos(a) * 22, 0, LAKE.c[1] + Math.sin(a) * 22); j.rotation.x = Math.PI; park.add(j); jets.push(j); }
-  tickers.push((dt, t) => jets.forEach((j, i) => { const h = 6 + Math.sin(t * 1.3 + i) * 3; j.scale.set(1, h, 1); j.position.y = h / 2; }));
+  // Lake spray. Each droplet keeps the nozzle velocity from its launch time.
+  const sprayCount = 7 * 1800, spraySeed = rng(8412);
+  const spray = new THREE.BufferGeometry(), seeds = new Float32Array(sprayCount * 3);
+  for (let i=0; i<seeds.length; i++) seeds[i] = spraySeed();
+  spray.setAttribute('position', new THREE.BufferAttribute(seeds,3));
+  spray.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 32);
+  const nozzleTime = {value:0};
+  const mist = new THREE.ShaderMaterial({
+    transparent:true, depthWrite:false, uniforms:{clock:nozzleTime, lightColor:FALL_L},
+    vertexShader:`
+      uniform float clock;
+      varying float strength;
+      void main(){
+        float id = mod(float(gl_VertexID),7.);
+        float angle = id * 6.283185 / 7.;
+        float age = mod(clock + position.x * 2.8, 2.8);
+        float speed = sqrt(19.62 * (6. + 3. * sin((clock-age)*1.3 + id)));
+        float spread = position.y * position.y;
+        float y = age * (speed * (1.-.19*spread) - 4.905*age);
+        vec2 lateral = vec2(cos(position.z*6.283185),sin(position.z*6.283185));
+        vec2 xz = vec2(cos(angle), sin(angle))*22. + lateral*(.05 + spread*age*1.35);
+        vec4 eye = modelViewMatrix * vec4(xz.x,y,xz.y,1.);
+        gl_Position = projectionMatrix * eye;
+        gl_PointSize = clamp(90. / max(1.,-eye.z),1.,12.);
+        strength = smoothstep(-.1,.12,y) * (.58-.29*spread);
+      }`,
+    fragmentShader:`
+      uniform vec3 lightColor;
+      varying float strength;
+      void main(){
+        float soft = 1.-smoothstep(.07,.5,length(gl_PointCoord-.5));
+        gl_FragColor = vec4(lightColor,soft*strength);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const jets = new THREE.Points(spray,mist);
+  jets.position.set(LAKE.c[0],0,LAKE.c[1]);
+  park.add(jets);
+  tickers.push((dt,t)=>{ nozzleTime.value=t; });
 
   // --- promenades
   KERB_MAT ??= (() => { const m = M.stone.clone(); m.color.setHex(0xb8b2a6); m.side = THREE.DoubleSide; return m; })();
@@ -146,7 +183,8 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     return { default: M.stone, bed: tint(0xcdc4b2), kerb: tint(0xa9a59d), greek: marble, italian: marble, portuguese: marble, spanish: sand, french: tint(0xe8e0cf), iceland: basalt, scandi: basalt, russian: tint(0xd8cdb8), croatian: sand, english: tint(0xc9c2b2) }; })();
   // --- plazas
   // flower beds: stone-edged planters around the inside of each plaza, kept off the paths that enter it, planted thick with blooms
-  { const rB = rng(808), beds = [];
+  const beds = [];
+  { const rB = rng(808);
     const nearPath = (x, z) => pathPts.some((pts) => pts.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 30));
     for (const a of AREAS) for (let k = 0; k < 8; k++) { const ang = k / 8 * Math.PI * 2 + 0.2, x = a.c[0] + Math.cos(ang) * 18.5, z = a.c[1] + Math.sin(ang) * 18.5; if (!nearPath(x, z)) beds.push([x, z]); }
     const edge = new THREE.InstancedMesh(new THREE.CylinderGeometry(1.7, 1.8, 0.5, 28, 1, true), FOUNTAIN_STONE.bed, beds.length), soil = new THREE.InstancedMesh(new THREE.CircleGeometry(1.65, 20).rotateX(-Math.PI / 2), col(0x3a2a1c, 1), beds.length);
@@ -176,6 +214,9 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   }
 
   for (const [x, z, r] of [[-310, 262, 5], [-250, 262, 5], [80, -118, 14], [-138, -92, 3], [345, -165, 8], [250, 95, 16], [110, 362, 13], [-385, 45, 4], [-140, 335, 3], [20, -500, 30], [-150, -265, 6], [-470, -40, 36], [-485, -150, 32], [398, 252, 13], [330, 268, 11], [-240, -15, 5], [-448, 308, 8], [-392, 262, 5], [226, 432, 8], [178, 442, 5]]) grid.mark(x, z, r, 4);
+  // The placement grid remains conservative for scenery. Walking uses exact footprints.
+  const street = new Street(), fixed = grid.a.slice();
+  const solid = (x,z) => fixed[grid.idx(x,z)] === 4;
   // --- themed buildings per area
   for (const a of AREAS) {
     const b = new Batcher(); const ar = rng(a.c[0] * 31 + a.c[1] * 7 + 5); let placed = 0;
@@ -186,7 +227,10 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
       const rad = Math.hypot(w, d) / 2 + 1.5;
       if (!grid.free(x, z, rad) || !inPark(x, z)) continue;
       const face = Math.atan2(a.c[0] - x, a.c[1] - z); // front (+z local) toward the plaza
-      building(b, a.style, x, z, face, ar, { w: a.style === 'dutch' ? 6 + ar() * 2 : w, d, floors });
+      const width = a.style === 'dutch' ? 6 + ar() * 2 : w;
+      const stories = a.style === 'french' ? Math.max(floors,2) : floors;
+      building(b, a.style, x, z, face, ar, { w: width, d, floors:stories });
+      street.add(x,z,stories*3.2+2,.28,width,d,face);
       grid.mark(x, z, rad - 1, 4); placed++;
     }
     b.build(park);
@@ -204,6 +248,8 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
       return g; };
     const baluster = (y0, k) => [[0.9, 0], [0.9, 0.22], [0.72, 0.3], [0.5, 0.5], [0.42, 0.85], [0.5, 1.25], [0.62, 1.6], [0.6, 1.9], [0.38, 2.2], [0.32, 2.45], [0.48, 2.55], [0.52, 2.7], [0, 2.72]].map(([r, y]) => [r * k, y0 + y * k]);
     const tazza = (y0, R) => [[0.001, y0], [R * 0.2, y0], [R * 0.42, y0 + R * 0.06], [R * 0.75, y0 + R * 0.2], [R * 0.97, y0 + R * 0.34], [R * 1.05, y0 + R * 0.36], [R * 1.07, y0 + R * 0.42], [R * 1.03, y0 + R * 0.46], [R * 0.95, y0 + R * 0.45], [R * 0.6, y0 + R * 0.3], [0.001, y0 + R * 0.24]];
+    street.add(...a.c, .9, 5.66);
+    street.add(...a.c, 4, 2.2);
     FOUNTAINS.push([a.c[0], a.c[1]]);
     const add = (g, m = fStone) => { const o = new THREE.Mesh(g, m); o.position.set(a.c[0], 0, a.c[1]); o.castShadow = o.receiveShadow = true; park.add(o); return o; };
     add(lathe([[5.6, 0], [5.6, 0.12], [5.42, 0.18], [5.4, 0.58], [5.58, 0.64], [5.66, 0.74], [5.6, 0.84], [5.3, 0.86], [5.18, 0.8], [5.16, 0.3], [0.001, 0.3]], 64));
@@ -228,6 +274,8 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   buildArrival(park, { tickers, stone: FOUNTAIN_STONE.bed, fallMat: FALL_MAT, fountains: FOUNTAINS });
   for (const [x0, x1] of [[-66, -44], [-42, -20], [-10, -5], [5, 10], [20, 42], [44, 66]]) for (let x = x0; x <= x1; x += 2) for (let z = 446; z <= 458; z += 2) grid.mark(x, z, 0, 4);   /* entrance buildings are solid */
 
+  for(const [x,z] of beds) street.add(x,z,.58,1.72);
+  for (const [a,b] of [[-66,-44],[-42,-20],[-10,-5],[5,10],[20,42],[44,66]]) street.add((a+b)/2,452,9,0,b-a,12);
   // --- trees
   const trees = { decid: [], conifer: [] };
   for (let k = 0; k < (quality === 'low' ? 3500 : 7000); k++) {
@@ -238,7 +286,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
     if (inside && [[5, 0], [-5, 0], [0, 5], [0, -5], [3.5, 3.5], [-3.5, -3.5], [3.5, -3.5], [-3.5, 3.5]].some(([dx, dz]) => grid.get(x + dx, z + dz) === 1)) continue; // canopies clear of ride tracks
     if (inArrival(x, z) || (!inside && Math.hypot(x - ENTRANCE[0], z - ENTRANCE[1] - 60) < 80)) continue; /* keep the car park and forecourt clear */
     (r() < (inside ? 0.3 : 0.55) ? trees.conifer : trees.decid).push([x, z, 0.7 + r() * 0.7, r()]);
-    if (inside) grid.mark(x, z, 0, 4); // trunks are solid: you walk around trees, not through them
+    if (inside) { street.add(x,z,6,.26); grid.mark(x, z, 0, 4); } // trunks are solid: you walk around trees, not through them
   }
   trees.decid.push(...arrivalTrees());
   instTrees(park, trees, tickers);
@@ -258,6 +306,9 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   const q4b = new THREE.Quaternion(), Yb = new THREE.Vector3(0, 1, 0), Pb = new THREE.Vector3(), S1 = new THREE.Vector3(1, 1, 1); let nBin = 0;
   const mm = new THREE.Matrix4();
   lampPos.forEach(([x, z, dx = 1, dz = 0], i) => { obstacle(x, z, 0.45); obstacle(x + dx * 2.2, z + dz * 2.2, 1.15); if (i % 2 === 0) obstacle(x - dx * 1.1, z - dz * 1.1, 0.6); mm.makeTranslation(x, 2.25, z); lm.setMatrixAt(i, mm); mm.makeTranslation(x, 4.6, z); globeM.setMatrixAt(i, mm); const tx = lampPos[i][2] ?? 1, tz = lampPos[i][3] ?? 0; q4b.setFromAxisAngle(Yb, Math.atan2(tz, -tx));   /* face the path */
+    street.add(x,z,5.2,.18);
+    street.add(x+tx*2.2,z+tz*2.2,1,.05,1.8,.62,Math.atan2(tz,-tx));
+    if(i%2===0) street.add(x-tx*1.1,z-tz*1.1,.94,.3);
     mm.compose(Pb.set(x + tx * 2.2, 0, z + tz * 2.2), q4b, S1); benchM.setMatrixAt(i, mm); benchF.setMatrixAt(i, mm);
     if (i % 2 === 0) { mm.makeTranslation(x - tx * 1.1, 0, z - tz * 1.1); binM.setMatrixAt(nBin++, mm); } }); binM.count = nBin; benchF.castShadow = binM.castShadow = true; park.add(benchF, binM);
   lm.castShadow = true; park.add(lm, globeM, benchM);
@@ -267,13 +318,11 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   const amen = buildAmenities(park, { pathPts, grid, inPark, inLake, tickers });   /* kiosks, toilets, carts, fingerposts, performer pitches */
   for (const w of ARRIVAL_WALKS) pathPts.push(new THREE.CatmullRomCurve3(w.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal').getSpacedPoints(130));   /* guests walking in from the car park */
   const crowd = makeCrowd(park, pathPts, quality === 'low' ? 450 : quality === 'medium' ? 900 : 1600, quality);
-  { /* some guests stand in the kiosk queues; others gather in a ring round each street performer */
-    const ag = crowd.agents; let k = ag.length - 1; const park1 = AREAS[0];
-    const stand = (a, x, z, hd) => { a.plaza = park1; a.x = a.tx = x; a.z = a.tz = z; a.pause = 1e9; a.hd = hd; a.balloon = false; a.umb = false; };
-    for (const [x, z, hd] of amen.queues) { if (k < 0) break; stand(ag[k--], x, z, hd); }
-    for (const [x, z, hd, apron] of amen.vendors) { if (k < 0) break; const a = ag[k--]; stand(a, x, z, hd); a.s = 0.95 + r() * 0.1; a.low = 0; a.cSh = a.cArm = apron; a.cPa = [0.04, 0.04, 0.05]; }   /* someone behind every hatch and cart */
-    amen.shows.forEach((sp) => { const [x, z] = sp, hd = r() * 6.28; sp[2] = hd; const perf = ag[k--]; if (!perf) return; stand(perf, x, z, hd); perf.perf = true; perf.cSh = perf.cArm = [0.75, 0.08, 0.1]; perf.cPa = [0.08, 0.08, 0.1]; perf.s = 0.98;
-      for (let j = 0; j < 8 && k >= 0; j++) { const a2 = hd + (j - 3.5) * 0.42, rr = 3.1 + r() * 0.6; stand(ag[k--], x + Math.sin(a2) * rr, z + Math.cos(a2) * rr, a2 + Math.PI); } });
+  { /* the people who work here: someone behind every hatch and cart, and the street performers */
+    const ag = crowd.agents; let k = ag.length - 1;
+    const stand = (a, x, z, hd) => { a.staff = true; a.plaza = AREAS[0]; a.x = a.tx = x; a.z = a.tz = z; a.pause = 1e9; a.hd = hd; a.balloon = false; a.umb = false; a.s = 0.95 + r() * 0.1; };
+    for (const [x, z, hd, apron] of amen.vendors) { const a = ag[k--]; stand(a, x, z, hd); a.low = 0; a.cSh = a.cArm = apron; a.cPa = [0.04, 0.04, 0.05]; }
+    amen.shows.forEach((sp) => { const [x, z] = sp, hd = r() * 6.28; sp[2] = hd; const perf = ag[k--]; stand(perf, x, z, hd); perf.perf = true; perf.cSh = perf.cArm = [0.75, 0.08, 0.1]; perf.cPa = [0.08, 0.08, 0.1]; perf.s = 0.98; });
     buildPerformers(park, amen.shows, tickers); }
   tickers.push((dt, t) => crowd.update(dt, t));
 
@@ -282,9 +331,9 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
   for (let i = 0; i < 160; i++) { const a = vr() * Math.PI * 2, d = 820 + vr() * 500; const x = 40 + Math.cos(a) * d, z = Math.sin(a) * d * 0.9; building(vb, 'german', x, z, vr() * 6, vr, { w: 8 + vr() * 6, d: 8 + vr() * 4, floors: 1 + Math.floor(vr() * 2) }); }
   vb.build(park, { cast: false });
 
-  lake.userData.keep = true; jets.forEach((j) => { j.userData.keep = true; });
+  lake.userData.keep = true; jets.userData.keep = true;
   bake(park, { vertexColorKey: VC_MAT });
-  return { group: park, crowd, tick: (dt, t) => tickers.forEach((f) => f(dt, t)), lake, lakeFx, lampPos, groundMat };
+  return { street, solid, group: park, crowd, pathPts, amen, tick: (dt, t) => tickers.forEach((f) => f(dt, t)), lake, lakeFx, lampPos, groundMat };
 }
 
 // light shining through leaves: looking toward the sun, foliage glows with its own colour (set from main.js per time of day)
@@ -360,7 +409,7 @@ function leafClumps(mat, freq) {
   };
   const key = mat.customProgramCacheKey?.bind(mat); mat.customProgramCacheKey = () => (key ? key() : '') + '|lc' + freq; mat.needsUpdate = true;
 }
-function instTrees(parent, trees, tickers) {
+export function instTrees(parent, trees, tickers) {
   const r0 = rng(5);
   // trunk with a flared root collar, tapering up and forking into three limbs that reach into the crown
   const trunkG = (() => { const parts = [];
@@ -545,7 +594,7 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
   for (const im of [torso, head, hair, legL, legR, armL, armR, shinL, shinR, foreL, foreR, hairLong, hairBun, skirt, balloon, string]) im.frustumCulled = false;
   parent.add(torso, head, hair, legL, legR, armL, armR, shinL, shinR, foreL, foreR, hairLong, hairBun, skirt, balloon, string);
   const m = new THREE.Matrix4(), base = new THREE.Matrix4(), loc = new THREE.Matrix4(), rot = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), sc = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
-  const HM = new THREE.Matrix4(), JT = new THREE.Matrix4();
+  const HP = new THREE.Vector3(), HM = new THREE.Matrix4(), JT = new THREE.Matrix4();
   const limb = (im, i, x, y, ang) => { loc.makeTranslation(x, y, 0); rot.makeRotationX(ang); m.multiplyMatrices(base, loc).multiply(rot); im.setMatrixAt(i, m); };
   const was = new Map();   /* who was where on the last step, by 2 m cell */
   /* keep a guest outside a round obstacle and let them slide round it, on the side nearer to where they are going */
@@ -556,54 +605,74 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
     if (a.plaza) { a.x = pos.x; a.z = pos.z; } };
   return {
     agents: ag, people: null,
-    /* scanned bodies for the guests near the camera; there are no scanned children, so the small ones grow up */
-    usePeople(p) { this.people = p; for (const a of ag) { a.balloon = false; if (a.s < 0.85) { a.s = 0.95; a.v = Math.min(a.v, 1.5); } } },
+    /* detailed bodies for the guests near the camera */
+    usePeople(p) { this.people = p; }, minds: null,
     update(dt, t) {
-      const ppl = this.people; ppl?.begin();
-      was.clear(); for (const a of ag) if (a.px !== undefined) { const k = (Math.floor(a.px / 2) + 2048) * 4096 + Math.floor(a.pz / 2) + 2048, l = was.get(k); if (l) l.push(a); else was.set(k, [a]); }
+      const ppl = this.people; this.minds?.update(dt); ppl?.begin();
+      was.clear(); for (const a of ag) if (a.px !== undefined && !a.hide) { const k = (Math.floor(a.px / 2) + 2048) * 4096 + Math.floor(a.pz / 2) + 2048, l = was.get(k); if (l) l.push(a); else was.set(k, [a]); }
       const wet = WX.rain > 0.25 ? 1 : 0;
-      let i = 0, fi = 0;
+      let i = 0, fi = 0, bi = 0;
       for (let ai = 0; ai < N; ai++) {
         const a = ag[ai]; let dx, dz;
-        if (a.plaza) { // stroll between random spots around the plaza, stopping now and then
+        if (a.hide) continue;
+        const talk = a.g?.talk, fix = talk || a.q || a.spot || a.pause >= 1e8, hurry = 1 + wet * 0.35, fast = a.far ? 6 : 1; if (a.cheer > 0) a.cheer -= dt;   /* far out of sight people get on with it, so the day keeps pace */
+        /* walk straight to a place and face the way it asks */
+        const goTo = (x, z, h, v) => { const ex = x - (a.px ?? x), ez = z - (a.pz ?? z), e = Math.hypot(ex, ez), st = e > 1e-4 ? Math.min(e, v * dt) / e : 0; if (a.px === undefined) pos.set(x, 0, z); else pos.set(a.px + ex * st, 0, a.pz + ez * st); const go = e > 0.12; a.pause = go ? 0 : 0.01; a.hd = go ? Math.atan2(ex, ez) : h; a.dir = 1; dx = Math.sin(a.hd); dz = Math.cos(a.hd); return !go; };
+        if (talk && a.px !== undefined) goTo(a.px, a.pz, Math.atan2(talk.x - a.px, talk.z - a.pz), 1);
+        else if (a.q) { // in a queue: along the lanes to one's place, moving up as it clears
+          const P = a.q.pts, top = P.length - 1; a.qp = Math.max(a.qi, a.qp - a.v * 0.75 * fast * dt / a.q.sp); const f = Math.min(top, a.qp), k = Math.min(top - 1, Math.floor(f)), p0 = P[k], p1 = P[k + 1], u = f - k, o = Math.max(0, a.qp - top) * 0.8, lx = p1.x - p0.x, lz = p1.z - p0.z, ll = Math.hypot(lx, lz) || 1;
+          goTo(p0.x + lx * u + lx / ll * o, p0.z + lz * u + lz / ll * o, a.qface ?? Math.atan2(-lx, -lz) + Math.sin(a.ph * 7) * 0.5, a.v * 1.3 * fast); }
+        else if (a.spot) { const s = a.spot, v = s.via && a.via !== s ? s.via : s; if (goTo(v.x, v.z, s.h + (a.dance ? Math.sin(t * 1.1) * 0.5 : 0), a.v * fast) && v !== s) a.via = s; a.down = v === s && a.pause > 0 ? a.pose : null; }
+        else if (a.with) { // companions keep to the leader's side, hurrying a little to catch up
+          const o = a.with; if (o.px === undefined) continue; const hd = o.mh ?? o.hd, hs = Math.sin(hd), hc = Math.cos(hd), X = (l) => o.px + hc * l - hs * a.fb, Z = (l) => o.pz - hs * l - hc * a.fb;
+          if (a.solo2 && a.px !== undefined && Math.hypot(X(-a.fl) - a.px, Z(-a.fl) - a.pz) + 0.4 < Math.hypot(X(a.fl) - a.px, Z(a.fl) - a.pz)) a.fl = -a.fl;
+          a.tx = X(a.fl); a.tz = Z(a.fl); const ex = a.tx - (a.px ?? a.tx), ez = a.tz - (a.pz ?? a.tz), e = Math.hypot(ex, ez); a.go = e > (a.go ? 0.08 : 0.4);
+          if (a.px === undefined) pos.set(a.tx, 0, a.tz); else { const st = a.go ? Math.min(e, Math.min(2.2, (o.mv || 0) + e * 1.6) * fast * dt) / (e || 1) : 0; pos.set(a.px + ex * st, 0, a.pz + ez * st); }
+          a.pause = a.go ? 0 : 0.01; a.hd = a.go ? Math.atan2(ex, ez) : hd - Math.sign(a.fl) * 0.5; dx = Math.sin(a.hd); dz = Math.cos(a.hd); a.dir = 1;
+        } else if (a.leg) { // on the way somewhere, along the promenades leg by leg
+          let L = a.leg; if (a.pause > 0) a.pause -= dt * (1 + wet * 3); else if ((a.lag ?? 0) < 15) { /* the way leads through fountains and flower beds; they go round and meet it on the far side */
+            a.stuck = a.lag > 3 ? (a.stuck || 0) + dt : 0; if (a.stuck > 25) { a.ghost = 5; a.stuck = 0; } a.t += L.dir * a.v * hurry * fast * dt / L.sp; if (r() < 0.0002) a.pause = 2 + r() * 4; }
+          while (L && (a.t - L.end) * L.dir >= 0) { L = a.legs.shift(); a.leg = L ?? null; if (L) a.t = L.i; else a.there = true; }
+          if (!L) { pos.set(a.px, 0, a.pz); dx = Math.sin(a.hd); dz = Math.cos(a.hd); a.dir = 1; }
+          else { const P = L.pts, k = Math.max(0, Math.min(P.length - 2, Math.floor(a.t))), f = a.t - k, p0 = P[k], p1 = P[k + 1]; dx = p1.x - p0.x; dz = p1.z - p0.z; const l = Math.hypot(dx, dz) || 1, off = a.off * L.w * L.dir; a.dir = L.dir;
+            pos.set(p0.x + dx * f - dz / l * off, 0, p0.z + dz * f + dx / l * off); a.tx = pos.x; a.tz = pos.z; a.lag = 0;
+            /* that is where they want to be; they get there on foot, never faster than a brisk walk */
+            if (a.px !== undefined) { const ex = pos.x - a.px, ez = pos.z - a.pz, e = Math.hypot(ex, ez), most = a.v * hurry * 1.4 * fast * dt; a.lag = e; if (e > most) { pos.x = a.px + ex / e * most; pos.z = a.pz + ez / e * most; } } }
+        } else if (a.plaza) { // stroll between random spots around the plaza, stopping now and then
           const ex = a.tx - a.x, ez = a.tz - a.z, el = Math.hypot(ex, ez);
           if (a.pause > 0) a.pause -= dt;
           else if (el < 0.5) { const ang = r() * Math.PI * 2, rad = 6 + r() * 24; a.tx = a.plaza.c[0] + Math.cos(ang) * rad; a.tz = a.plaza.c[1] + Math.sin(ang) * rad; if (r() < 0.4) a.pause = 2 + r() * 8; }
           else { a.x += ex / el * a.v * 0.8 * dt; a.z += ez / el * a.v * 0.8 * dt; a.hd = Math.atan2(ex, ez); }
           pos.set(a.x, 0, a.z); dx = Math.sin(a.hd); dz = Math.cos(a.hd); a.dir = 1;
-        } else {
-          const pts = pathPts[a.p];
-          if (a.pause > 0) a.pause -= dt * (1 + wet * 3); else { a.t += a.dir * a.v * (1 + wet * 0.35) * dt / 2; if (r() < 0.0005) a.pause = 2 + r() * 6; }
-          if (a.t >= pts.length - 1) { a.t = pts.length - 1.001; a.dir = -1; } if (a.t < 0) { a.t = 0; a.dir = 1; }
-          const k = Math.floor(a.t), f = a.t - k; const p0 = pts[k], p1 = pts[Math.min(pts.length - 1, k + 1)];
-          dx = p1.x - p0.x; dz = p1.z - p0.z; const l = Math.hypot(dx, dz) || 1;
-          const off = a.off * a.dir;
-          pos.set(p0.x + dx * f - dz / l * off, 0, p0.z + dz * f + dx / l * off); a.tx = pos.x; a.tz = pos.z;
-          /* that is where they want to be; they get there on foot, never faster than a brisk walk */
-          if (a.px !== undefined) { const ex = pos.x - a.px, ez = pos.z - a.pz, e = Math.hypot(ex, ez), most = a.v * (1 + wet * 0.35) * 1.4 * dt; if (e > most) { pos.x = a.px + ex / e * most; pos.z = a.pz + ez / e * most; } }
-        }
-        for (const [fx, fz] of FOUNTAINS) { const ex = pos.x - fx, ez = pos.z - fz, e2 = ex * ex + ez * ez; /* step around a fountain basin rather than through it */
+        } else { if (a.px === undefined) continue; pos.set(a.px, 0, a.pz); dx = Math.sin(a.hd); dz = Math.cos(a.hd); a.dir = 1; a.pause = 0.01; }
+        if (!a.spot) a.down = null;
+        if (a.ghost > 0) a.ghost -= dt;   /* hemmed in for a long time: squeeze through */
+        if (!fix && !(a.ghost > 0)) for (const [fx, fz] of FOUNTAINS) { const ex = pos.x - fx, ez = pos.z - fz, e2 = ex * ex + ez * ez; /* step around a fountain basin rather than through it */
           if (e2 < 6.4 * 6.4) skirt2(a, fx, fz, 6.4, ex, ez, Math.sqrt(e2) || 1, dt); }
-        { const near = OBST.get(ocell(pos.x, pos.z)); if (near && a.pause < 1e8) for (const [ox, oz, or] of near) { const ex = pos.x - ox, ez = pos.z - oz, e2 = ex * ex + ez * ez; if (e2 < or * or) skirt2(a, ox, oz, or, ex, ez, Math.sqrt(e2) || 1, dt); } }
-        if (WX.eye && a.pause < 1e8) { const ex = pos.x - WX.eye[0], ez = pos.z - WX.eye[2], e2 = ex * ex + ez * ez; if (e2 < 2.6 * 2.6) skirt2(a, WX.eye[0], WX.eye[2], 2.6, ex, ez, Math.sqrt(e2) || 1, dt); }   /* nobody walks into the film camera */
-        if (a.pause < 1e8) { /* and nobody walks through anybody: close neighbours (where they stood a moment ago) ease apart */
+        { const near = OBST.get(ocell(pos.x, pos.z)); if (near && !fix && !(a.ghost > 0)) for (const [ox, oz, or] of near) { const ex = pos.x - ox, ez = pos.z - oz, e2 = ex * ex + ez * ez; if (e2 < or * or) skirt2(a, ox, oz, or, ex, ez, Math.sqrt(e2) || 1, dt); } }
+        if (WX.eye && !fix) { const ex = pos.x - WX.eye[0], ez = pos.z - WX.eye[2], e2 = ex * ex + ez * ez; if (e2 < 2.6 * 2.6) skirt2(a, WX.eye[0], WX.eye[2], 2.6, ex, ez, Math.sqrt(e2) || 1, dt); }   /* nobody walks into the film camera */
+        if (!fix) { /* and nobody walks through anybody: close neighbours (where they stood a moment ago) ease apart */
           let fx = 0, fz = 0; const cx = Math.floor(pos.x / 2), cz = Math.floor(pos.z / 2);
-          for (let i2 = -1; i2 <= 1; i2++) for (let j2 = -1; j2 <= 1; j2++) { const l = was.get((cx + i2 + 2048) * 4096 + cz + j2 + 2048); if (l) for (const o of l) { if (o === a) continue; const ex = pos.x - o.px, ez = pos.z - o.pz, e = Math.hypot(ex, ez); if (e < 0.85 && e > 1e-4) { const f = (0.85 - e) / 0.85; fx += ex / e * f; fz += ez / e * f; } } }
+          for (let i2 = -1; i2 <= 1; i2++) for (let j2 = -1; j2 <= 1; j2++) { const l = was.get((cx + i2 + 2048) * 4096 + cz + j2 + 2048); if (l) for (const o of l) { if (o === a || (o.g && o.g === a.g)) continue; const ex = pos.x - o.px, ez = pos.z - o.pz, e = Math.hypot(ex, ez); if (e < 0.85 && e > 1e-4) { const f = (0.85 - e) / 0.85; fx += ex / e * f; fz += ez / e * f; } } }
           const k = Math.min(1, dt * 5); a.ox = (a.ox || 0) * (1 - dt * 0.4) + fx * k * 0.6; a.oz = (a.oz || 0) * (1 - dt * 0.4) + fz * k * 0.6; const ol = Math.hypot(a.ox, a.oz); if (ol > 1.4) { a.ox *= 1.4 / ol; a.oz *= 1.4 / ol; }
           if (a.plaza) { a.x += a.ox; a.z += a.oz; pos.x = a.x; pos.z = a.z; a.ox = a.oz = 0; } else { pos.x += a.ox * Math.min(1, dt * 3); pos.z += a.oz * Math.min(1, dt * 3); } }
+        if (a.px !== undefined && a.pause < 1e8) { /* whatever pushed them, nobody goes faster than a jog */ const ex = pos.x - a.px, ez = pos.z - a.pz, e = Math.hypot(ex, ez), most = 2.6 * fast * dt; if (e > most) { pos.x = a.px + ex / e * most; pos.z = a.pz + ez / e * most; if (a.plaza) { a.x = pos.x; a.z = pos.z; } } }
         { /* how they really moved, for the stride and the way they face */ const mx = pos.x - (a.px ?? pos.x), mz = pos.z - (a.pz ?? pos.z), mv = Math.hypot(mx, mz) / Math.max(dt, 1e-5); a.mv = (a.mv ?? a.v) + (mv - (a.mv ?? a.v)) * Math.min(1, dt * 8); if (mv > 0.35) a.mh = Math.atan2(mx, mz); }
-        a.px = pos.x; a.pz = pos.z;
+        a.px = pos.x; a.pz = pos.z; a.far = (pos.x - WX.cx) ** 2 + (pos.z - WX.cz) ** 2 > (a.g?.story ? 14400 : 270400) && !WX.eye;
         { const ex = pos.x - WX.px, ez = pos.z - WX.pz, e2 = ex * ex + ez * ez; // guests give the player room: they lean out of the way as you pass
           const want = e2 < 2.6 && e2 > 1e-4 ? 1 : 0; a.av = (a.av || 0) + (want - (a.av || 0)) * Math.min(1, dt * 6);
           if (a.av > 0.01 && e2 > 1e-4) { const el2 = Math.sqrt(e2), push = Math.max(0, 1.6 - el2) * a.av; pos.x += ex / el2 * push; pos.z += ez / el2 * push; } }
         const walking = a.pause <= 0; const ph = t * 6.5 * a.v * a.fr + a.ph; const sw = walking ? Math.sin(ph) * a.amp : 0, cph = Math.cos(ph);
         const bob = walking ? Math.abs(Math.cos(ph)) * 0.045 : 0;
         q.setFromAxisAngle(up, Math.atan2(dx * a.dir, dz * a.dir)); sc.set(a.s * a.bw, a.s, a.s * (0.5 + a.bw * 0.5));   /* slim to broad builds */
-        pos.y = bob; base.compose(pos, q, sc);
+        const low = a.down === 'sit' ? Math.max(0, 0.9 * a.s - 0.5) : a.down === 'kneel' ? 0.42 * a.s : 0, yay = a.cheer > 0 ? Math.sin(t * 9 + a.ph) * 0.25 - 2.6 : 0; pos.y = bob - low; base.compose(pos, q, sc);
         { const cx = pos.x - WX.cx, cz = pos.z - WX.cz, d2 = cx * cx + cz * cz;
-          if (ppl && !a.perf) { ppl.live(a, ai, dt, a.pause < 1e8 && a.mv > 0.3 ? a.mv : 0, a.pause < 1e8 && a.mv > 0.3 && a.mh !== undefined ? a.mh : Math.atan2(dx * a.dir, dz * a.dir)); if (!(wet && a.umb) && ppl.draw(a, pos.x, pos.z, d2)) continue; }
+          if (ppl && !a.perf) { ppl.live(a, ai, dt, a.pause < 1e8 && a.mv > 0.3 ? a.mv : 0, a.pause < 1e8 && a.mv > 0.3 && a.mh !== undefined ? a.mh : Math.atan2(dx * a.dir, dz * a.dir)); if (!(wet && a.umb) && ppl.draw(a, pos.x, pos.z, d2, t)) {
+            if (a.balloon) { const h = ppl.hand(a, HP), bx = Math.sin(t * 0.9 + a.ph) * 0.07, bz = Math.cos(t * 0.7 + a.ph) * 0.06; /* a string from the hand, leaning a little with the air */
+              m.makeScale(0.35, 1.15, 0.35); m.elements[4] = bx; m.elements[6] = bz; m.setPosition(h); string.setMatrixAt(bi, m); m.makeScale(0.72, 0.72, 0.72).setPosition(h.x + bx * 1.15, h.y + 1.5, h.z + bz * 1.15); balloon.setMatrixAt(bi, m); setC(balloon, bi, a.cBal); bi++; }
+            continue; } }
           if (d2 > NEAR2) { if (d2 < GONE2) { farBody.setMatrixAt(fi, base); farHead.setMatrixAt(fi, base); setC(farBody, fi, a.cSh); setC(farHead, fi, a.cSk); fi++; } continue; } }
-        torso.setMatrixAt(i, base); setC(torso, i, a.cSh); setC(head, i, a.cSk); setC(hair, i, a.cHair); setC(legL, i, a.cPa); setC(legR, i, a.cPa); setC(armL, i, a.cArm); setC(armR, i, a.cArm); aSkin.setXYZW(i, a.cSk[0], a.cSk[1], a.cSk[2], a.cut); aShoe.setXYZ(i, ...a.cShoe); setC(balloon, i, a.cBal); setC(umb, i, a.cUmb);
+        torso.setMatrixAt(i, base); setC(torso, i, a.cSh); setC(head, i, a.cSk); setC(hair, i, a.cHair); setC(legL, i, a.cPa); setC(legR, i, a.cPa); setC(armL, i, a.cArm); setC(armR, i, a.cArm); aSkin.setXYZW(i, a.cSk[0], a.cSk[1], a.cSk[2], a.cut); aShoe.setXYZ(i, ...a.cShoe); setC(umb, i, a.cUmb);
         const shin = a.low ? a.cSk : a.cPa; setC(shinL, i, shin); setC(shinR, i, shin); setC(skirt, i, a.cPa);
         if (a.low === 2) { setC(legL, i, a.cSk); setC(legR, i, a.cSk); skirt.setMatrixAt(i, base); } else skirt.setMatrixAt(i, zero); setC(foreL, i, a.cArm); setC(foreR, i, a.cArm); setC(hairLong, i, a.cHair); setC(hairBun, i, a.cHair);
         { /* standing guests look about; walkers look where they go */ const look = walking ? 0 : Math.sin(t * 0.35 + a.ph * 3.0) * 0.5;
@@ -613,17 +682,16 @@ function makeCrowd(parent, pathPts, N, QUALITY) {
         const kL = walking ? 0.08 + Math.max(0, -cph) * a.amp * 1.5 : 0.05, kR = walking ? 0.08 + Math.max(0, cph) * a.amp * 1.5 : 0.05;
         const joint = (up, low, j, x, y, ang, bend, jy, splay = 0) => { loc.makeTranslation(x, y, 0); m.multiplyMatrices(base, loc); if (splay) m.multiply(rot.makeRotationZ(splay)); m.multiply(rot.makeRotationX(ang)); up.setMatrixAt(j, m);
           loc.makeTranslation(0, jy, 0).multiply(rot.makeRotationX(bend)).multiply(JT.makeTranslation(0, -jy, 0)); m.multiply(loc); low.setMatrixAt(j, m); };
-        joint(legL, shinL, i, -0.1, 0.9, sw, kL, -0.43); joint(legR, shinR, i, 0.1, 0.9, -sw, kR, -0.43);
+        if (low || a.down) { joint(legL, shinL, i, -0.1, 0.9, a.down === 'sit' ? -1.5 : 0, 1.5, -0.43); joint(legR, shinR, i, 0.1, 0.9, -1.5, 1.5, -0.43); } else { joint(legL, shinL, i, -0.1, 0.9, sw, kL, -0.43); joint(legR, shinR, i, 0.1, 0.9, -sw, kR, -0.43); }
         const up2 = wet && a.umb, aw = sw * 0.8 * a.armA;
-        joint(armL, foreL, i, -0.198, 1.415, a.perf ? -0.35 + Math.sin(t * 8.4) * 0.15 : -aw, a.perf ? -1.4 : -a.elb - Math.max(0, aw) * 0.5, -0.285, -0.12);
-        joint(armR, foreR, i, 0.198, 1.415, a.perf ? -0.35 - Math.sin(t * 8.4) * 0.15 : a.balloon ? -0.9 : up2 ? -1.5 : aw, a.perf ? -1.4 : a.balloon || up2 ? -0.5 : -a.elb - Math.max(0, -aw) * 0.5, -0.285, 0.12);
+        joint(armL, foreL, i, -0.198, 1.415, yay || (a.perf ? -0.35 + Math.sin(t * 8.4) * 0.15 : -aw), a.perf ? -1.4 : -a.elb - Math.max(0, aw) * 0.5, -0.285, -0.12);
+        joint(armR, foreR, i, 0.198, 1.415, yay || (a.perf ? -0.35 - Math.sin(t * 8.4) * 0.15 : a.balloon ? -0.9 : up2 ? -1.5 : aw), a.perf ? -1.4 : a.balloon || up2 ? -0.5 : -a.elb - Math.max(0, -aw) * 0.5, -0.285, 0.12);
         if (up2) { loc.makeTranslation(0.2, 2.2, 0.28); m.multiplyMatrices(base, loc); umb.setMatrixAt(i, m); umbStick.setMatrixAt(i, m); } else { umb.setMatrixAt(i, zero); umbStick.setMatrixAt(i, zero); }
-        if (a.balloon) { loc.makeTranslation(0.3, 1.0, -0.42); m.multiplyMatrices(base, loc); string.setMatrixAt(i, m); loc.makeTranslation(0.3 + Math.sin(t + a.ph) * 0.05, 2.35, -0.42); m.multiplyMatrices(base, loc); balloon.setMatrixAt(i, m); }
-        else { balloon.setMatrixAt(i, zero); string.setMatrixAt(i, zero); }
+        if (a.balloon) { loc.makeTranslation(0.3, 1.0, -0.42); m.multiplyMatrices(base, loc); string.setMatrixAt(bi, m); loc.makeTranslation(0.3 + Math.sin(t + a.ph) * 0.05, 2.35, -0.42); m.multiplyMatrices(base, loc); balloon.setMatrixAt(bi, m); setC(balloon, bi, a.cBal); bi++; }
         i++;
       }
       ppl?.end(); aSkin.needsUpdate = aShoe.needsUpdate = true;
-      for (const im of ALL) { const far = im === farBody || im === farHead; im.count = far ? fi : i; im.visible = im.count > 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
+      for (const im of ALL) { const far = im === farBody || im === farHead; im.count = far ? fi : im === balloon || im === string ? bi : i; im.visible = im.count > 0; im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; }
     },
   };
 }

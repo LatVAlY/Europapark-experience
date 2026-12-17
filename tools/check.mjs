@@ -16,7 +16,7 @@ for (const def of TRACK_RIDES) {
   if (only && def.id !== only) continue;
   const [ox, oz] = def.origin, rot = (def.rot || 0) * DEG, c = Math.cos(rot), s = Math.sin(rot);
   const pts = def.layout().map((q) => { const [x, y, z] = q.p; return { ...q, p: [ox + x * c - z * s, y, oz + x * s + z * c] }; });
-  const tr = new Track(pts, { autoBank: def.autoBank ?? 1, bankMax: def.bankMax ?? 78 });
+  const tr = new Track(pts, { name:def.name, autoBank: def.autoBank ?? 1, bankMax: def.bankMax ?? 78 });
   const sim = new RideSim(tr, def); const vs = sim.profile(); tr.autoBank(vs); sim.profile();
   let rowsMax = '', latAt = '', twAt = ''; let minY = 1e9, maxY = -1e9, maxG = -9, minG = 9, maxLat = 0, upsideDown = 0, maxPitch = 0; const g = {};
   const f = tr.frame();

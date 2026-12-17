@@ -21,7 +21,7 @@ export const TRACK_RIDES = [
       t.line(14).tag('Camelback — airtime!').hill(50, { angle: 42, rc: 26, rv: 50 }).line(10);
       t.tag('Overbanked turnaround').turn(180, 34, { dy: 18, e: 'hill' }).line(10);
       t.tag('Airtime hill').hill(30, { angle: 38, rc: 26, rv: 40 }).line(8);
-      t.tag('Stengel turn').turn(-70, 40).turn(70, 40);
+      t.sec('brake', { speed: 23.5, decel: 3.8 }).tag('Stengel turn').turn(-70, 40).turn(70, 40).sec('free');
       t.tag('Speed hill').hill(20, { angle: 32, rc: 22, rv: 34 });
       t.tag('Bunny hops').hill(11, { angle: 26, rc: 20, rv: 25 }).hill(7, { angle: 22, rc: 18, rv: 22 });
       t.sec('brake', { speed: 6 }).tag('Brake run').straight(40);
@@ -368,7 +368,7 @@ export const TRACK_RIDES = [
     showColor: 0x2a5a78, stationRoof: 0x2b8aa0, clear: 5, darkSupports: true,
     layout() {
       const t = new Turtle(0, 0.5, 0, 0);
-      t.sec('station', { speed: 1.0, stop: 10 }).tag('Snorri’s harbour').straight(12);
+      t.sec('station', { speed: 1.0, stop: 5 }).tag('Snorri’s harbour').straight(12);
       t.env('dark').sec('powered', { speed: 1.3 }).tag('Diving down').turn(-90, 4).straight(10).turn(90, 4);
       t.tag('The jellyfish garden').straight(14).turn(90, 4).straight(6).turn(90, 4);
       t.tag('Coral reef').straight(10).turn(-90, 4).straight(4).turn(90, 4);

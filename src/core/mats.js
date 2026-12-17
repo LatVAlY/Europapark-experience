@@ -62,12 +62,26 @@ export const tex = {
 };
 
 export const M = {};
-export function initMats() {
+// Poly Haven CC0 scans, downsampled from the Blender scene.
+const images = import.meta.glob('../assets/*.jpg', { eager: true, import: 'default' });
+const surfaces = {};
+export async function initMats() {
+  const loader = new THREE.TextureLoader();
+  await Promise.all(Object.entries(images).map(async ([path, url]) => {
+    const [, name, kind] = path.match(/assets\/(.+)_(diff|rough|nor)\.jpg$/);
+    const texture = await loader.loadAsync(url);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.anisotropy = 8;
+    if (kind === 'diff') texture.colorSpace = THREE.SRGBColorSpace;
+    if (name === 'aerial_grass_rock') texture.repeat.setScalar(160);
+    const key = {diff:'map', nor:'normalMap', rough:'roughnessMap'}[kind];
+    (surfaces[name] ??= {})[key] = texture;
+  }));
   const std = (o) => new THREE.MeshStandardMaterial(o);
   Object.assign(M, {
-    grass: std({ map: tex.grass(), roughness: 1 }),
-    paving: std({ map: tex.paving(), normalMap: RELIEF.paving(), normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.9 }),
-    cobble: std({ map: tex.cobble(), normalMap: RELIEF.cobble(), normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.82 }),
+    grass: std({ ...surfaces.aerial_grass_rock, roughness: 1 }),
+    paving: std({ ...surfaces.cobblestone_square, normalScale: new THREE.Vector2(0.9, 0.9), roughness: 0.9 }),
+    cobble: std({ ...surfaces.cobblestone_square, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.82 }),
     plaster: std({ map: tex.plaster(), roughness: 0.9 }),
     stone: std({ map: tex.stone(), normalMap: RELIEF.stone(), normalScale: new THREE.Vector2(1.1, 1.1), roughness: 0.95 }),
     rock: std({ map: tex.rock(), roughness: 1, flatShading: true }),
@@ -153,5 +167,10 @@ export const RELIEF = {
       for (let k = 0; k < 4; k++) { g.fillStyle = '#404040'; g.beginPath(); g.arc(x + 2 + r() * bw, y + (r() < 0.5 ? 3 : 21), 1 + r() * 3, 0, 7); g.fill(); } x += bw; } }
     grain(g, w, h, 3000, 50, r); }, 3),
 };
-export function roofMat(hex) { return col(hex, 0.8, 0, { map: tex.roof(), normalMap: RELIEF.roof(), normalScale: new THREE.Vector2(1.2, 1.2) }); }
+export function roofMat(hex) {
+  return once('slate' + hex, () => new THREE.MeshStandardMaterial({
+    ...surfaces.grey_roof_tiles, color: new THREE.Color(hex).multiplyScalar(3.2), roughness: 0.95
+  }));
+}
+
 export function glow(hex, i = 2) { return col(hex, 0.5, 0, { emissive: hex, emissiveIntensity: i }); }

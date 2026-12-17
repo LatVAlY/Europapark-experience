@@ -48,8 +48,8 @@ export function createSkyExtras(scene, sun) {
     clouds, flare: flareHolder,
     setTod(i, sunDir) {
       const U = mat.uniforms;
-      if (i === 0) { U.uLit.value.set(1.0, 1.0, 1.0); U.uShade.value.set(0.66, 0.72, 0.82); U.uOpacity.value = 0.95; U.uCover.value = 0.1; }
-      if (i === 1) { U.uLit.value.set(1.0, 0.68, 0.44); U.uShade.value.set(0.5, 0.42, 0.52); U.uOpacity.value = 0.9; U.uCover.value = 0.15; }   /* lit gold from below, lavender-grey in their own shade */
+      if (i === 0) { U.uLit.value.set(1.0, 1.0, 1.0); U.uShade.value.set(0.66, 0.72, 0.82); U.uOpacity.value = 0.12; U.uCover.value = 0.1; }
+      if (i === 1) { U.uLit.value.set(1.0, 0.68, 0.44); U.uShade.value.set(0.5, 0.42, 0.52); U.uOpacity.value = 0.11; U.uCover.value = 0.15; }   /* lit gold from below, lavender-grey in their own shade */
       U.uSoft.value = i === 1 ? 1 : 0;
       if (i === 2) { U.uLit.value.set(0.16, 0.19, 0.28); U.uShade.value.set(0.05, 0.06, 0.1); U.uOpacity.value = 0.7; U.uCover.value = -0.05; }
       flareHolder.visible = i !== 2 && !this.noFlare; this.sunDir = sunDir.clone();

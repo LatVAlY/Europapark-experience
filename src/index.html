@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="icon" href="data:,">
 <title>Europa-Park 3D — an unofficial fan tribute</title>
 <style>
   :root { --blue: #1d3a8a; --gold: #ffd23f; --ink: #0f1830; --glass: rgba(12, 20, 44, 0.72); }
@@ -51,6 +52,18 @@
   #prompt { position: absolute; left: 50%; bottom: 120px; transform: translateX(-50%); text-align: center; pointer-events: auto; }
   #prompt .pill { padding: 10px 18px; font-size: 16px; }
   #prompt kbd, .keys kbd { background: var(--gold); color: var(--ink); border-radius: 6px; padding: 1px 7px; font-weight: 800; font-family: inherit; }
+  #clock { float: right; margin-left: 16px; font-size: 20px; font-weight: 700; color: var(--gold); font-variant-numeric: tabular-nums; }
+  #talkHint { position: absolute; left: 50%; bottom: 72px; transform: translateX(-50%); pointer-events: auto; color: #fff; font: inherit; white-space: nowrap; }
+  #talkHint kbd, #talk kbd { background: var(--gold); color: var(--ink); border-radius: 6px; padding: 1px 7px; font-weight: 800; font-family: inherit; }
+  #talk { position: absolute; right: 12px; top: 70px; width: min(400px, calc(100vw - 24px)); box-sizing: border-box; max-height: calc(100vh - 290px); overflow: auto; padding: 14px 18px; pointer-events: auto; background: rgba(14,22,44,.9); z-index: 5; }
+  #talk .head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; } #talk .name { font-family: Georgia, serif; font-size: 21px; color: var(--gold); } #talk .sub { font-size: 13px; opacity: .8; } #talk .story { font-size: 13px; color: var(--gold); margin-left: auto; }
+  #talk .line { font-size: 17px; line-height: 1.45; margin: 8px 0 12px; } #talk .opts { display: grid; gap: 6px; }
+  #talk .opts button { display: flex; gap: 10px; align-items: baseline; text-align: left; font: inherit; color: #fff; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 10px; padding: 8px 12px; cursor: pointer; } #talk .opts button:hover, #talk .opts button:focus-visible { background: rgba(255,210,63,.2); } #talk .opts .bye { opacity: .75; }
+  #talk .npcf { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,.14); font-size: 13px; } #talk .row2 { display: flex; gap: 10px; margin: 2px 0; } #talk .k { flex: 0 0 62px; opacity: .65; }
+  #talk .needs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-top: 8px; } #talk .needs div { display: flex; justify-content: space-between; align-items: center; gap: 8px; } #talk .bar { width: 72px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.15); overflow: hidden; } #talk .bar i { display: block; height: 100%; background: var(--gold); }
+  #journalBody .tale { margin: 0 0 16px; line-height: 1.5; } #journalBody h4 { margin: 0 0 4px; font-family: Georgia, serif; font-size: 18px; } #journalBody .prog2 { display: flex; flex-wrap: wrap; gap: 4px 18px; } #journalBody .past { opacity: .5; }
+  body.talking #tbtns, body.talking #prompt, body.touch.talking #minimap { display: none !important; }
+  body.touch #talk { top: auto; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); max-height: 74vh; z-index: 30; } body.touch #talkHint { bottom: calc(240px + env(safe-area-inset-bottom, 0px)); min-height: 44px; }
   #cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: rgba(255,255,255,.7); box-shadow: 0 0 0 2px rgba(0,0,0,.25); }
   /* ride HUD */
   #ridehud { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; align-items: flex-end; gap: 10px; }
@@ -157,56 +170,68 @@
   #bFF { position: absolute; right: 8px; top: -46px; height: 38px; padding: 0 14px; border-radius: 19px; border: 1px solid rgba(255,255,255,.25); background: rgba(13,20,38,.82); color: #fff; font: 700 14px Inter, system-ui, sans-serif; cursor: pointer; pointer-events: auto; white-space: nowrap; }
   #bFF.on { background: #ffd23f; color: #14254a; border-color: #ffd23f; }
 </style>
+<link rel="stylesheet" href="./cinema.css">
 </head>
 <body>
+<a id="attribution" hidden href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors · ODbL</a>
 <canvas id="view"></canvas>
 
 <div id="loading"><h1>Europa-Park 3D</h1><div class="stars">★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★</div><div id="barwrap"><div id="bar"></div></div><div id="note">Opening the gates…</div><div class="credit" style="position:absolute;bottom:calc(18px + env(safe-area-inset-bottom,0px));left:0;right:0;opacity:.75">Created by <a href="https://www.linkedin.com/in/abdelfettah-latrache" target="_blank" rel="noopener">Abdelfettah Latrache</a></div></div>
 
-<div id="menu" class="hidden"><div class="card">
-  <div class="stars">★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★ ★</div>
-  <h1>Europa-Park 3D</h1>
-  <p class="sub">Walk through 19 themed areas and ride every attraction from the front seat: <br>Silver Star, Voltron Nevera, blue fire, WODAN, Euro-Mir, Eurosat, Poseidon, Atlantica and many more.</p>
-  <div id="menuCount"></div>
-  <div id="nameRow"><input id="pname" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"><span id="pcolors"></span></div>
-  <div class="btns">
-    <button class="btn" id="bRide">🎢 Ride now</button>
-    <button class="btn alt" id="bWalk">Enter the park</button>
-    <button class="btn alt" id="bGuide">Ride guide</button>
-    <button class="btn alt" id="bFly">Free flight</button>
-  </div>
-  <div class="row">Time of day <span class="seg" id="tod"><button data-h="0" class="on">Day</button><button data-h="1">Golden hour</button><button data-h="2">Night</button></span></div>
-  <div class="fine"><span class="kb">Click to look around · WASD to walk · E to ride · M map · G guide · H help</span><span class="tc" style="display:none">Left stick to walk · drag anywhere to look · tap a ride’s name to board · best in landscape</span><br>Unofficial fan-made tribute built entirely in code. Not affiliated with or endorsed by Europa-Park or Mack Rides.<div class="credit">Created by <a href="https://www.linkedin.com/in/abdelfettah-latrache" target="_blank" rel="noopener">Abdelfettah Latrache</a> on X · <a href="https://github.com/LatVAlY/Europapark-experience" target="_blank" rel="noopener">Source on GitHub</a></div></div>
-</div></div>
+<div id="menu" class="hidden">
+  <main>
+    <div class="edition">Rust &nbsp; / &nbsp; Germany</div>
+    <h1>Europa<span>Park</span></h1>
+    <div class="actions"><button id="bWalk">Enter park <b>↗</b></button><button id="watch">▷ &nbsp; Watch tour</button></div>
+    <div class="actions secondary"><button id="bRide">Ride now</button><button id="bGuide">Ride guide</button><button id="bFly">Free flight</button></div>
+    <div id="tod"><button data-h="0">Day</button><button data-h="1">Golden hour</button><button data-h="2">Night</button></div>
+    <label class="score">Music <input id="scoreLevel" type="range" min="0" max="100" step="5"><span id="scoreValue"></span></label>
+    <details><summary>Customize visit</summary>
+      <div id="nameRow"><input id="pname" aria-label="Guest name" maxlength="16" placeholder="Your name" autocomplete="off" spellcheck="false"><span id="pcolors"></span></div>
+      <select id="character" aria-label="Character"><option value="0">Alex</option><option value="1">Mia</option><option value="2">Noah</option><option value="3">Lina</option></select>
+      <select id="arrival" aria-label="Starting point"><option value="plaza">French quarter</option><option value="gate">Car park</option></select>
+    </details>
+    <div id="menuCount">Connecting to multiplayer…</div>
+    <small>Unofficial fan tribute · Abdelfettah Latrache</small>
+  </main>
+  <div id="caption"></div><button id="back">× &nbsp; End tour</button>
+</div>
 
 <div id="chat" class="hidden"><div id="chatLog"></div><input id="chatIn" maxlength="120" placeholder="Say something… (Enter)" autocomplete="off"></div>
 <div id="hud" class="hidden">
   <div id="topbar">
-    <div id="where" class="pill"><div class="t">Germany</div><div class="s">Welcome</div><div id="online"></div></div>
+    <div id="where" class="pill"><div id="clock">09:00</div><div class="t">Germany</div><div class="s">Welcome</div><div id="online"></div></div>
     <div id="tools">
-      <button class="ib" id="tCount" title="Only you: the multiplayer server is not connected" style="width:auto;padding:0 12px;font-size:14px;font-weight:700;color:#c5cedd;white-space:nowrap">● 1 online</button>
+      <button id="toolToggle" class="ib" title="Park controls" aria-label="Park controls">☰</button>
+      <button class="ib" id="tCount" title="Only you: the multiplayer server is not connected" style="width:auto;padding:0 12px;font-size:14px;font-weight:700;color:#c5cedd;white-space:nowrap">Connecting…</button>
       <button class="ib" id="tChat" title="Chat (Enter)" style="display:none">💬</button>
       <button class="ib" id="tGuide" title="Ride guide (G)">🎢</button>
       <button class="ib" id="tMap" title="Park map (M)">🗺</button>
+      <button class="ib" id="tJournal" title="Journal and stories (J)">📖</button>
       <button class="ib" id="tTod" title="Time of day (T)">☀</button>
       <button class="ib" id="tWx" title="Weather (X)">🌤</button>
       <button class="ib" id="tCam" title="Camera (C)">🎥</button>
+      <button class="ib" id="tMusic" title="Toggle music (B)" aria-label="Music">♫</button>
       <button class="ib" id="tSound" title="Sound (N)">🔊</button>
       <button class="ib" id="tFull" title="Full screen (F)">⛶</button>
       <button class="ib" id="tHelp" title="Help (H)">?</button>
       <a class="ib" id="tGit" href="https://github.com/LatVAlY/Europapark-experience" target="_blank" rel="noopener" title="Source code on GitHub" aria-label="Source code on GitHub"><svg viewBox="0 0 16 16" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg></a>
     </div>
   </div>
+  <div id="walkHint" class="hidden">WASD &nbsp; Walk　·　 M &nbsp; Map　·　 H &nbsp; Help　·　 U &nbsp; Hide HUD</div>
   <div id="cross"></div>
   <div id="keys" class="hidden"><button id="keysX" title="Hide">✕</button><b>Controls</b>
   <div><kbd>W</kbd><kbd>S</kbd> walk · <kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> turn</div>
   <div><kbd>Click</kbd> the view to look with the mouse</div>
   <div><kbd>Shift</kbd> run · <kbd>Space</kbd> jump · <kbd>V</kbd> fly</div>
+  <div><kbd>Q</kbd> talk to a guest · <kbd>J</kbd> journal</div>
   <div><kbd>E</kbd> board the nearest ride · <kbd>Esc</kbd> leave</div>
   <div><kbd>G</kbd> ride guide · <kbd>M</kbd> map · <kbd>H</kbd> all keys</div>
   <div><kbd>T</kbd> time of day · <kbd>X</kbd> weather · <kbd>P</kbd> view</div>
   <div class="tip">Top right: guide, map, time, weather, camera, sound.</div></div>
 <div id="prompt" class="hidden"><div class="pill"></div></div>
+<button id="talkHint" class="pill hidden"></button>
+<div id="talk" class="pill hidden" role="dialog" aria-label="Conversation"><div class="head"><span class="name"></span><span class="sub"></span><span class="story"></span></div><p class="line"></p><div class="opts"></div><div class="npcf"></div></div>
   <div id="ridehud" class="hidden">
     <div class="pill gauge"><div class="v" id="gSpeed">0</div><div class="u">km/h</div></div>
     <div class="pill gauge"><div class="v" id="gHeight">0</div><div class="u">metres up</div></div>
@@ -234,12 +259,18 @@
 <div id="end" class="hidden"><div class="card"><img id="photo" alt="Your ride photo" style="display:none;width:min(560px,80vw);border-radius:10px;border:4px solid #fff;box-shadow:0 10px 40px rgba(0,0,0,.5);margin:0 auto 12px;transform:rotate(-1.5deg)"><h2 style="margin:0 0 6px;font-family:Georgia,serif">What a ride!</h2><p id="endtxt" style="opacity:.85;margin:0 0 14px"></p><div class="btns"><a class="btn" id="bPhoto" download="ride-photo.jpg" style="display:none;text-decoration:none">Save photo</a><button class="btn" id="bNext">Next ride</button><button class="btn alt" id="bAgain">Ride again (R)</button><button class="btn alt" id="bLeave">Back to the park (Esc)</button></div></div></div>
 
 <div id="guide" class="panel hidden"><div class="card"><div class="phead"><h2>Ride guide</h2><button class="ib" data-close>✕</button></div><div class="pbody" id="guideBody"></div></div></div>
-<div id="map" class="panel hidden"><div class="card"><div class="phead"><h2>Park map <span style="font-size:14px;opacity:.7;font-family:inherit">— click a ride to go there</span></h2><button class="ib" data-close>✕</button></div><canvas id="bigmap"></canvas></div></div>
+<div id="map" class="panel hidden"><div class="card"><div class="phead"><h2><span id="mapTitle">Park map <span style="font-size:14px;opacity:.7;font-family:inherit">— click a ride to go there</span></span></h2><span id="mapZoom" hidden><button class="ib" id="zoomOut" aria-label="Zoom out">−</button><button class="ib" id="zoomIn" aria-label="Zoom in">+</button></span><button class="ib" data-close>✕</button></div><canvas id="bigmap"></canvas></div></div>
+<div id="journal" class="panel hidden"><div class="card"><div class="phead"><h2>Journal</h2><button class="ib" data-close>✕</button></div><div class="pbody" id="journalBody"></div></div></div>
 <div id="help" class="panel hidden" style="inset:auto;left:50%;top:50%;transform:translate(-50%,-50%);width:min(520px,92vw)"><div class="card"><div class="phead"><h2>How to play</h2><button class="ib" data-close>✕</button></div><div class="pbody"><div class="keys">
   <kbd>Click</kbd><span>capture the mouse to look around (Esc frees it). Or drag.</span>
   <kbd>W A S D</kbd><span>walk (hold Shift to run)</span>
   <kbd>E</kbd><span>ride the attraction you are standing at</span>
   <kbd>G</kbd><span>ride guide — every attraction, with figures; ride or walk there</span>
+  <kbd>Q</kbd><span>talk to the guest beside you (1–3 to answer)</span>
+  <kbd>I</kbd><span>toggle control hints</span>
+  <kbd>B</kbd><span>toggle music only</span>
+  <kbd>U</kbd><span>hide or restore the HUD</span>
+  <kbd>J</kbd><span>journal: today’s programme and the stories you have found</span>
   <kbd>M</kbd><span>park map — click to go anywhere</span>
   <kbd>C</kbd><span>on a ride: front seat, chase, trackside or drone camera</span>
   <kbd>R</kbd><span>on a ride: look straight ahead again</span>

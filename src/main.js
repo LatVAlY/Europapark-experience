@@ -1,3 +1,8 @@
+import { buildRust } from './world/rust.js';
+import { drawRust, regions } from './world/rustMap.js';
+import { move } from './world/contact.js';
+import { panoramas } from './world/panorama.js';
+import { createTour } from './core/tour.js';
 // Boot, the frame loop, walking, riding, cameras and interface.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -26,6 +31,9 @@ import { createNet } from './net/net.js';
 import { runPadPage } from './net/padpage.js';
 import { createGrass } from './world/grass.js';
 import { peopleBase, loadPeople } from './world/people.js';
+import { createMinds, clockText } from './world/minds.js';
+import { createStories } from './world/stories.js';
+import { createNpcUi } from './world/npcui.js';
 import { createPost } from './core/post.js';
 import { createSkyExtras } from './world/sky.js';
 import { createFilm } from './core/film.js';
@@ -52,12 +60,11 @@ async function boot() {
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 7000);
-  initMats();
+  await initMats();
 
   // ---- sky, sun, time of day
   const sky = new Sky(); sky.scale.setScalar(20000); sky.userData.noAO = true; /* ambient occlusion on the sky dome drew a hard band across the horizon */ scene.add(sky);
-  // the analytic sky is far brighter than the scene, so the filmic tone curve bleaches it toward white; scale it into range so it stays blue
-  sky.material.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace(/}\s*$/, '  gl_FragColor.rgb *= 0.62;\n}'); };
+  const setSky = await panoramas();
   const sunDir = new THREE.Vector3(), rayTmp = new THREE.Vector3();
   const fwLight = new THREE.PointLight(0xffffff, 0, 900, 1); scene.add(fwLight);   /* always present (no shader recompiles); only its intensity changes */
   const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true;
@@ -70,26 +77,28 @@ async function boot() {
   const pmrem = new THREE.PMREMGenerator(renderer); let envRT = null;
   const hdrOk = renderer.capabilities.isWebGL2 && !!renderer.getContext().getExtension('EXT_color_buffer_float');
   const post = hdrOk ? createPost(renderer, scene, camera, quality) : null; const extras = createSkyExtras(scene, sun);
+  extras.noFlare = true;
   let weather = null;
   const TOD = [
     { name: 'Day', elev: 50, az: 215, turb: 1.6, ray: 1.7, sunI: 3.4, hemiI: 0.8, exp: 0.7, fog: 0xa9c6e6, night: false },
-    { name: 'Golden hour', elev: 9.5, az: 255, turb: 7, ray: 2.6, sunI: 3.1, hemiI: 0.55, exp: 0.62, fog: 0xa9a59c, fogN: 80, fogF: 1700, night: false },   /* sun high enough to clear the rooftops and rake the plaza; less sky fill for contrast; thicker evening haze */
+    { name: 'Golden hour', elev: 9.5, az: 255, turb: 7, ray: 2.6, sunI: 3.1, hemiI: 0.85, exp: 0.62, fog: 0xa9a59c, fogN: 80, fogF: 1700, night: false },   /* sun high enough to clear the rooftops and rake the plaza; less sky fill for contrast; thicker evening haze */
     { name: 'Night', elev: -9, az: 250, turb: 1, ray: 0.3, sunI: 0, hemiI: 0.22, exp: 1.0, fog: 0x0e1630, night: true },
   ];
-  const state = { tod: clamp(+(params.get('h') ?? 0), 0, 2), mode: 'loading', camMode: 0, ride: null, lookYaw: 0, lookPitch: 0, dark: 0, baseExp: 0.6 };
+  const state = { tod: clamp(+(params.get('h') ?? 1), 0, 2), mode: 'loading', camMode: 0, ride: null, lookYaw: 0, lookPitch: 0, dark: 0, baseExp: 0.6 };
   let park;
   function applyTod(i) {
     state.tod = i; const T = TOD[i];
+    setSky(sky,i,T.az);
     const phi = (90 - T.elev) * DEG, th = T.az * DEG; sunDir.setFromSphericalCoords(1, phi, th);
     const u = sky.material.uniforms; u.sunPosition.value.copy(sunDir); u.turbidity.value = T.turb; u.rayleigh.value = T.ray; u.mieCoefficient.value = 0.004; u.mieDirectionalG.value = 0.85;
     sun.intensity = T.sunI; sun.color.set(i === 1 ? 0xffc890 : 0xfff4e6); hemi.intensity = T.hemiI; hemi.color.set(T.night ? 0x5a70b0 : 0xcfe3ff); moon.intensity = T.night ? 0.65 : 0;
-    for (const m of NIGHT_MATS) m.emissiveIntensity = T.night ? 1.3 : i === 1 ? 0.15 : 0;
+    for (const m of NIGHT_MATS) m.emissiveIntensity = T.night ? .47 : i === 1 ? 0.055 : 0;
     for (const m of RIDE_LIGHTS) { m.emissiveIntensity = T.night ? 3 : i === 1 ? 0.6 : 0; if (m.userData.mesh) m.userData.mesh.visible = m.emissiveIntensity > 0; } // bulbs are hidden by day: unlit they read as black balls
     scene.fog.color.set(T.fog); scene.fog.near = T.fogN ?? 160; scene.fog.far = T.fogF ?? 2900; state.baseExp = T.exp; state.night = T.night;
     sky.visible = !T.night; scene.background = T.night ? new THREE.Color(0x070b18) : null;
     if (envRT) envRT.dispose();
-    const tmp = new THREE.Scene(); const sk = new Sky(); sk.scale.setScalar(10000); sk.material.uniforms.sunPosition.value.copy(T.night ? new THREE.Vector3(0, 0.05, -1) : sunDir); sk.material.uniforms.turbidity.value = T.turb; sk.material.uniforms.rayleigh.value = T.ray; tmp.add(sk);
-    envRT = pmrem.fromScene(tmp); scene.environment = envRT.texture; scene.environmentIntensity = T.night ? 0.08 : i === 1 ? 0.42 : 1;
+    const tmp = new THREE.Scene(); const sk = new Sky(); setSky(sk,i,T.az); sk.scale.setScalar(10000); sk.material.uniforms.sunPosition.value.copy(T.night ? new THREE.Vector3(0, 0.05, -1) : sunDir); sk.material.uniforms.turbidity.value = T.turb; sk.material.uniforms.rayleigh.value = T.ray; tmp.add(sk);
+    envRT = pmrem.fromScene(tmp); scene.environment = envRT.texture; scene.environmentIntensity = T.night ? 0.07 : i === 1 ? 0.58 : 0.72;
     FOLIAGE.sun.value.copy(T.night ? new THREE.Vector3(0, -1, 0) : sunDir); FOLIAGE.light.value.set(T.night ? 0x000000 : i === 1 ? 0xffb070 : 0xfff0c8).multiplyScalar(T.night ? 0 : 0.8);
     if (park) { park.group.userData.globes.material.emissiveIntensity = T.night ? 1.6 : 0.3; park.group.userData.fallLight?.value.setRGB(...(T.night ? [0.32, 0.27, 0.2] : i === 1 ? [0.95, 0.75, 0.55] : [1, 1, 1])); park.group.userData.globes.material.emissive?.setHex(0xffc27a); /* warm globes, not blown-out squares */ park.lakeFx.setTod(i, sunDir); }
     if (nightStars) nightStars.visible = T.night;
@@ -109,6 +118,7 @@ async function boot() {
 
   // ---- rides
   await loadCarModels();
+  const previous = new Set(scene.children);
   const rides = [];
   for (const [i, def] of TRACK_RIDES.entries()) { await progress(`Building ${def.name}…`, 0.05 + 0.6 * i / TRACK_RIDES.length); rides.push(new Ride(def, scene)); }
   const flats = FLAT_RIDES.map((d) => new d.cls(d, scene));
@@ -120,7 +130,7 @@ async function boot() {
     const skip = (o) => clean.has(o) || o.userData.noWeather || o === park.lake || /water|grass|sky|cloud|ground|lake/i.test(o.name || '');
     weatherAll(park.group, skip); for (const r of [...rides, ...flats]) weatherAll(r.group, skip, 0.8);
   }
-  { const base = peopleBase(params), people = base && quality !== 'low' ? await loadPeople(base, scene) : null; if (people) park.crowd.usePeople(people); }
+  { const people = quality !== 'low' ? await loadPeople(peopleBase(params), scene) : null; if (people) park.crowd.usePeople(people); }
   const grass = createGrass(scene, quality);
   applyTod(state.tod);
   await progress('Calling the guests in…', 0.9);
@@ -134,6 +144,26 @@ async function boot() {
     r.entrance = p; r.faceTo = face; r.area = areaById[def.area];
   }
   buildEntrances(scene, all, grid);
+  /* the guests' minds: each group plans its day round the rides, the food and its own needs; time of day and park clock go together */
+  const TOD_HOUR = [11, 19, 21]; const minds = createMinds({ crowd: park.crowd, pathPts: park.pathPts, rides: all, amen: park.amen, benches: park.lampPos, grid, wx: WX });
+  minds.stories = createStories(minds, { crowd: park.crowd, scene, film: FILM }); minds.setHour(TOD_HOUR[state.tod]); park.crowd.minds = minds;
+  const classic = new THREE.Group();
+  scene.add(classic);
+  for (const o of [...scene.children]) if (!previous.has(o) && o !== classic && o !== park.crowd.people?.group) classic.add(o);
+  const rust = FILM || params.has('classic') ? null : await buildRust(scene,all,park.crowd.people,quality,park.crowd.agents);
+  if (rust) {
+    classic.visible=false;
+    if (quality !== 'low') weatherAll(rust.group,o=>o.userData.noWeather);
+    for(const m of NIGHT_MATS) lampPools(m,{wall:true});
+    $('attribution').hidden=false;
+    $('mapTitle').textContent='Rust · select a gold marker or path';
+    $('arrival').options[1].textContent='Main entrance';
+    $('arrival').options[0].textContent='French quarter';
+    $('arrival').insertAdjacentHTML('beforeend','<option value="parking">Express Lane</option>');
+  }
+  const areas = rust ? regions : AREAS;
+  if(rust)all.find(r=>r.id==='silverstar').area=regions.find(a=>a.id==='monaco');
+  const setTod = (i) => { applyTod(i); minds.setHour(TOD_HOUR[i]); };
   // distance LOD for ride structures: meshoptimizer simplifies each big baked mesh once; far-away rides draw the light version
   await progress('Optimising ride structures…', 0.93);
   try { await MeshoptSimplifier.ready; const t0 = performance.now(); let before = 0, after = 0;
@@ -145,13 +175,29 @@ async function boot() {
         o.userData.hi = o.geometry; o.userData.lo = lo; r.lodMeshes.push(o); before += idx.length / 3; after += ni.length / 3; } }
     console.log(`ride LOD: ${Math.round(before)} -> ${Math.round(after)} triangles when far, ${Math.round(performance.now() - t0)} ms`); } catch (e) { console.warn('ride LOD skipped', e); for (const r of rides) r.lodMeshes = []; }
   const audio = createAudio();
+  const scoreLevel = $('scoreLevel');
+  scoreLevel.value = localStorage.getItem('ep-score') ?? '55';
+  function mixMusic() {
+    audio.musicLevel = Number(scoreLevel.value)/100;
+    $('scoreValue').textContent = scoreLevel.value + '%';
+    $('tMusic').textContent = audio.musicLevel ? '♫' : '♫̸';
+    $('tMusic').setAttribute('aria-pressed',String(!!audio.musicLevel));
+  }
+  scoreLevel.oninput = () => { mixMusic(); localStorage.setItem('ep-score',scoreLevel.value); };
+  $('tMusic').onclick = () => {
+    if (audio.musicLevel) { state.previousScore = scoreLevel.value; scoreLevel.value = '0'; }
+    else scoreLevel.value = state.previousScore || '55';
+    scoreLevel.oninput();
+  };
+  mixMusic();
   weather = createWeather({ scene, sun, hemi, extras, post, audio });
   applyTod(state.tod);   // the weather keeps its own copy of the light levels: hand it this time of day's, not the daytime defaults
   if (params.has('wx')) { weather.set(+params.get('wx')); const W = WEATHER[weather.state.i]; Object.assign(weather.state, { ov: W.ov, rain: W.rain, storm: W.storm, wet: W.rain > 0 ? 1 : 0 }); $('tWx').textContent = W.icon; }
 
   // ---- player
-  const player = { pos: new THREE.Vector3(-1.25, 1.7, 686),   /* the visit starts where the car is parked, at the foot of the moving walkway */ yaw: 0, pitch: -0.03, vy: 0, jy: 0, vel: new THREE.Vector3() };
-  const avatar = createAvatar(); scene.add(avatar.root); avatar.root.visible = false; state.tp = !params.has('fp'); state.camD = 4.2;
+  const player = { pos: new THREE.Vector3(277, 1.7, 70), yaw: -0.89, pitch: -0.09, vy: 0, jy: 0, vel: new THREE.Vector3() };
+  if (rust) { player.pos.set(-35,1.7,-141); player.yaw=1.13; }
+  let avatar = park.crowd.people?.player(0) ?? createAvatar(); avatar.root.rotation.y = Math.PI + player.yaw; scene.add(avatar.root); avatar.root.visible = false; state.tp = !params.has('fp'); state.camD = 3.2;
   // small things far away cost a draw call in every pass and cover less than a pixel or two: hide them by size over distance
   const smallCull = (() => { const list = [], K = quality === 'ultra' ? 320 : quality === 'high' ? 220 : quality === 'medium' ? 150 : 110; let at = 0; const c = new THREE.Vector3();
     scene.updateMatrixWorld(true);
@@ -178,7 +224,9 @@ async function boot() {
 
   // ---- minimap and big map
   const W0 = -560, W1 = 700, Z0 = -600, Z1 = 560;
+  let zoom=1, mapCentre=[-187,82];
   function drawMap(cv, labels) {
+    if(rust)return drawRust(cv,labels,all,labels?zoom:1,labels?mapCentre:undefined);
     const g = cv.getContext('2d'); const w = cv.width, h = cv.height; const s = Math.min(w / (W1 - W0), h / (Z1 - Z0)); const ox = (w - (W1 - W0) * s) / 2, oz = (h - (Z1 - Z0) * s) / 2;
     const X = (x) => ox + (x - W0) * s, Z = (z) => oz + (z - Z0) * s;
     g.fillStyle = '#3d6b2c'; g.fillRect(0, 0, w, h);
@@ -196,21 +244,46 @@ async function boot() {
     }
     return { X, Z, s, toWorld: (px, pz) => [W0 + (px - ox) / s, Z0 + (pz - oz) / s] };
   }
-  const mini = $('minimap'); const miniBg = document.createElement('canvas'); miniBg.width = mini.width; miniBg.height = mini.height; const miniT = drawMap(miniBg, false);
+  const mini = $('minimap'); const miniBg = document.createElement('canvas'); miniBg.width = rust?2100:mini.width; miniBg.height = rust?1900:mini.height; const miniT = drawMap(miniBg, false);
   function drawMini() {
-    const g = mini.getContext('2d'); g.drawImage(miniBg, 0, 0);
-    const p = state.mode === 'ride' && state.ride ? camera.position : state.mode === 'fly' ? fly.pos : player.pos;
+    const g = mini.getContext('2d');g.save();
+    const p = state.mode === 'ride' && state.ride ? (rust ? state.ride.entrance : camera.position) : state.mode === 'fly' ? fly.pos : player.pos;
+    if(rust)g.translate(mini.width/2-miniT.X(p.x),mini.height/2-miniT.Z(p.z));
+    g.drawImage(miniBg,0,0);
     const yaw = state.mode === 'walk' ? player.yaw : Math.atan2(-camFwd.x, -camFwd.z);
     g.save(); g.translate(miniT.X(p.x), miniT.Z(p.z)); g.rotate(-yaw); g.fillStyle = '#ff3b3b'; g.strokeStyle = '#fff'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -10); g.lineTo(7, 8); g.lineTo(0, 4); g.lineTo(-7, 8); g.closePath(); g.fill(); g.stroke(); g.restore();
-    for (const r of rides) { const c = r.cars[0].position; g.fillStyle = '#fff'; g.fillRect(miniT.X(c.x) - 1.5, miniT.Z(c.z) - 1.5, 3, 3); }
-    for (const o of net.others.values()) { const c = o.av.root.position; g.fillStyle = '#7CFF8A'; g.beginPath(); g.arc(miniT.X(c.x), miniT.Z(c.z), 3, 0, 7); g.fill(); }
+    if(!rust) for (const r of rides) { const c = r.cars[0].position; g.fillStyle = '#fff'; g.fillRect(miniT.X(c.x) - 1.5, miniT.Z(c.z) - 1.5, 3, 3); }
+    for (const o of net.others.values()) { const c = rust && o.mode===1 ? all.find(r=>r.id===o.ride)?.entrance || o.av.root.position : o.av.root.position; g.fillStyle = '#7CFF8A'; g.beginPath(); g.arc(miniT.X(c.x), miniT.Z(c.z), 3, 0, 7); g.fill(); }
+    g.restore();
   }
   const big = $('bigmap'); let bigT;
   function openMap() { show('map'); const rc = big.getBoundingClientRect(); big.width = rc.width * devicePixelRatio; big.height = rc.height * devicePixelRatio; bigT = drawMap(big, true); const g = big.getContext('2d'); g.fillStyle = '#ff3b3b'; g.beginPath(); g.arc(bigT.X(player.pos.x), bigT.Z(player.pos.z), 8, 0, 7); g.fill(); }
+  if(rust){
+    $('mapZoom').hidden=false;
+    const changeZoom=(factor,centre)=>{
+      zoom=clamp(zoom*factor,1,6);
+      mapCentre=zoom===1?[-187,82]:centre;
+      openMap();
+    };
+    $('zoomIn').onclick=()=>changeZoom(1.6,zoom===1?[player.pos.x,player.pos.z]:mapCentre);
+    $('zoomOut').onclick=()=>changeZoom(.625,mapCentre);
+    big.addEventListener('wheel',e=>{
+      e.preventDefault();
+      const p=bigT.toWorld(e.offsetX*devicePixelRatio,e.offsetY*devicePixelRatio);
+      changeZoom(e.deltaY<0?1.35:1/1.35,p);
+    },{passive:false});
+    big.onpointermove=e=>{
+      const [x,z]=bigT.toWorld(e.offsetX*devicePixelRatio,e.offsetY*devicePixelRatio);
+      const near=all.find(r=>Math.hypot(r.entrance.x-x,r.entrance.z-z)*bigT.s<10*devicePixelRatio);
+      $('mapTitle').textContent=near?near.name:'Rust · select a gold marker or path';
+    };
+  }
   big.addEventListener('click', (e) => {
     const rc = big.getBoundingClientRect(); const px = (e.clientX - rc.left) * devicePixelRatio, pz = (e.clientY - rc.top) * devicePixelRatio;
-    let best = null, bd = 30 * devicePixelRatio; for (const r of all) { const d = Math.hypot(bigT.X(r.entrance.x) - px, bigT.Z(r.entrance.z) - pz); if (d < bd) { bd = d; best = r; } }
-    hide('map'); if (best) goTo(best); else { const [x, z] = bigT.toWorld(px, pz); if (inPark(x, z) && !inLake(x, z, 2)) { player.pos.set(x, 1.7, z); enterWalk(); } }
+    let best = null, bd = (rust ? 11 : 30) * devicePixelRatio; for (const r of all) { const d = Math.hypot(bigT.X(r.entrance.x) - px, bigT.Z(r.entrance.z) - pz); if (d < bd) { bd = d; best = r; } }
+    hide('map'); if (best) goTo(best); else { const [x, z] = bigT.toWorld(px, pz); if (rust) {
+        const q=rust.snap(x,z); leaveRide(true); player.pos.set(q.x,1.7,q.z); player.vel.setScalar(0);enterWalk();
+      } else if (inPark(x, z) && !inLake(x, z, 2)) { leaveRide(true); player.pos.set(x, 1.7, z); enterWalk(); } }
   });
 
   // ---- ride passport: which rides you have done and your records, kept between visits
@@ -222,8 +295,8 @@ async function boot() {
     const body = $('guideBody'); body.innerHTML = '';
     { const n = passCount(); const tot = all.reduce((a, r) => a + (pass.rides[r.id]?.n || 0), 0); const hd = document.createElement('div'); hd.style.cssText = 'margin-bottom:16px;padding:12px 14px;border-radius:12px;background:rgba(255,210,63,.12);border:1px solid rgba(255,210,63,.4)';
       hd.innerHTML = `<b style="color:var(--gold);font-family:Georgia,serif;font-size:18px">Ride passport: ${n} of ${all.length} attractions</b><div style="height:6px;border-radius:3px;background:rgba(255,255,255,.15);margin:8px 0 6px;overflow:hidden"><i style="display:block;height:100%;width:${n / all.length * 100}%;background:linear-gradient(90deg,var(--gold),#ff6a3d)"></i></div><span style="font-size:13px;opacity:.85">${tot ? `${tot} rides taken in total. Ridden attractions are marked ✓ with your own records.` : 'Ride an attraction to stamp it in your passport.'}</span>`; body.appendChild(hd); }
-    for (const a of AREAS) {
-      const list = all.filter((r) => r.def.area === a.id); if (!list.length) continue;
+    for (const a of areas) {
+      const list = all.filter((r) => r.area.id === a.id); if (!list.length) continue;
       const sec = document.createElement('div'); sec.className = 'area';
       sec.innerHTML = `<h3><span class="flag" style="background:linear-gradient(${a.flag.join(',')})"></span>${a.en} <span style="opacity:.6;text-transform:none;letter-spacing:0">${a.name !== a.en ? a.name : ''}</span></h3><div class="grid"></div>`;
       for (const r of list) {
@@ -242,18 +315,23 @@ async function boot() {
   // ---- UI helpers
   const show = (id) => { $(id).classList.remove('hidden'); if (document.pointerLockElement) document.exitPointerLock(); };
   const hide = (id) => $(id).classList.add('hidden');
-  const anyPanel = () => ['guide', 'map', 'help'].some((id) => !$(id).classList.contains('hidden'));
-  let toastT = 0; const toast = (txt) => { const t = $('toast'); t.innerHTML = txt; t.style.opacity = 1; toastT = 3.2; };
+  const anyPanel = () => ['guide', 'map', 'help', 'journal'].some((id) => !$(id).classList.contains('hidden'));
+  let toastT = 0; const toast = (txt) => { const t = $('toast'); t.innerHTML = txt; t.style.opacity = 1; toastT = 3.2 + txt.length * 0.012; };
+  const npc = createNpcUi({ mapped:rust, minds, stories: minds.stories, $, toast, mobile, show });
+  minds.onNews = (text, x, z, big) => { if (!FILM && state.mode !== 'menu' && state.mode !== 'ride' && (big || Math.hypot(x - camera.position.x, z - camera.position.z) < 90)) toast(`<span style="font-size:.7em">${text}</span>`); };
   document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => b.closest('.panel').classList.add('hidden'));
+  $('mapZoom').addEventListener('click',e=>e.stopPropagation());
+  const tour = createTour(camera, scene, audio, rust);
+  if (!park.crowd.people) $('character').hidden = true;
   const startAudio = () => { audio.start(); };
-  function enterWalk() { state.mode = 'walk'; hide('menu'); $('hud').classList.remove('hidden'); hide('ridehud'); $('cross').classList.remove('hidden'); fly.on = false; if (mobile) $('touch').classList.remove('hidden'); camera.fov = 72; camera.updateProjectionMatrix(); }
+  function enterWalk() { tour.leave(); state.mode = 'walk'; hide('menu'); $('hud').classList.remove('hidden'); hide('ridehud'); $('cross').classList.remove('hidden'); fly.on = false; if (mobile) $('touch').classList.remove('hidden'); camera.fov = 60; camera.updateProjectionMatrix(); }
   function goTo(r) {
     leaveRide(true); player.pos.copy(r.entrance); player.pos.y = 1.7; const d = r.faceTo.clone().sub(r.entrance); player.yaw = Math.atan2(-d.x, -d.z); player.pitch = 0.08; enterWalk(); toast(`${r.name}<br><span style="font-size:.55em">${mobile ? 'Tap the name below to ride' : 'Press <b>E</b> to ride'}</span>`);
   }
   function fadeIn() { const f = $('fade'); f.style.transition = 'none'; f.style.opacity = '1'; void f.offsetWidth; f.style.transition = 'opacity .7s ease'; f.style.opacity = '0'; }
   function board(r) {
     fadeIn();
-    startAudio(); if (state.ride) leaveRide(true);
+    tour.leave(); startAudio(); if (state.ride) leaveRide(true);
     hide('menu'); $('hud').classList.remove('hidden'); $('ridehud').classList.remove('hidden'); hide('prompt'); $('cross').classList.add('hidden'); hide('end'); hide('touch'); if (mobile && r.drive) $('touch').classList.remove('hidden');
     state.mode = 'ride'; state.ride = r; state.ff = 1; state.slowT = 0; state.photo = null; state.photoTaken = false; state.lookYaw = 0; state.lookPitch = 0; state.camMode = 0; state.rideT = 0; state.screamCd = 0; body.reset(); state.pkV = 0; state.pkG = 1; state.loG = 1;
     if (r.kind === 'track') { const sim = r.sim; sim.s = sim.stationS; sim.v = 0; sim.phase = 'load'; sim.wait = 4; sim.departing = true; r.startLaps = sim.laps; }
@@ -284,29 +362,39 @@ async function boot() {
   $('bRide').onclick = () => { state.joinNet(); startAudio(); enterWalk(); const n = nextRide(); board(n); toast(`${n.name}<br><span style="font-size:.55em">Hold on tight! Drag to look around</span>`); };
   $('bAgain').onclick = () => { const r = state.ride; state.ended = false; board(r); };
   $('bLeave').onclick = () => { state.ended = false; leaveRide(); };
-  $('bWalk').onclick = () => { state.joinNet(); startAudio(); enterWalk(); toast('Willkommen! Welcome to the park<br><span style="font-size:.55em">Walk with WASD · G for the ride guide · M for the map</span>'); };
+  $('bWalk').onclick = () => { state.joinNet(); startAudio(); enterWalk(); $('walkHint').classList.remove('hidden');
+    setTimeout(() => $('walkHint').classList.add('hidden'), 5500); };
   $('bGuide').onclick = () => { state.joinNet(); startAudio(); enterWalk(); show('guide'); };
   $('bFly').onclick = () => { state.joinNet(); startAudio(); enterWalk(); toggleFly(); };
-  document.querySelectorAll('#tod button').forEach((b) => b.onclick = () => applyTod(+b.dataset.h));
+  document.querySelectorAll('#tod button').forEach((b) => b.onclick = () => setTod(+b.dataset.h));
+  $('toolToggle').onclick = () => $('tools').classList.toggle('expanded');
   $('tGuide').onclick = () => show('guide'); $('tMap').onclick = () => openMap(); $('tHelp').onclick = () => show('help');
-  $('tTod').onclick = () => applyTod((state.tod + 1) % 3); $('tCam').onclick = () => cycleCam();
+  $('tTod').onclick = () => setTod((state.tod + 1) % 3); $('tJournal').onclick = () => npc.journal(); $('tCam').onclick = () => cycleCam();
   $('tWx').onclick = () => { const W = weather.set(weather.state.i + 1); $('tWx').textContent = W.icon; toast(`${W.icon} ${W.name}`); };
-  state.keysOff = localStorage.getItem('ep-keys-off') === '1'; $('keysX').onclick = () => { state.keysOff = true; localStorage.setItem('ep-keys-off', '1'); };
+  state.keysOff = localStorage.getItem('ep-keys-off') !== '0';
+  $('keysX').onclick = () => { state.keysOff = true; localStorage.setItem('ep-keys-off', '1'); };
   $('bFF').onclick = (e) => { e.stopPropagation(); state.ff = state.ff === 2 ? 4 : state.ff === 4 ? 8 : state.ff === 8 ? 1 : 2; };
   $('tSound').onclick = () => { startAudio(); audio.setMuted(!audio.muted); $('tSound').textContent = audio.muted ? '🔇' : '🔊'; };
   $('tFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
   mini.onclick = () => openMap();
   function cycleCam() { if (state.mode !== 'ride') return; state.camMode = (state.camMode + 1) % 4; toast(['Front seat', 'Chase camera', 'Trackside camera', 'Drone'][state.camMode]); }
-  function toggleFly() { if (state.mode === 'ride') return; fly.on = !fly.on; if (fly.on) { fly.pos.copy(player.pos).add(new THREE.Vector3(0, 40, 0)); fly.yaw = player.yaw; fly.pitch = -0.35; state.mode = 'fly'; toast('Free flight<br><span style="font-size:.55em">WASD · Space up · Ctrl down · Shift fast · V to land</span>'); } else { player.pos.x = fly.pos.x; player.pos.z = fly.pos.z; if (!inPark(player.pos.x, player.pos.z) || inLake(player.pos.x, player.pos.z, 2)) player.pos.set(ENTRANCE[0], 1.7, ENTRANCE[1] - 20); state.mode = 'walk'; } }
+  function toggleFly() { if (state.mode === 'ride') return; fly.on = !fly.on; if (fly.on) { fly.pos.copy(player.pos).add(new THREE.Vector3(0, 40, 0)); fly.yaw = player.yaw; fly.pitch = -0.35; state.mode = 'fly'; toast('Free flight<br><span style="font-size:.55em">WASD · Space up · Ctrl down · Shift fast · V to land</span>'); } else { player.pos.x = fly.pos.x; player.pos.z = fly.pos.z; if(rust){const q=rust.snap(player.pos.x,player.pos.z);player.pos.set(q.x,1.7,q.z);}else if (!inPark(player.pos.x, player.pos.z) || inLake(player.pos.x, player.pos.z, 2)) player.pos.set(ENTRANCE[0], 1.7, ENTRANCE[1] - 20); state.mode = 'walk'; } }
 
   // ---- multiplayer: other visitors, name entry and chat
   const chatLine = (who, text, mine) => { const d = document.createElement('div'); if (who) { const b = document.createElement('b'); b.textContent = who + ': '; d.appendChild(b); d.appendChild(document.createTextNode(text)); } else { const i = document.createElement('i'); i.textContent = text; d.appendChild(i); }
     const log = $('chatLog'); log.appendChild(d); while (log.children.length > 8) log.firstChild.remove(); setTimeout(() => d.classList.add('old'), 9000); if (who && !mine) audio.click?.(0.05, 880); };
   const showCode = (code) => { let el = $('padCode'); if (!code) { el?.remove(); return; } if (!el) { el = document.createElement('div'); el.id = 'padCode'; el.style.cssText = 'position:fixed;z-index:40;left:50%;top:50%;transform:translate(-50%,-50%);background:rgba(16,22,36,.94);border:1px solid rgba(255,210,63,.6);border-radius:18px;padding:22px 30px;text-align:center;max-width:min(460px,90vw)'; document.body.appendChild(el); el.onclick = () => el.remove(); }
     el.innerHTML = `<div style="font:600 22px Georgia,serif;color:#ffd23f">Phone as controller</div><div style="margin:10px 0 4px">On your phone open</div><div style="font-size:15px;overflow-wrap:anywhere"><b>${location.origin}${location.pathname}?pad</b></div><div style="margin:12px 0 2px">and type this code</div><div style="font:700 54px system-ui;letter-spacing:.2em">${code}</div><div style="opacity:.6;font-size:12px">click to close</div>`; };
-  const net = createNet({ scene, onCode: showCode, onKey: (code, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code })), onChat: chatLine, onStatus: ({ online, connected, count, names }) => { $('online').textContent = online ? `● ${count} in the park` : ''; $('tChat').style.display = online ? '' : 'none';
-      { const live = online || connected, n = online ? Math.max(1, count) : connected ? count + 1 : 1, el = $('tCount'); el.textContent = `● ${n} online`; el.style.color = live ? '#9be29b' : '#c5cedd'; el.title = live ? 'Who is in the park' : 'Only you: the multiplayer server is not connected'; state.live = live; } state.names = names;
-      $('menuCount').textContent = connected ? (count === 0 ? '● Online: nobody is in the park yet. Be the first!' : `● ${count} ${count === 1 ? 'person is' : 'people are'} in the park right now`) : ''; } });
+  const net = createNet({ scene, people:park.crowd.people, onWelcome:count=>{
+    if (state.welcomed) return;
+    state.welcomed=true;
+    if (!rust || !count || player.pos.distanceToSquared(new THREE.Vector3(-35,1.7,-141))>.01) return;
+    const dx = (count%2?1:-1)*1.12, dz = Math.floor(count/2)%3;
+    const x=player.pos.x+.43*dx+dz,z=player.pos.z-.9*dx+.46*dz;
+    if(!rust.blocked(x,z))player.pos.set(x,1.7,z);
+  }, onCode: showCode, onKey: (code, down) => dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code })), onChat: chatLine, onStatus: ({ online, connected, count, names }) => { $('online').textContent = online ? `● ${count} in the park` : ''; $('tChat').style.display = online ? '' : 'none';
+      { const live = online || connected, el = $('tCount'); el.textContent = online ? `● ${count} online` : connected ? 'Joining…' : 'Offline'; el.style.color = live ? '#9be29b' : '#c5cedd'; el.title = live ? 'Who is in the park' : 'Only you: the multiplayer server is not connected'; state.live = live; } state.names = names;
+      $('menuCount').textContent = connected ? (count === 0 ? '● Online: nobody is in the park yet. Be the first!' : `● ${count} ${count === 1 ? 'person is' : 'people are'} in the park right now`) : 'Offline · waiting for the multiplayer server'; } });
   $('tCount').onclick = () => state.live && state.names?.length ? chatLine('', `In the park (${state.names.length}): ${state.names.join(', ')}`) : toast('Only you are here<br><span style="font-size:.55em">Multiplayer needs the game server to be running</span>');
   const openChat = () => { $('chat').classList.add('open'); keys.clear(); document.exitPointerLock?.(); $('chatIn').focus(); };
   const closeChat = () => { $('chat').classList.remove('open'); $('chatIn').blur(); };
@@ -318,19 +406,37 @@ async function boot() {
     for (const c of net.colors) { const i = document.createElement('i'); i.style.background = `#${c.toString(16).padStart(6, '0')}`; if (c === myCol) i.className = 'on'; i.onclick = () => { myCol = c; [...$('pcolors').children].forEach((x) => x.classList.toggle('on', x === i)); }; $('pcolors').appendChild(i); }
     $('pname').addEventListener('keydown', (e) => { if (e.code === 'Enter') $('bWalk').click(); });
     state.joinNet = () => { if (state.joined) return; state.joined = true; const n = $('pname').value.trim().slice(0, 16) || `Guest ${Math.floor(Math.random() * 900 + 100)}`; try { localStorage.setItem('ep3d-me', JSON.stringify({ n, c: myCol })); } catch { /* private mode */ }
-      avatar.root.traverse((o) => { if (o.material?.color?.getHex() === 0xc8352b) o.material.color.setHex(myCol); }); net.join(n, myCol); show('chat'); }; }
+      if ($('arrival').value === 'gate') {
+        if(rust){player.pos.set(-23,1.7,-318.2);player.yaw=-1.98;}
+        else {player.pos.set(-1.25,1.7,686);player.yaw=0;}
+      }
+      if(rust && $('arrival').value==='parking'){const q=rust.snap(-347,-371);player.pos.set(q.x,1.7,q.z);player.yaw=-1.7;}
+      if (park.crowd.people) {
+        scene.remove(avatar.root);
+        avatar = park.crowd.people.player(+$('character').value);
+        avatar.dye(myCol);
+        avatar.root.rotation.y = Math.PI + player.yaw;
+        scene.add(avatar.root);
+      }
+      avatar.root.traverse((o) => { if (o.material?.color?.getHex() === 0xc8352b) o.material.color.setHex(myCol); }); net.join(n, myCol, +$('character').value); show('chat'); }; }
   // ---- input
   addEventListener('keydown', (e) => {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT')) return;
     if (e.code === 'Enter' && state.mode !== 'menu' && net.online) { e.preventDefault(); openChat(); return; }
     if (e.repeat && !['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code)) { keys.add(e.code); return; }
     keys.add(e.code); const k = e.code;
-    if (state.mode === 'menu') { if (k === 'Enter' || k === 'Space') $('bWalk').click(); return; }
-    if (k === 'Escape') { if (anyPanel()) { ['guide', 'map', 'help'].forEach(hide); return; } if (state.mode === 'ride') { state.ended = false; leaveRide(); } return; }
-    if (k === 'KeyG') { anyPanel() ? ['guide', 'map', 'help'].forEach(hide) : show('guide'); }
+    if (state.mode === 'menu') { if (k === 'Escape') $('back').click(); if (!e.target.closest?.('button,summary') && (k === 'Enter' || k === 'Space')) $('bWalk').click(); return; }
+    if (k === 'Escape') { if (npc.open) { npc.close(); return; } if (anyPanel()) { ['guide', 'map', 'help', 'journal'].forEach(hide); return; } if (state.mode === 'ride') { state.ended = false; leaveRide(); } return; }
+    if (k === 'KeyG') { anyPanel() ? ['guide', 'map', 'help', 'journal'].forEach(hide) : show('guide'); }
     if (k === 'KeyM') { $('map').classList.contains('hidden') ? openMap() : hide('map'); }
     if (k === 'KeyH') show('help');
-    if (k === 'KeyT') applyTod((state.tod + 1) % 3);
+    if (k === 'KeyI') { state.keysOff = !state.keysOff; localStorage.setItem('ep-keys-off', state.keysOff ? '1' : '0'); }
+    if (k === 'KeyU') document.body.classList.toggle('cleanView');
+    if (k === 'KeyT') setTod((state.tod + 1) % 3);
+    if (k === 'KeyJ') { $('journal').classList.contains('hidden') ? npc.journal() : hide('journal'); }
+    if (k === 'KeyQ' && state.mode === 'walk') npc.key();
+    if (npc.open && /^Digit[1-4]$/.test(k)) npc.choose(+k[5] - 1);
+    if (k === 'KeyB') $('tMusic').click();
     if (k === 'KeyN') $('tSound').click();
     if (k === 'KeyZ' && state.mode === 'ride') $('bFF').click();
     if (k === 'KeyX') $('tWx').click();
@@ -431,7 +537,7 @@ async function boot() {
   }
 
   // ---- loop
-  const clock = new THREE.Clock(); let t = 0, fwTimer = 0, menuA = 0, lastArea = null;
+  const clock = new THREE.Clock(); let t = 0, fwTimer = 0, lastArea = null;
   state.mode = 'menu';
   const vF = new THREE.Vector3(), vR = new THREE.Vector3();
   function frame() { requestAnimationFrame(frame); step(clock.getDelta()); }
@@ -441,7 +547,7 @@ async function boot() {
     const riding = state.mode === 'ride' ? state.ride : null;
     pollPad(dt, riding);
     if (document.body.dataset.mode !== state.mode) document.body.dataset.mode = state.mode;
-    avatar.root.visible = state.mode === 'walk' && state.tp; WX.rain = weather.state.rain; if (FILM) WX.eye = window.__park?.film?.eye; WX.cx = camera.position.x; WX.cz = camera.position.z; WX.px = state.mode === 'walk' ? player.pos.x : 1e9; WX.pz = player.pos.z;
+    avatar.root.visible = state.mode === 'walk' && state.tp; WX.rain = weather.state.rain; if (FILM) WX.eye = window.__park?.film?.eye; WX.cx = WX.cam.x = camera.position.x; WX.cz = WX.cam.z = camera.position.z; WX.px = state.mode === 'walk' ? player.pos.x : 1e9; WX.pz = player.pos.z;
     // slow stretches of a ride (lift, brake run, the roll back into the station, a gentle flat ride) can be fast-forwarded
     let ffN = 1; { const el = $('bFF');
       if (riding && !riding.drive) { const slow = riding.kind === 'track' ? riding.sim.v < 7 : true; state.slowT = slow ? (state.slowT || 0) + dt : 0; const offer = state.slowT > 1.2;
@@ -451,17 +557,23 @@ async function boot() {
       if (r.lodMeshes?.length) { const far = riding !== r && camera.position.distanceTo(r.lodSphere.center) > r.lodSphere.radius + (r.lodFar ? 140 : 170); // hysteresis so it does not flicker at the boundary
         if (far !== r.lodFar) { r.lodFar = far; for (const o of r.lodMeshes) o.geometry = far ? o.userData.lo : o.userData.hi; } } }
     for (const f of flats) { f.update(dt, t, riding === f); if (riding === f) for (let k = 1; k < ffN && !f.done(); k++) f.update(dt, t, true); }
-    park.tick(dt, t); fx.update(dt);
+    if(rust){
+      classic.visible=!!riding; rust.group.visible=!riding;
+      if(riding)park.tick(dt,t);
+      else {minds.update(dt);rust.update(dt,t,camera);}
+    } else park.tick(dt,t);
+    fx.update(dt);
+    if (!FILM) { npc.update(dt, player.pos, state.mode === 'walk' && !anyPanel()); if ((state.clkT = (state.clkT || 0) - dt) < 0) { state.clkT = 0.5; const h = minds.hour; $('clock').textContent = clockText(h); for (const p of minds.rides) p.ride.setWait?.(Math.max(5, minds.wait(p)));
+      const want = h > 20.6 || h < 6.3 ? 2 : h > 18.4 ? 1 : 0; if (want !== state.tod && state.mode !== 'ride') { fadeIn(); applyTod(want); } } }
     { const c0 = riding ? (riding.cars?.[0]?.position ?? camera.position) : null; const sp = Math.hypot(player.vel?.x || 0, player.vel?.z || 0);
       net.update(dt, t, riding ? { x: c0.x, y: c0.y, z: c0.z, yaw: riding.cars?.[0]?.rotation.y ?? 0, speed: 0, mode: 1, ride: riding.id }
         : state.mode === 'fly' ? { x: fly.pos.x, y: fly.pos.y - 1.5, z: fly.pos.z, yaw: fly.yaw + Math.PI, speed: 0, mode: 2, ride: '' }
         : { x: player.pos.x, y: player.jy || 0, z: player.pos.z, yaw: avatar.root.rotation.y, speed: sp, mode: 0, ride: '' }); }
 
     if (state.mode === 'menu') {
-      menuA += dt * 0.04; const c = new THREE.Vector3(40, 0, -40);
-      camera.position.set(c.x + Math.cos(menuA) * 520, 190, c.z + Math.sin(menuA) * 470); camera.up.set(0, 1, 0); camera.lookAt(c.x, 20, c.z);
+      tour.update(rawDt);
     } else if (state.mode === 'walk') {
-      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gp.run || gp.runT ? 9 : 4.2;
+      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || gp.run || gp.runT ? 6.2 : 1.8;
       // keyboard only: the arrow keys always turn the view, and A / D turn too until the mouse is captured (then they strafe)
       const locked = document.pointerLockElement === canvas, kAD = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
       const kTurn = (keys.has('ArrowRight') ? 1 : 0) - (keys.has('ArrowLeft') ? 1 : 0) + (locked ? 0 : kAD);
@@ -472,26 +584,27 @@ async function boot() {
       vF.set(-Math.sin(player.yaw), 0, -Math.cos(player.yaw)); vR.set(Math.cos(player.yaw), 0, -Math.sin(player.yaw));
       // walking has momentum: accelerate toward the wanted velocity, with less grip in the air
       const want = vF.clone().multiplyScalar(mz * run).addScaledVector(vR, mx * run);
-      player.vel.lerp(want, 1 - Math.exp(-dt * (player.jy > 0 ? 1.5 : 10))); const step = player.vel.clone().multiplyScalar(dt);
-      if (player.jy > 0 || player.vy > 0) { player.vy -= 9.81 * dt; player.jy += player.vy * dt; if (player.jy <= 0) { player.jy = 0; if (player.vy < -3) state.land = 0.12; player.vy = 0; } }
-      state.land = Math.max(0, (state.land || 0) - dt);
-      const blocked = (x, z) => { const g = grid.get(x, z); return g === 4 || g === 3 || (!inPark(x, z) && !inArrival(x, z)); };
-      if (!blocked(player.pos.x + step.x, player.pos.z)) player.pos.x += step.x;
-      if (!blocked(player.pos.x, player.pos.z + step.z)) player.pos.z += step.z;
-      player.pos.z += beltVel(player.pos.x, player.pos.z) * dt;   /* the moving walkways carry you */
-      const bob = len > 0.1 ? Math.sin(t * (run > 5 ? 13 : 9)) * 0.04 : 0;
+      const blocked = rust ? rust.blocked : (x,z) => park.solid(x,z) || grid.get(x,z)===3 || (!inPark(x,z) && !inArrival(x,z));
+      move(player,dt,want,(rust||park).street,blocked,rust?()=>0:beltVel,WX.rain);
+      const sp = player.vel.length();
+      state.stride = (state.stride || 0) + sp*dt/(1.32+Math.max(0,sp-1.8)*.39);
+      const bob = Math.sin(state.stride*4*Math.PI)*.032*Math.min(1,sp/2);
+      const impact = .105*Math.sin(Math.PI*player.land/.22);
+      if (!player.jy && Math.floor(state.stride*2)!==state.lastFoot && sp>.3)
+        audio.footstep(sp,rust?rust.surface(player.pos.x,player.pos.z)===1:grid.get(player.pos.x,player.pos.z)===0);
+      state.lastFoot = Math.floor(state.stride*2);
       eul.set(player.pitch, player.yaw, 0); camera.quaternion.setFromEuler(eul); camera.up.set(0, 1, 0);
       if (state.tp) { // third person: the character turns toward where it is going, the camera orbits behind the right shoulder
-        const sp = player.vel.length();
         if (sp > 0.3) { const th = Math.atan2(player.vel.x, player.vel.z); let dA = th - avatar.root.rotation.y; dA = Math.atan2(Math.sin(dA), Math.cos(dA)); avatar.root.rotation.y += dA * Math.min(1, dt * 10); }
         avatar.root.position.set(player.pos.x, player.jy, player.pos.z);
-        if (avatar.update(dt, t, sp, player.jy > 0, state.land > 0.1)) audio.click(sp > 5 ? 0.07 : 0.04, 240 + Math.random() * 80);
+        avatar.update(dt, t, sp, player.jy > 0, player.land > .1);
         const fw = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), rt = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
-        const tgt = new THREE.Vector3(player.pos.x, 1.62 + player.jy, player.pos.z).addScaledVector(rt, 0.5);
-        let dFree = 4.4; for (let dd = 0.8; dd <= 4.4; dd += 0.3) { const px = tgt.x - fw.x * dd, pz = tgt.z - fw.z * dd, py = tgt.y - fw.y * dd; const gv = grid.get(px, pz); if ((gv === 4 && py < 9) || py < 0.3) { dFree = Math.max(0.8, dd - 0.4); break; } }
-        state.camD += (dFree - state.camD) * Math.min(1, dt * (dFree < state.camD ? 20 : 4));
+        const tgt = new THREE.Vector3(player.pos.x, 1.34 + player.jy*.68 - impact + bob*.35, player.pos.z).addScaledVector(rt, 0.5);
+        let dFree = 3.25 + .12*sp; for (let dd = 0.15; dd <= dFree; dd += 0.13) { const px = tgt.x - fw.x * dd, pz = tgt.z - fw.z * dd, py = tgt.y - fw.y * dd; if (((rust?rust.surface(px,pz)===4:park.solid(px,pz)) && py<9) || (rust||park).street.contact({x:px,z:pz},null,.19,py-.16) || py < .3) { dFree = Math.max(.18, dd-.16); break; } }
+        state.camD = Math.min(dFree,damp(state.camD,dFree,4,dt));
+        avatar.root.visible = state.camD > .76;
         camera.position.copy(tgt).addScaledVector(fw, -state.camD); camera.position.y = Math.max(0.35, camera.position.y);
-      } else camera.position.set(player.pos.x, 1.7 + (player.jy > 0 ? 0 : bob) + player.jy - Math.sin((state.land || 0) / 0.12 * Math.PI) * 0.12, player.pos.z);
+      } else camera.position.set(player.pos.x, 1.7 + (player.jy > 0 ? 0 : bob) + player.jy - impact, player.pos.z);
       // nearest attraction
       let near = null, nd = 12; for (const r of all) { const d = Math.hypot(r.entrance.x - player.pos.x, r.entrance.z - player.pos.z); if (d < nd) { nd = d; near = r; } }
       if (near !== state.near) { state.near = near; const pr = $('prompt'); if (near) { pr.querySelector('.pill').innerHTML = `<b style="font-family:Georgia,serif;font-size:19px">${near.name}</b> <span style="opacity:.7">· ${near.def.kind}</span><br>${mobile ? '<b style="color:#ffd23f">Tap here to ride</b>' : 'Press <kbd>E</kbd> to ride'}`; pr.classList.remove('hidden'); pr.onclick = () => board(near); } else hide('prompt'); }
@@ -527,15 +640,16 @@ async function boot() {
       if (state.infoT > 0) { state.infoT -= dt; if (state.infoT < 1) $('info').style.opacity = Math.max(0, state.infoT); if (state.infoT <= 0) hide('info'); }
       if (state.ended) { state.endT -= dt; if (state.endT <= 0) { state.ended = false; leaveRide(); } }
     }
+    audio.plaza(riding ? Infinity : rust ? Math.hypot(camera.position.x+43,camera.position.z+119) : Math.min(...AREAS.map(a=>Math.hypot(camera.position.x-a.c[0],camera.position.z-a.c[1],camera.position.y))));
     if (!riding) { streak.update(0, dt, false); audio.ride(null, dt); renderer.toneMappingExposure = damp(renderer.toneMappingExposure, state.baseExp, 3, dt); }
     camera.getWorldDirection(camFwd);
 
     // area tracking + music
-    const cp = camera.position; let area = null, ad = 1e9; for (const a of AREAS) { const d = Math.hypot(a.c[0] - cp.x, a.c[1] - cp.z); if (d < ad) { ad = d; area = a; } }
-    if (inArrival(cp.x, cp.z) && cp.z > 461) { area = ARRIVAL_AREA; ad = 0; }   /* the car park and forecourt are not a themed area */
+    const cp = camera.position; let area = null, ad = 1e9; for (const a of areas) { const d = Math.hypot(a.c[0] - cp.x, a.c[1] - cp.z); if (d < ad) { ad = d; area = a; } }
+    if (!rust && inArrival(cp.x, cp.z) && cp.z > 461) { area = ARRIVAL_AREA; ad = 0; }   /* the car park and forecourt are not a themed area */
     if (state.mode !== 'menu') {
       if (riding && riding.area) area = riding.area;
-      if (area !== lastArea) { lastArea = area; $('where').querySelector('.t').innerHTML = `${area.en} <span style="opacity:.6;font-size:.7em">${area.name !== area.en ? area.name : ''}</span>`; const rs = all.filter((r) => r.def.area === area.id).map((r) => r.name); $('where').querySelector('.s').textContent = rs.length ? rs.join(' · ') : area === ARRIVAL_AREA ? 'Car park · Express Lane · Tickets & entrance' : 'Shops, food and shows'; }
+      if (area !== lastArea) { lastArea = area; $('where').querySelector('.t').innerHTML = `${area.en} <span style="opacity:.6;font-size:.7em">${area.name !== area.en ? area.name : ''}</span>`; const rs = all.filter((r) => r.area.id === area.id).map((r) => r.name); $('where').querySelector('.s').textContent = rs.length ? rs.join(' · ') : area === ARRIVAL_AREA ? 'Car park · Express Lane · Tickets & entrance' : 'Shops, food and shows'; }
       const mv = state.mode === 'walk' ? clamp(1.3 - ad / (area.r * 1.4), 0, 1) * 0.5 : state.mode === 'ride' ? 0.06 : 0.15;
       audio.music(area.style, audio.muted ? 0 : mv); audio.ambient(state.mode === 'walk' ? 1 : 0.3, dt);
       drawMini();
@@ -549,16 +663,16 @@ async function boot() {
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
     sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
     smallCull.update(camera); updateTreeLod(camera);
-    if (state.night) { if (!(state.lampT = (state.lampT || 0) + dt) || state.lampT > 0.25) { state.lampT = 0; updateLamps(park.lampPos, camera.position); } LAMPS.on.value = 1; } else LAMPS.on.value = 0;
+    if (state.night) { if (!(state.lampT = (state.lampT || 0) + dt) || state.lampT > 0.25) { state.lampT = 0; updateLamps(rust&&!riding?rust.lights:park.lampPos, camera.position); } LAMPS.on.value = 1; } else LAMPS.on.value = 0;
     $('keys').classList.toggle('hidden', mobile || state.mode !== 'walk' || state.keysOff || anyPanel());
     WATER.setDim(1 - 0.6 * weather.state.ov);
-    extras.update(dt, camera); grass.update(dt, camera); weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.id === 'kassandra'))); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
+    extras.update(dt, camera); if(!rust||riding) grass.update(dt, camera); else if(grass.mesh)grass.mesh.visible=false; weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.id === 'kassandra'))); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
     // speed sensation on the rides: wider field of view and a radial blur
     const pov = riding && (state.camMode === 0 || riding.kind !== 'track');
     const spd = riding ? (riding.kind === 'track' ? riding.sim.v : riding.v || 0) : 0;
     const sAmt = pov ? clamp((spd - 12) / 28, 0, 1) : 0;
-    const fov = 72 + sAmt * 14 + (pov && riding.kind === 'track' ? clamp((riding.gf.vert - 1) * -2, -3, 4) : 0);
-    if (state.mode !== 'film' && Math.abs(camera.fov - fov) > 0.05) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
+    const fov = state.mode === 'walk' && state.tp ? 54 + Math.min(player.vel.length(), 8) : 72 + sAmt * 14 + (pov && riding.kind === 'track' ? clamp((riding.gf.vert - 1) * -2, -3, 4) : 0);
+    if (state.mode !== 'film' && state.mode !== 'menu' && Math.abs(camera.fov - fov) > 0.05) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
     if (riding && !state.photoTaken && state.rideT > 3) {
       const tr = riding.kind === 'track'; const slow = tr && (riding.def.exciteV ?? 0) >= 99;
       const moment = tr ? (slow ? riding.progress() > 0.45 : riding.sim.v > riding.stats.maxV * 0.9) : riding.progress() > 0.5;
@@ -603,7 +717,7 @@ async function boot() {
   if (params.has('name')) { $('pname').value = params.get('name'); state.joinNet(); }
   if (params.has('ride')) { const r = all.find((x) => x.id === params.get('ride')); if (r) { board(r); if (params.has('cam')) state.camMode = +params.get('cam'); if (params.has('at') && r.sim) { r.sim.s = +params.get('at'); r.sim.phase = 'run'; r.sim.departing = false; r.sim.v = +(params.get('v') ?? 10); hide('info'); } if (params.has('at') && !r.sim) { r.phase = +params.get('at'); hide('info'); } } }
   else if (params.has('walk')) { enterWalk(); if (params.has('x')) { player.pos.set(+params.get('x'), 1.7, +params.get('z')); player.yaw = +(params.get('yaw') ?? 0) * DEG; } }
-  window.__park = { LAMPS, THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player, post, extras, sky, crowd: park.crowd };
+  window.__park = { audio, rust, LAMPS, THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player, post, extras, sky, crowd: park.crowd, minds, npc };
   if (FILM) { state.mode = 'film'; document.body.classList.add('film'); hide('menu'); scene.traverse((o) => { if (o.userData.label) o.visible = false; }); extras.noFlare = true; extras.flare.traverse((o) => { o.visible = false; }); /* the sprite flare is a game effect; the sky's sun and the bloom stand in for the lens */ /* game signage floats in the air: not in the film */ window.__park.film = createFilm({ THREE, renderer, camera, step, time: () => t }); step(1 / 60); }
   else frame();
 }

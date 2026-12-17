@@ -11,7 +11,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 const GradeShader = {
   uniforms: {
     tDiffuse: { value: null }, uTime: { value: 0 }, uSpeed: { value: 0 }, uRes: { value: new THREE.Vector2(1, 1) }, uSunPos: { value: new THREE.Vector2(0.5, 0.8) }, uRays: { value: 0 }, uRayCol: { value: new THREE.Vector3(1, 0.9, 0.75) },
-    uVignette: { value: 0.32 }, uCA: { value: 0.0015 }, uGrain: { value: 0.035 }, uSat: { value: 1.08 }, uContrast: { value: 1.06 },
+    uVignette: { value: 0.32 }, uCA: { value: 0.0015 }, uGrain: { value: 0.017 }, uSat: { value: 1.08 }, uContrast: { value: 1.06 },
     uTint: { value: new THREE.Vector3(1, 1, 1) }, uShadowTint: { value: new THREE.Vector3(0.0, 0.0, 0.0) }, uFlash: { value: 0 }, uGLoc: { value: 0 },
   },
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',

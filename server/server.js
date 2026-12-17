@@ -1,18 +1,18 @@
 // Multiplayer server: serves the built game (index.html) and relays player positions and chat over a
 // WebSocket on the same port, so everyone who opens this server's address meets in the same park.
-//   npm install && npm run build && npm start        (PORT env var, default 8080)
+//   npm install && npm run build && npm start        (PORT env var, default 8188)
 import http from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 
-const PORT = Number(process.env.PORT) || 8080;
+const PORT = Number(process.env.PORT) || 8188;
 const MAX_PLAYERS = Number(process.env.MAX_PLAYERS) || 60;
 const INDEX = fileURLToPath(new URL('../index.html', import.meta.url));
 
 const server = http.createServer(async (req, res) => {
   const path = (req.url || '/').split('?')[0];
-  if (path === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end(`ok ${players.size}`); return; }
+  if (path === '/health') { res.writeHead(200, { 'content-type': 'text/plain' }); res.end(`ok ${[...players.values()].filter(p=>p.joined).length}`); return; }
   /* the optional scanned visitors (git-ignored people/, see blender/export_people.py): only ever served to this same computer */
   const scan = /^\/people\/([\w-]+\.(json|glb|jpg))$/.exec(path);
   if (scan && ['127.0.0.1', '::1', '::ffff:127.0.0.1'].includes(req.socket.remoteAddress) && !req.headers['x-forwarded-for']) {
@@ -48,9 +48,9 @@ wss.on('connection', (ws) => {
     let m; try { m = JSON.parse(raw.toString()); } catch { return; }
     if (!m || typeof m !== 'object') return;
     if (m.t === 'hi' && !me.joined) {
-      me.n = clean(m.n, 16) || `Guest ${id}`; me.c = num(m.c, 0, 0xffffff) | 0; me.joined = true;
-      send(ws, { t: 'w', id, ps: [...players].filter(([i, p]) => i !== id && p.joined).map(([i, p]) => ({ id: i, n: p.n, c: p.c, p: p.p, ride: p.ride })) });
-      broadcast({ t: 'j', id, n: me.n, c: me.c }, ws); tellCount();
+      me.n = clean(m.n, 16) || `Guest ${id}`; me.c = num(m.c, 0, 0xffffff) | 0; me.model = num(m.model,0,3)|0; me.joined = true;
+      send(ws, { t: 'w', id, ps: [...players].filter(([i, p]) => i !== id && p.joined).map(([i, p]) => ({ id: i, n: p.n, c: p.c, p: p.p, ride: p.ride, model:p.model })) });
+      broadcast({ t: 'j', id, n: me.n, c: me.c, model:me.model }, ws); tellCount();
     } else if (m.t === 'pad' && !me.joined && !me.padOf) { // a phone pairing as controller for a running game
       const host = players.get(codes.get(clean(m.code, 4)));
       if (host?.joined) { me.padOf = host; send(ws, { t: 'padok', n: host.n }); send(host.ws, { t: 'padon' }); } else send(ws, { t: 'padno' });

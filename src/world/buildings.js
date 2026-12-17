@@ -154,8 +154,9 @@ export function building(b, style, x, z, ry, r, { w = 10, d = 9, floors = 2 } = 
   // a stone plinth the walls stand on, and a soft dark apron on the ground where the building blocks the sky
   b.add(scaledBox(w + 0.24, 0.55, d + 0.24), M.stone, T(0, 0.27, 0));
   b.add(geo('apron', () => { const g = new THREE.PlaneGeometry(1, 1); g.rotateX(-Math.PI / 2); return g; }), apronMat(), T(0, 0.03, 0, 0, w + 3.2, 1, d + 3.2));
-  // door
-  b.add(geo('door', () => new THREE.BoxGeometry(1.4, 2.4, 0.2)), M.darkWood, T(0, 1.2, d / 2 + 0.05));
+  if (shopNames[style] && Math.hypot(x,z)<700 && (style === 'french' || v !== 3))
+    storefront(b,T,style,w,d,floors,v);
+  else b.add(geo('door', () => new THREE.BoxGeometry(1.4, 2.4, 0.2)), M.darkWood, T(0, 1.2, d / 2 + 0.05));
   switch (style) {
     case 'german': case 'english': case 'austrian': case 'swiss': case 'scandi': case 'irish': case 'croatian': case 'italian': case 'portuguese': case 'spanish': case 'luxembourg': case 'grimm': case 'adventure': {
       const pitch = { german: 0.75, english: 0.7, swiss: 0.35, austrian: 0.45, scandi: 0.6, irish: 0.55, croatian: 0.3, italian: 0.25, portuguese: 0.28, spanish: 0.22, luxembourg: 0.85, grimm: 1.0, adventure: 0.5 }[style];
@@ -333,4 +334,92 @@ export function flagPole(parent, x, z, colors, h = 9) {
   const base = geo.attributes.position.array.slice();
   f.userData.tick = (dt, time) => { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) { const bx = base[i * 3]; p.setZ(i, Math.sin(time * 4 + bx * 3 + x) * 0.12 * bx); } p.needsUpdate = true; };
   return f;
+}
+
+// Street-level shops. The glazing sits behind the projecting woodwork and canopy.
+const shopNames = {
+  french: ['BISTRO', 'CRÊPERIE', 'PÂTISSERIE', 'CAFÉ'],
+  german: ['KONDITOREI', 'KAFFEE', 'BÄCKEREI', 'EISDIELE'],
+  italian: ['GELATERIA', 'CAFFÈ', 'TRATTORIA', 'PIZZERIA'],
+  english: ['TEA ROOM', 'BAKERY', 'BOOKS', 'SWEETS'],
+  spanish: ['TAPAS', 'CHURROS', 'CAFÉ', 'HELADOS'],
+  dutch: ['BAKKERIJ', 'KAAS', 'KOFFIE', 'BLOEMEN'],
+};
+const shopMaterials = new Map();
+function shopPaint(key, draw, glass = false) {
+  if (!shopMaterials.has(key)) {
+    const map = canvasTex(512, glass ? 384 : 96, draw);
+    const mat = new THREE.MeshStandardMaterial({map, roughness: glass ? .17 : .69,
+      emissiveMap: map, emissive: 0xffdfae, emissiveIntensity: 0});
+    if (!key.startsWith('canvas')) NIGHT_MATS.push(mat);
+    shopMaterials.set(key, mat);
+  }
+  return shopMaterials.get(key);
+}
+function displayWindow(g, w, h) {
+  const rand = rng(833);
+  const shade = g.createLinearGradient(0,0,0,h);
+  shade.addColorStop(0,'#18262d'); shade.addColorStop(.62,'#674329'); shade.addColorStop(1,'#181b1e');
+  g.fillStyle = shade; g.fillRect(0,0,w,h);
+  for (const y of [195,258,321]) {
+    g.fillStyle = '#281a14'; g.fillRect(0,y,w,12);
+    for(let x=0;x<w;x+=18) {
+      const height = 16 + rand()*30;
+      g.fillStyle = ['#9a683e','#573c31','#334237','#d9af72'][Math.floor(rand()*4)];
+      g.fillRect(x,y-height,14,height); g.fillRect(x+4,y-height-6,6,6);
+      g.fillStyle = '#c9ac78'; g.fillRect(x,y-height*.67,14,height*.4);
+    }
+  }
+  for(const x of [90,256,422]) {
+    g.fillStyle = '#151516'; g.fillRect(x-2,0,4,91);
+    const glow = g.createRadialGradient(x,94,5,x,94,100);
+    glow.addColorStop(0,'#ffecbb'); glow.addColorStop(1,'#ff9b2b00');
+    g.fillStyle = glow; g.fillRect(x-100,0,200,200);
+    g.fillStyle = '#fff4cd'; g.beginPath(); g.arc(x,94,14,0,7); g.fill();
+  }
+  g.fillStyle = '#91b5cd33'; g.beginPath(); g.moveTo(0,0); g.lineTo(w,0); g.lineTo(w,105); g.lineTo(0,265); g.fill();
+}
+export function storefront(b,T,style,w,d,floors,v,shopName) {
+  const z = d/2, box = geo('joinery',()=>new THREE.BoxGeometry());
+  const part = (m,x,y,depth,width,height,thickness) => b.add(box,m,T(x,y,z+depth,0,width,height,thickness));
+  const trim = col([0x174439,0x762e2b,0x263645,0x554331][v]);
+  const face = geo('shopPane',()=>new THREE.PlaneGeometry());
+  const pane = shopPaint('display',displayWindow,true);
+  part(trim,0,1.56,.12,w-.28,3.04,.24);
+  for(const side of [-1,1]) {
+    const span = w/2-1.42, x = side*(span/2+1);
+    b.add(face,pane,T(x,1.51,z+.25,0,span,1.84,1));
+    for(const dx of [-.5,0,.5]) part(trim,x+span*dx,1.52,.29,.085,1.94,.11);
+    part(trim,x,2.01,.29,span,.06,.1);
+    part(M.stone,x,.53,.32,span+.19,.13,.42);
+    part(trim,side*.84,1.35,.27,.15,2.7,.17);
+    part(M.gold,side*.12,1.15,.35,.035,.42,.055);
+  }
+  b.add(face,pane,T(0,1.5,z+.251,0,1.48,2,1));
+  part(trim,0,1.36,.29,.07,2.7,.085);
+  part(M.stone,0,.09,.38,1.94,.18,.72);
+  const name = shopName || shopNames[style][v];
+  const sign = shopPaint(name+v,(g,W,H)=>{
+    g.fillStyle = '#'+trim.color.getHexString(); g.fillRect(0,0,W,H);
+    g.strokeStyle = '#cba265'; g.lineWidth = 3; g.strokeRect(5,5,W-10,H-10);
+    g.fillStyle = '#ffdf9a'; g.font = 'bold 57px Georgia'; g.textAlign = 'center'; g.fillText(name,W/2,69,W-45);
+  });
+  b.add(face,sign,T(0,2.87,z+.28,0,3.35,.54,1));
+  const stripe = shopPaint('canvas'+v,(g,W,H)=>{
+    g.fillStyle = '#f3e5c7'; g.fillRect(0,0,W,H);
+    g.fillStyle = '#'+trim.color.getHexString();
+    for(let i=0;i<32;i+=2) g.fillRect(i*16,0,16,H);
+  });
+  b.add(geo('canopy',()=>new THREE.BoxGeometry(1,.065,1.32).rotateX(.27)),stripe,T(0,2.47,z+.87,0,w-.48,1,1));
+  part(stripe,0,2.18,1.49,w-.48,.22,.07);
+  part(M.plaster,0,3.19,.12,w+.28,.14,.5);
+  if(style === 'french') for(let f=1;f<floors;f++) {
+    const y = f*3.2+.63, bays = Math.round(w/3);
+    for(let j=0;j<bays;j++) {
+      const x = w*((j+.5)/bays-.5);
+      part(M.plaster,x,y,.24,1.68,.14,.62);
+      part(M.darkMetal,x,y+.74,.49,1.52,.065,.065);
+      for(let k=-4;k<=4;k++) part(M.darkMetal,x+k*.18,y+.37,.49,.032,.74,.032);
+    }
+  }
 }

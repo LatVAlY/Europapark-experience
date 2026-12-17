@@ -28,17 +28,27 @@ export class RideSim {
     const st = this.secs.find((x) => x.type === 'station');
     this.stationS = st ? st.s + (st.stop ?? 6) : 0;
     this.s = this.stationS; this.v = 0; this.a = 0; this.phase = 'load'; this.wait = 2 + Math.random() * 6;
-    this.laps = 0; this.dwell = def.dwell ?? 9;
+    this.laps = 0; this.dwell = def.dwell ?? 9; this.departing = true;
     this.T = new THREE.Vector3(); this.tmp = track.frame();
   }
-  slope(s) { // mean tangent.y across train
-    const n = 3; let y = 0; for (let i = 0; i < n; i++) { this.track.sample(s - (i / (n - 1)) * this.trainLen, this.tmp); y += this.tmp.tan.y; } return y / n;
+  slope(s) {
+    // Integral of grade over a uniformly loaded train = head-to-tail height difference.
+    if(this.trainLen < .01) return this.track.sample(s,this.tmp).tan.y;
+    const front = this.track.sample(s, this.tmp).pos.y;
+    return (front - this.track.sample(s-this.trainLen,this.tmp).pos.y)/this.trainLen;
   }
   step(dt) {
+    if(dt<=0) return;
+    const count=Math.ceil(dt*120);
+    const v0=this.v;
+    for(let i=0;i<count;i++) this.integrate(dt/count);
+    this.a=(this.v-v0)/dt;
+  }
+  integrate(dt) {
     const tr = this.track, L = tr.length;
     if (this.phase === 'load') { this.v = 0; this.a = 0; this.wait -= dt; if (this.wait <= 0) { this.phase = 'run'; this.lapStart = this.s; } return; }
     const sec = secAt(this.secs, this.s); const v0 = this.v;
-    let a = -G * this.slope(this.s) - this.friction * G * Math.sign(this.v) - this.drag * this.v * Math.abs(this.v);
+    let a = -G * this.slope(this.s + this.v*dt*.5) - this.friction * G * Math.sign(this.v) - this.drag * this.v * Math.abs(this.v);
     switch (sec.type) {
       case 'station': {
         const dist = this.distTo(this.stationS);
@@ -46,13 +56,16 @@ export class RideSim {
         else {
           const vt = Math.min(sec.speed ?? 2.5, Math.sqrt(2 * 1.2 * Math.max(0, dist)));
           this.v += clamp(vt - this.v, -4 * dt, 1.5 * dt); a = 0;
-          if (dist < 0.15 || (dist > L - 30)) { this.v = 0; this.s = this.stationS; this.phase = 'load'; this.wait = this.dwell; this.laps++; this.departing = true; this.onLap?.(); return; }
+          if (dist <= Math.max(this.v*dt,.008) || (dist > L - 30)) { this.v = 0; this.s = this.stationS; this.phase = 'load'; this.wait = this.dwell; this.laps++; this.departing = true; this.onLap?.(); return; }
         }
         break;
       }
       case 'lift': if (this.v < sec.speed) { this.v = Math.min(sec.speed, this.v + 3 * dt); a = 0; } else if (sec.hold) { this.v = Math.max(sec.speed, this.v - 2 * dt); a = 0; } break;
-      case 'launch': if (this.v < sec.speed) a = sec.accel; break;
-      case 'brake': if (this.v > sec.speed) a = -(sec.decel ?? 6); else if (sec.hold) { this.v = sec.speed; a = 0; } break;
+      case 'launch': if (this.v < sec.speed) a = Math.min(sec.accel,(sec.speed-this.v)/dt); break;
+      case 'brake':
+        if (this.v > sec.speed) a = -Math.min(sec.decel ?? 6, (this.v-sec.speed)/dt);
+        else if (sec.hold) a = Math.min(1.5,(sec.speed-this.v)/dt);
+        break;
       case 'boost': this.v += clamp(sec.speed - this.v, -3 * dt, 3 * dt); a = 0; break;
       case 'powered': this.v += clamp(sec.speed - this.v, -(sec.decel ?? 2.5) * dt, (sec.accel ?? 1.5) * dt); a = 0; break;
       case 'splash': if (this.v > (sec.speed ?? 5)) a = -(sec.decel ?? 14); break;
@@ -61,7 +74,7 @@ export class RideSim {
     if (sec.type !== 'station') this.departing = false;
     this.v += a * dt;
     if (sec.type === 'free' && this.v < 1.2) this.v = 1.2; // tyres in the valleys: never valley
-    this.s += this.v * dt; if (this.s >= L) this.s -= L;
+    this.s += (v0 + this.v) * .5 * dt; if (this.s >= L) this.s -= L;
     this.a = (this.v - v0) / Math.max(dt, 1e-4);
   }
   distTo(target) { const L = this.track.length; return ((target - this.s) % L + L) % L; }
@@ -74,7 +87,7 @@ export class RideSim {
   // simulate a lap to get a speed profile for banking & stats
   profile() {
     const tr = this.track, S = tr.count, vs = new Float32Array(S + 1).fill(0);
-    const save = { s: this.s, v: this.v, phase: this.phase, wait: this.wait, laps: this.laps, departing: this.departing };
+    const save = { s: this.s, v: this.v, phase: this.phase, wait: this.wait, a: this.a, laps: this.laps, departing: this.departing };
     this.phase = 'run'; this.departing = true; let t = 0, maxV = 0, travelled = 0;
     const startLaps = this.laps;
     while (t < 900 && this.laps === startLaps) {

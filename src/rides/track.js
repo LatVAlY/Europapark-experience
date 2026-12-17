@@ -74,6 +74,31 @@ export class Track {
       p.lerpVectors(P[j], P[j + 1], t); p.toArray(this.pos, i * 3);
       this.u[i] = U[j] + (U[j + 1] - U[j]) * t;
     }
+    // Ease curvature changes over a short rail transition. Smooth in metres,
+    // then reparameterise so a metre of train travel remains a metre on the rail.
+    if (closed && /Silver Star|blue fire|Voltron|WODAN/i.test(name)) {
+      const sigma = name === 'Silver Star' ? 5 : 2.25;
+      const half = Math.ceil(3*sigma/this.ds);
+      const points = [], lengths=[0], parameters = this.u.slice();
+      for(let i=0;i<=S;i++){
+        const point=V(); let weight=0;
+        for(let j=-half;j<=half;j++){
+          const w=Math.exp(-.5*(j*this.ds/sigma)**2);
+          point.addScaledVector(p.fromArray(this.pos,3*this.wrapI(i+j)),w);
+          weight+=w;
+        }
+        points.push(point.divideScalar(weight));
+        if(i) lengths.push(lengths[i-1]+point.distanceTo(points[i-1]));
+      }
+      this.length=lengths[S];this.ds=this.length/S;
+      let k=0;
+      for(let i=0;i<=S;i++){
+        while(k<S-1 && lengths[k+1]<i*this.ds)k++;
+        const f=(i*this.ds-lengths[k])/(lengths[k+1]-lengths[k]);
+        p.lerpVectors(points[k],points[k+1],f).toArray(this.pos,3*i);
+        this.u[i]=parameters[k]+f*(parameters[k+1]-parameters[k]);
+      }
+    }
     // tangents
     const a = V(), b = V(), T = V();
     for (let i = 0; i <= S; i++) {

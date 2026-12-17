@@ -9,6 +9,8 @@ const WEAR = `
   float wNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
     return mix(mix(wHash(i), wHash(i + vec2(1, 0)), f.x), mix(wHash(i + vec2(0, 1)), wHash(i + vec2(1, 1)), f.x), f.y); }`;
 export function lampPools(mat, { wear = false, wall = false } = {}) {
+  if (mat.userData.lampPools) return;
+  mat.userData.lampPools = true;
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (sh, r) => {
     prev?.(sh, r); sh.uniforms.lpPos = LAMPS.pos; sh.uniforms.lpOn = LAMPS.on;
