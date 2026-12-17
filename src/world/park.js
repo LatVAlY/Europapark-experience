@@ -71,7 +71,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
             vec3 meadow = vec3(0.12, 0.18, 0.07) * (0.8 + n * 0.4);
             diffuseColor.rgb = mix(diffuseColor.rgb, mix(canopy, meadow, clear * 0.8), f * 0.92); } }`); };
     const key = groundMat.customProgramCacheKey?.bind(groundMat); groundMat.customProgramCacheKey = () => (key ? key() : '') + '|cn'; }
-  const ground = new THREE.Mesh(groundGeo, groundMat); ground.receiveShadow = true; ground.userData.keep = true; park.add(ground);
+  const ground = new THREE.Mesh(groundGeo, groundMat); ground.receiveShadow = true; ground.userData.keep = true; park.add(ground); ground.name="Forest terrain";
 
   // --- the Black Forest on the hills: thousands of dark firs in one instanced mesh, denser in patches
   { const N = quality === 'low' ? 2200 : 5200, r0 = rng(4242); const parts = [];
@@ -83,7 +83,7 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
       if (fbm(x / 160, z / 160, 3) + r0() * 0.5 < 0.05) continue; // clearings and meadows between the stands
       const h = 16 + r0() * 14, slim = 0.22 + r0() * 0.16; p4.set(x, hillH(x, z) - 1, z); s4.set(h * slim, h * 0.42, h * slim); q4.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r0() * 6.28); m4.compose(p4, q4, s4); fim.setMatrixAt(n, m4);
       const g = 0.7 + r0() * 0.6, hu = r0(); fim.setColorAt(n, c4.setRGB((0.04 + hu * 0.03) * g, (0.1 + hu * 0.04) * g, (0.07 - hu * 0.02) * g)); n++; }
-    fim.count = n; fim.frustumCulled = false; fim.userData.keep = true; fim.material.userData.noWet = true; leafClumps(fim.material, 6.0); park.add(fim); }
+    fim.count = n; fim.frustumCulled = false; fim.userData.keep = true; fim.material.userData.noWet = true; leafClumps(fim.material, 6.0); park.add(fim); fim.name="Forest canopy"; }
 
   // --- the lake
   const shape = new THREE.Shape(); for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2, rr = lakeR(a) + 2; const px = LAKE.c[0] + Math.cos(a) * rr, pz = LAKE.c[1] + Math.sin(a) * rr; i ? shape.lineTo(px, -pz) : shape.moveTo(px, -pz); }

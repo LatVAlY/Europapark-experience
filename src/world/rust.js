@@ -1,3 +1,4 @@
+import { mappedRides } from './mappedRides.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import shrubURL from '../assets/shrub.glb?url';
@@ -21,6 +22,34 @@ function polygon(points,tile=4){
   const uv=g.attributes.uv;
   for(let i=0;i<uv.count;i++)uv.setXY(i,uv.getX(i)/tile,uv.getY(i)/tile);
   return g.rotateX(-Math.PI/2);
+}
+// Hip roof on a star-shaped footprint. An inset ring creates a ridge on long buildings.
+function hipRoof(p,cx,cz,area){
+  let span=Infinity,angle=0,longest=0;
+  for(let i=1;i<p.length;i++){
+    const [x,z]=p[i-1],dx=p[i][0]-x,dz=p[i][1]-z,w=Math.hypot(dx,dz);
+    if(w<.01)continue;
+    span=Math.min(span,Math.sign(area)*(dx*(cz-z)-dz*(cx-x))/w);
+    if(w>longest){angle=Math.atan2(dz,dx);longest=w;}
+  }
+  if(span<1.6||span>16||longest>46)return null;
+  const c=Math.cos(angle),s=Math.sin(angle),pos=[],uv=[],rise=Math.min(4,span*.72);
+  function vertex([x,z],top){
+    const u=(x-cx)*c+(z-cz)*s,v=(z-cz)*c-(x-cx)*s;
+    const a=top?.56*u:1.034*u,b=top?.12*v:1.034*v;
+    pos.push(cx+a*c-b*s,top?rise:0,cz+a*s+b*c);uv.push(a/3,b/3);
+  }
+  for(let i=1;i<p.length;i++){
+    const a=p[i-1],b=p[i];
+    vertex(a,false);vertex(b,false);vertex(b,true);
+    vertex(a,false);vertex(b,true);vertex(a,true);
+    vertex(a,true);vertex(b,true);vertex([cx,cz],true);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  if(area>0)geo.setIndex(Array.from({length:pos.length/3},(_,i)=>i-i%3+2-i%3));
+  geo.computeVertexNormals();return geo;
 }
 function surfaceGrid(){
   const cv=document.createElement('canvas');cv.width=2200;cv.height=3000;
@@ -90,7 +119,9 @@ export async function buildRust(scene,all,people,quality,agents){
     const wall=styleFacade(style,variant),base=gate?5.4:0;
     const area=p.slice(1).reduce((n,[x,z],i)=>n+p[i][0]*z-p[i][1]*x,0);
     const roof=style==='french'||style==='english'?slate:roofMat([0xa5583f,0x76504a,0x566064][variant%3]);
-    floor(p,h+.06,roof);
+    const hip=!gate&&!dome&&hipRoof(p,cx,cz,area);
+    floor(p,h+.06,hip?M.darkWood:roof);
+    if(hip)b.add(hip,roof,mtx(0,h+.075,0));
     for(let i=1;i<p.length;i++){
       const a=p[i-1],c=p[i],w=distance(a,c);if(w<.05)continue;
       const x=(a[0]+c[0])/2,z=(a[1]+c[1])/2;
@@ -150,7 +181,6 @@ export async function buildRust(scene,all,people,quality,agents){
   ticks.push((dt,t)=>cabin.position.set(-1,32+28*Math.sin(t*.09),-118));
   cabaret(group,b,ticks);
   street.add(-63.25,-152.65,5,.1,10,1.35,1.13);
-  addTracks(b);
   const treeList={decid:[],conifer:[]};
   function tree(x,z){
     if(surface(x,z)!==1)return;
@@ -189,6 +219,7 @@ export async function buildRust(scene,all,people,quality,agents){
   }
   b.build(group);
   bake(group,{vertexColorKey:VC_MAT});
+  const trains=mappedRides(group,data.tracks,all,ticks);
   instTrees(group,treeList,ticks);
   if(plants.length && quality!=='low'){
     const model=await new GLTFLoader().loadAsync(shrubURL);
@@ -241,7 +272,7 @@ export async function buildRust(scene,all,people,quality,agents){
       v.guest.px=x;v.guest.pz=z;visible.push(v.guest);
     }
   }
-  return {group,street,surface,blocked,snap,lights,near,update(dt,t,camera){
+  return {group,trains,street,surface,blocked,snap,lights,near,update(dt,t,camera){
     for(const tick of ticks)tick(dt,t);
     if(!people)return;
     visible.length=0;people.begin();
@@ -263,35 +294,6 @@ export async function buildRust(scene,all,people,quality,agents){
     });
     people.end();
   }};
-}
-
-// OSM supplies the horizontal alignment. Vertical profiles are illustrative.
-function addTracks(b){
-  const steel=col(0xd0cebf,.48,.18),wood=col(0x805939);
-  for(const [name,p,layer] of data.tracks){
-    const timber=name.startsWith('WODAN'),silver=name==='Silver Star';
-    const m=timber?wood:name.startsWith('blue')?col(0x164fad):name.startsWith('Voltron')?M.darkMetal:steel;
-    const points=[];
-    for(let i=1;i<p.length;i++){
-      const a=p[i-1],c=p[i],n=Math.max(1,Math.ceil(distance(a,c)/4));
-      for(let j=i===1?0:1;j<=n;j++){
-        const x=a[0]+(c[0]-a[0])*j/n,z=a[1]+(c[1]-a[1])*j/n;
-        const along=-(z+214)*1.047;
-        const lift=silver&&Math.abs(x+162-.315*(z+214))<4&&along<185;
-        const y=lift?6+67*Math.sin(Math.PI*Math.max(0,along)/185)**1.5:
-          silver?6+25*Math.sin((along-185)/39)**2:
-          5+Math.min(3,Math.max(0,+layer||0))*1.65+(timber?23:9)*Math.sin(x*.034+z*.028)**2;
-        points.push(vec(x,z,y));
-      }
-    }
-    const curve=new T.CatmullRomCurve3(points);
-    if(curve.getLength()<.2)continue;
-    b.add(new T.TubeGeometry(curve,points.length,.36,5,false),m,mtx(0,0,0));
-    for(let i=0;i<points.length-1;i+=timber?1:3){
-      const q=points[i];
-      b.add(post,timber?wood:steel,mtx(q.x,q.y/2,q.z,0,.24,q.y,.24));
-    }
-  }
 }
 
 // Red mill, marquee and illuminated lattice above the CanCan entrance.

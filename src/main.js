@@ -103,7 +103,7 @@ async function boot() {
     if (park) { park.group.userData.globes.material.emissiveIntensity = T.night ? 1.6 : 0.3; park.group.userData.fallLight?.value.setRGB(...(T.night ? [0.32, 0.27, 0.2] : i === 1 ? [0.95, 0.75, 0.55] : [1, 1, 1])); park.group.userData.globes.material.emissive?.setHex(0xffc27a); /* warm globes, not blown-out squares */ park.lakeFx.setTod(i, sunDir); }
     if (nightStars) nightStars.visible = T.night;
     post?.setLook(i); extras.setTod(i, sunDir);
-    { const U = extras.clouds.material.uniforms; weather?.setBase({ sun: T.sunI, hemi: T.hemiI, env: scene.environmentIntensity, fog: new THREE.Color(T.fog), cover: U.uCover.value, lit: U.uLit.value.clone(), shade: U.uShade.value.clone(), opacity: U.uOpacity.value, night: !!T.night }); }
+    { const U = extras.clouds.material.uniforms; weather?.setBase({ sun: T.sunI, hemi: T.hemiI, env: scene.environmentIntensity, fog: new THREE.Color(T.fog), near:T.fogN, far:T.fogF, cover: U.uCover.value, lit: U.uLit.value.clone(), shade: U.uShade.value.clone(), opacity: U.uOpacity.value, night: !!T.night }); }
     $('tTod').textContent = ['☀', '🌇', '🌙'][i];
     document.querySelectorAll('#tod button').forEach((b) => b.classList.toggle('on', +b.dataset.h === i));
   }
@@ -153,6 +153,10 @@ async function boot() {
   const rust = FILM || params.has('classic') ? null : await buildRust(scene,all,park.crowd.people,quality,park.crowd.agents);
   if (rust) {
     classic.visible=false;
+    const landscape=new THREE.Group();
+    for(const name of ['Forest terrain','Forest canopy'])landscape.add(park.group.getObjectByName(name).clone());
+    landscape.position.y=-.55;landscape.scale.y=.57;
+    rust.group.add(landscape);
     if (quality !== 'low') weatherAll(rust.group,o=>o.userData.noWeather);
     for(const m of NIGHT_MATS) lampPools(m,{wall:true});
     $('attribution').hidden=false;
@@ -220,7 +224,7 @@ async function boot() {
       const len = 0.25 + v * 0.045; for (let i = 0; i < N; i++) { const q = seed[i]; q[2] += v * dt; if (q[2] > 1.5) q[2] -= 35.5; pos[i * 6] = pos[i * 6 + 3] = q[0]; pos[i * 6 + 1] = pos[i * 6 + 4] = q[1]; pos[i * 6 + 2] = q[2]; pos[i * 6 + 5] = q[2] - len; } g.attributes.position.needsUpdate = true; } }; })();
   const body = new RiderBody(); const gp = { x: 0, y: 0, lx: 0, ly: 0, run: false, prev: [] };
   const keys = new Set();
-  const fly = { on: false, pos: new THREE.Vector3(), yaw: 0, pitch: -0.4 };
+  const fly = { on: false, velocity: new THREE.Vector3(), pos: new THREE.Vector3(), yaw: 0, pitch: -0.4 };
 
   // ---- minimap and big map
   const W0 = -560, W1 = 700, Z0 = -600, Z1 = 560;
@@ -378,7 +382,7 @@ async function boot() {
   $('tFull').onclick = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.());
   mini.onclick = () => openMap();
   function cycleCam() { if (state.mode !== 'ride') return; state.camMode = (state.camMode + 1) % 4; toast(['Front seat', 'Chase camera', 'Trackside camera', 'Drone'][state.camMode]); }
-  function toggleFly() { if (state.mode === 'ride') return; fly.on = !fly.on; if (fly.on) { fly.pos.copy(player.pos).add(new THREE.Vector3(0, 40, 0)); fly.yaw = player.yaw; fly.pitch = -0.35; state.mode = 'fly'; toast('Free flight<br><span style="font-size:.55em">WASD · Space up · Ctrl down · Shift fast · V to land</span>'); } else { player.pos.x = fly.pos.x; player.pos.z = fly.pos.z; if(rust){const q=rust.snap(player.pos.x,player.pos.z);player.pos.set(q.x,1.7,q.z);}else if (!inPark(player.pos.x, player.pos.z) || inLake(player.pos.x, player.pos.z, 2)) player.pos.set(ENTRANCE[0], 1.7, ENTRANCE[1] - 20); state.mode = 'walk'; } }
+  function toggleFly() { if (state.mode === 'ride') return; fly.on = !fly.on; if (fly.on) { fly.pos.copy(player.pos).add(new THREE.Vector3(0, 40, 0)); fly.velocity.setScalar(0); fly.yaw = fly.heading = player.yaw; fly.pitch = fly.tilt = -0.35; state.mode = 'fly'; toast('Free flight<br><span style="font-size:.55em">WASD · Space up · Ctrl down · Shift fast · V to land</span>'); } else { player.pos.x = fly.pos.x; player.pos.z = fly.pos.z; if(rust){const q=rust.snap(player.pos.x,player.pos.z);player.pos.set(q.x,1.7,q.z);}else if (!inPark(player.pos.x, player.pos.z) || inLake(player.pos.x, player.pos.z, 2)) player.pos.set(ENTRANCE[0], 1.7, ENTRANCE[1] - 20); state.mode = 'walk'; } }
 
   // ---- multiplayer: other visitors, name entry and chat
   const chatLine = (who, text, mine) => { const d = document.createElement('div'); if (who) { const b = document.createElement('b'); b.textContent = who + ': '; d.appendChild(b); d.appendChild(document.createTextNode(text)); } else { const i = document.createElement('i'); i.textContent = text; d.appendChild(i); }
@@ -562,6 +566,7 @@ async function boot() {
       if(riding)park.tick(dt,t);
       else {minds.update(dt);rust.update(dt,t,camera);}
     } else park.tick(dt,t);
+    audio.passBy(riding ? null : rust?.trains,camera);
     fx.update(dt);
     if (!FILM) { npc.update(dt, player.pos, state.mode === 'walk' && !anyPanel()); if ((state.clkT = (state.clkT || 0) - dt) < 0) { state.clkT = 0.5; const h = minds.hour; $('clock').textContent = clockText(h); for (const p of minds.rides) p.ride.setWait?.(Math.max(5, minds.wait(p)));
       const want = h > 20.6 || h < 6.3 ? 2 : h > 18.4 ? 1 : 0; if (want !== state.tod && state.mode !== 'ride') { fadeIn(); applyTod(want); } } }
@@ -609,10 +614,16 @@ async function boot() {
       let near = null, nd = 12; for (const r of all) { const d = Math.hypot(r.entrance.x - player.pos.x, r.entrance.z - player.pos.z); if (d < nd) { nd = d; near = r; } }
       if (near !== state.near) { state.near = near; const pr = $('prompt'); if (near) { pr.querySelector('.pill').innerHTML = `<b style="font-family:Georgia,serif;font-size:19px">${near.name}</b> <span style="opacity:.7">· ${near.def.kind}</span><br>${mobile ? '<b style="color:#ffd23f">Tap here to ride</b>' : 'Press <kbd>E</kbd> to ride'}`; pr.classList.remove('hidden'); pr.onclick = () => board(near); } else hide('prompt'); }
     } else if (state.mode === 'fly') {
-      const sp = (keys.has('ShiftLeft') ? 90 : 30) * dt; eul.set(fly.pitch, fly.yaw, 0); camera.quaternion.setFromEuler(eul);
+      const sp = keys.has('ShiftLeft') ? 66 : 19;
+      fly.heading=damp(fly.heading,fly.yaw,13,dt);
+      fly.tilt=damp(fly.tilt,fly.pitch,13,dt);
+      eul.set(fly.tilt,fly.heading,clamp((fly.yaw-fly.heading)*.12,-.045,.045)); camera.quaternion.setFromEuler(eul);
       const f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), rr = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
       const mz = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0) - joy.y - gp.y, mx = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0) + joy.x + gp.x;
-      fly.pos.addScaledVector(f, mz * sp).addScaledVector(rr, mx * sp); fly.pos.y += ((keys.has('Space') ? 1 : 0) - (keys.has('ControlLeft') || keys.has('KeyQ') ? 1 : 0)) * sp; fly.pos.y = clamp(fly.pos.y, 2, 900);
+      const desired=f.multiplyScalar(mz).addScaledVector(rr,mx);
+      desired.y+=Number(keys.has('Space'))-Number(keys.has('ControlLeft')||keys.has('KeyQ'));
+      fly.velocity.lerp(desired.clampLength(0,1).multiplyScalar(sp),1-Math.exp(-7*dt));
+      fly.pos.addScaledVector(fly.velocity,dt); fly.pos.y = clamp(fly.pos.y, 2, 900);
       camera.position.copy(fly.pos); camera.up.set(0, 1, 0);
     } else if (state.mode === 'film') { /* the film camera is placed from outside */
     } else if (riding) {
@@ -671,7 +682,7 @@ async function boot() {
     const pov = riding && (state.camMode === 0 || riding.kind !== 'track');
     const spd = riding ? (riding.kind === 'track' ? riding.sim.v : riding.v || 0) : 0;
     const sAmt = pov ? clamp((spd - 12) / 28, 0, 1) : 0;
-    const fov = state.mode === 'walk' && state.tp ? 54 + Math.min(player.vel.length(), 8) : 72 + sAmt * 14 + (pov && riding.kind === 'track' ? clamp((riding.gf.vert - 1) * -2, -3, 4) : 0);
+    const fov = state.mode === 'fly' ? 52+fly.velocity.length()*.13 : state.mode === 'walk' && state.tp ? 54 + Math.min(player.vel.length(), 8) : 72 + sAmt * 14 + (pov && riding.kind === 'track' ? clamp((riding.gf.vert - 1) * -2, -3, 4) : 0);
     if (state.mode !== 'film' && state.mode !== 'menu' && Math.abs(camera.fov - fov) > 0.05) { camera.fov = damp(camera.fov, fov, 4, dt); camera.updateProjectionMatrix(); }
     if (riding && !state.photoTaken && state.rideT > 3) {
       const tr = riding.kind === 'track'; const slow = tr && (riding.def.exciteV ?? 0) >= 99;

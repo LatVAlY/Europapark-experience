@@ -30,3 +30,26 @@ for(const def of TRACK_RIDES){
   assert.ok(Math.abs(times[0]-times[1])<.15,def.id+' frame rate drift '+times);
 }
 console.log(TRACK_RIDES.length+' track rides completed at 20 and 60 Hz. Street contacts passed.');
+
+// Walking and flyover views have their own OSM alignment. Test it independently.
+import { readFileSync } from 'node:fs';
+import { circuits } from '../src/world/circuits.js';
+const map=JSON.parse(readFileSync(new URL('../src/assets/rust.json',import.meta.url)));
+const routes=circuits(map.tracks);
+assert.equal(routes.length,23);
+assert.ok(routes.some(r=>r.splash),'missing lake circuit');
+assert.equal(routes.filter(r=>r.wood||r.blue||r.silver).length,3);
+for(const {curve,name,wood,blue,silver} of routes){
+  assert.ok(curve.closed&&curve.getPoint(0).distanceTo(curve.getPoint(1))<.001,name);
+  const pts=curve.points,n=pts.length;
+  for(let i=0;i<n;i++){
+    const a=pts[i],b=pts[(i+1)%n];
+    assert.ok(a.distanceTo(b)<5,name+' discontinuity at '+i);
+    if(!(wood||blue||silver))continue;
+    for(let j=i+8;j<Math.min(n,i+n-8);j++){
+      const c=pts[j];
+      assert.ok(Math.hypot(a.x-c.x,a.z-c.z)>=2.6||Math.abs(a.y-c.y)>=4.4,name+' crossing '+i+' / '+j);
+    }
+  }
+}
+console.log(routes.length+' mapped circuits closed. Sampled train crossings passed.');

@@ -27,6 +27,11 @@ export function createAudio() {
       track.connect(A.musicBus);
       track.start();
     }).catch(error => console.warn('Score unavailable', error));
+    A.passing=loopNoise('lowpass',180,.68);
+    if(ctx.createStereoPanner){
+      A.direction=ctx.createStereoPanner();
+      A.passing.g.disconnect();A.passing.g.connect(A.direction).connect(comp);
+    }
     A.fountain = loopNoise('bandpass', 2400, .42);
     A.stream = loopNoise('bandpass', 650, .65);
   };
@@ -97,6 +102,22 @@ export function createAudio() {
       if (st.wood && A.clickAcc > 3 / (1 + v * 0.1)) { A.clickAcc = 0; A.click(clamp(v / 30, 0.05, 0.4), 700 + Math.random() * 400); }
       if (st.brake && v > 6 && Math.random() < dt * 6) A.burst(0.12, 3000, 0.4, 'highpass');
     }
+  };
+  A.passBy = (trains,camera) => {
+    if(!A.on)return;
+    const t=A.ctx.currentTime;
+    let gain=0,pan=0,hz=140;
+    for(const train of trains||[]){
+      const v=train.pos.clone().sub(camera.position),d=v.length();
+      const loudness=.16*Math.max(0,1-d/85)**2*Math.min(train.speed/25,1);
+      if(loudness<=gain)continue;
+      gain=loudness;hz=(train.wood?90:175)+train.speed*8;
+      const m=camera.matrixWorld.elements;
+      pan=(v.x*m[0]+v.y*m[1]+v.z*m[2])/Math.max(1,d);
+    }
+    A.passing.g.gain.setTargetAtTime(gain,t,.12);
+    A.passing.f.frequency.setTargetAtTime(hz,t,.1);
+    A.direction?.pan.setTargetAtTime(clamp(pan,-1,1),t,.08);
   };
   A.ambient = (crowd, dt) => { if (!A.on) return; A.crowd.g.gain.setTargetAtTime(crowd * 0.03, A.ctx.currentTime, 0.5); if (crowd > 0.2 && Math.random() < dt * 0.25) A.chirp(); };
   return A;

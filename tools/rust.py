@@ -17,14 +17,14 @@ for e in root.findall('way'):
     k=e.get('id');p=ways[k];t=tags(e);name=t.get('name','')
     if len(p)<2:continue
     x,z=center(p)
-    if not inside(x,z) and not (-610<x<120 and -490<z<-300): continue
+    if name!='Voltron Nevera' and not inside(x,z) and not (-610<x<120 and -490<z<-300): continue
     closed=p[0]==p[-1] and len(p)>3
     if closed and 'building' in t and t['building'] not in ('no','roof','tent'):
         data['buildings'].append([k,name,p,t.get('height'),t.get('building:levels'),t.get('building')=='retail' or t.get('amenity') in ['cafe','restaurant','fast_food']])
     if closed and (t.get('natural')=='water' or t.get('amenity')=='fountain' or t.get('waterway')=='riverbank'):data['water'].append(p)
     if closed and (t.get('natural')=='wood' or t.get('landuse')=='forest'):data['wood'].append(p)
     if closed and t.get('amenity')=='parking':data['parking'].append(p)
-    if t.get('roller_coaster') in ('track','water_track') and t.get('tunnel')!='yes':data['tracks'].append([rides.get(k) or name,p,t.get('layer','1')])
+    if t.get('roller_coaster') in ('track','water_track') or t.get('attraction')=='water_track' and k in rides:data['tracks'].append([rides.get(k) or name,p,t.get('layer','1')])
     if t.get('railway') in ('miniature','monorail','narrow_gauge') and t.get('tunnel')!='yes':data['rail'].append(p)
     h=t.get('highway')
     if h in ['pedestrian','footway','steps','path'] and t.get('access') not in ['private','no']:
@@ -36,6 +36,8 @@ for e in root.findall('way'):
 for e in root.findall('node'):
     p=nodes[e.get('id')]
     if tags(e).get('natural')=='tree' and inside(*p):data['trees'].append(p)
+# Approximate the missing turntable link between the two Voltron mainline ways.
+data['tracks'].append(['Voltron Nevera',[[-350.7,155.3],[-328.6,156.8]],'1'])
 print({k:len(v) for k,v in data.items()})
 data['source']='© OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright'
 json.dump(data,open('src/assets/rust.json','w'),separators=(',',':'),ensure_ascii=False)
