@@ -1,3 +1,4 @@
+import { Clearance } from './clearance.js';
 import { mappedRides } from './mappedRides.js';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -107,19 +108,25 @@ export async function buildRust(scene,all,people,quality,agents){
       }
     }
   }
-  const plants=[],lights=[];
+  const plants=[],lights=[],clearance=new Clearance(surface);
   const slate=roofMat(0x536071),stone=col(0xe1d5bc),iron=col(0x202826,.36,.52);
   const bulb=glow(0xffda93,1);NIGHT_MATS.push(bulb);
   for(const [id,name,p,height,levels,retail] of data.buildings){
     if(id==='221049331')continue;
     const [cx,cz]=mid(p),style=regionAt(cx,cz).style,variant=Math.floor(random()*4);
     const gate=id==='40403277',dome=id==='221049363';
-    const floors=dome?2:Math.min(5,+levels|| (retail?2:1+Math.floor(random()*3)));
+    const footprint=Math.abs(p.slice(1).reduce((n,[x,z],i)=>n+p[i][0]*z-p[i][1]*x,0))/2;
+    const sampledFloors=dome?2:Math.min(5,+levels|| (retail?2:1+Math.floor(random()*3)));
+    // Tiny unlabelled outbuildings should not become three-storey towers.
+    const floors=!levels&&!name&&footprint<24?1:sampledFloors;
     const h=gate?11:dome?6.4:parseFloat(height)||floors*3.2;
     const wall=styleFacade(style,variant),base=gate?5.4:0;
     const area=p.slice(1).reduce((n,[x,z],i)=>n+p[i][0]*z-p[i][1]*x,0);
     const roof=style==='french'||style==='english'?slate:roofMat([0xa5583f,0x76504a,0x566064][variant%3]);
     const hip=!gate&&!dome&&hipRoof(p,cx,cz,area);
+    if(hip)hip.computeBoundingBox();
+    const chimney=['french','german','italian'].includes(style)?1.5:0;
+    clearance.building(p,h+Math.max(chimney,hip?hip.boundingBox.max.y:0)+.15);
     floor(p,h+.06,hip?M.darkWood:roof);
     if(hip)b.add(hip,roof,mtx(0,h+.075,0));
     for(let i=1;i<p.length;i++){
@@ -144,6 +151,18 @@ export async function buildRust(scene,all,people,quality,agents){
           b.add(new T.CylinderGeometry(.42,.31,.64,10),col(0x894834),m);
           const pt=new T.Vector3().setFromMatrixPosition(m);
           plants.push([pt.x,.61,pt.z]);street.add(pt.x,pt.z,1.4,.39);
+        }
+      }
+      if(style==='swiss'&&w>6&&floors>1){
+        const y=h-h/floors+.25;
+        b.add(box,M.darkWood,local(0,y,.49,0,w-.55,.16,1.08));
+        b.add(box,M.darkWood,local(0,y+.87,1,0,w-.55,.11,.14));
+        const count=Math.ceil((w-.65)/.24);
+        for(let j=0;j<=count;j++)
+          b.add(box,M.darkWood,local((j/count-.5)*(w-.65),y+.44,1,0,.105,.86,.09));
+        for(const side of [-1,1]){
+          b.add(box,M.darkWood,local(side*(w-.65)*.5,y+.86,.52,0,.12,.12,1));
+          b.add(box,M.darkWood,local(side*(w-.65)*.5,y+.46,.12,0,.12,.85,.14));
         }
       }
       if(w>7){
@@ -219,7 +238,7 @@ export async function buildRust(scene,all,people,quality,agents){
   }
   b.build(group);
   bake(group,{vertexColorKey:VC_MAT});
-  const trains=mappedRides(group,data.tracks,all,ticks);
+  const trains=mappedRides(group,data.tracks,all,ticks,clearance,street);
   instTrees(group,treeList,ticks);
   if(plants.length && quality!=='low'){
     const model=await new GLTFLoader().loadAsync(shrubURL);
@@ -272,7 +291,7 @@ export async function buildRust(scene,all,people,quality,agents){
       v.guest.px=x;v.guest.pz=z;visible.push(v.guest);
     }
   }
-  return {group,trains,street,surface,blocked,snap,lights,near,update(dt,t,camera){
+  return {group,trains,clearance,street,surface,blocked,snap,lights,near,update(dt,t,camera){
     for(const tick of ticks)tick(dt,t);
     if(!people)return;
     visible.length=0;people.begin();

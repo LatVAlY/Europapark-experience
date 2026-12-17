@@ -53,3 +53,35 @@ for(const {curve,name,wood,blue,silver} of routes){
   }
 }
 console.log(routes.length+' mapped circuits closed. Sampled train crossings passed.');
+
+// Exercise the same post-layout solver against conservative test roof heights.
+import { Clearance } from '../src/world/clearance.js';
+const site=new Clearance((x,z)=>Math.abs(z-700)<2.5?2:1);
+for(const [id,,p] of map.buildings)if(id!=='221049331')site.building(p,10);
+site.prepare(routes);
+let checked=0;
+for(const {curve,name,low,blue,wood,silver} of routes){
+  if(low)continue;
+  checked++;
+  const p=curve.points,n=p.length;
+  for(const a of curve.getSpacedPoints(Math.ceil(curve.getLength()*3))){
+    const roof=site.roof(a.x,a.z,2);
+    if(roof)assert.ok(a.y>roof+2,name+' roof penetration at '+a.toArray());
+  }
+  for(let i=0;i<n;i++){
+    const a=p[i];
+    assert.ok(a.distanceTo(p[(i+1)%n])<5,name+' discontinuity after roof fit');
+    if(!(wood||blue||silver||name==='Schweizer Bobbahn'))continue;
+    for(let j=i+8;j<Math.min(n,i+n-8);j++){
+      const b=p[j];
+      assert.ok(Math.hypot(a.x-b.x,a.z-b.z)>=2.6||Math.abs(a.y-b.y)>=4.4,name+' crossing after roof fit');
+    }
+  }
+}
+assert.equal(site.ground(-76,-91),false,'Walliser Stuben');
+assert.equal(site.ground(0,700),false,'road');
+const bob=routes.find(r=>r.name==='Schweizer Bobbahn');
+const q=bob.curve.getPointAt(.25);
+assert.equal(site.clear(q.clone().setY(q.y-4),q.clone().setY(q.y+6),bob,.6),false,'support through lower track');
+assert.equal(site.clear(new Vector3(-76,0,-91),new Vector3(-76,25,-91),bob,0),false,'support through restaurant');
+console.log(checked+' elevated circuits checked against test roofs. Support collision probes passed.');
