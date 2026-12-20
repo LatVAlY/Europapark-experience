@@ -187,7 +187,10 @@ export async function buildRust(scene,all,people,quality,agents){
   // Broad stone forecourt between the shops and the mill.
   floor([[-58,-153],[-37,-142],[-32,-137],[-49,-121],[-65,-133],[-65,-142]],-.008,M.paving);
   const sphere=new T.IcosahedronGeometry(20.8,8);
-  b.add(sphere,new T.MeshStandardMaterial({color:0xb8c3ce,metalness:.18,roughness:.43,flatShading:true}),mtx(-86,20,-161));
+  // Keep the outside shell reflective and substantial while allowing the
+  // indoor coaster to read through it. The original solid shell hid the ride.
+  const shell=new T.Mesh(sphere,new T.MeshStandardMaterial({color:0xb8c3ce,metalness:.42,roughness:.28,flatShading:true,transparent:true,opacity:.2,depthWrite:false,side:T.DoubleSide}));
+  shell.position.set(-86,20,-161);shell.renderOrder=3;group.add(shell);
   group.add(Object.assign(new T.LineSegments(new T.WireframeGeometry(sphere),new T.LineBasicMaterial({color:0x273b4d,opacity:.77,transparent:true})),{name:'Eurosat seams'}));
   group.children.at(-1).scale.setScalar(1.002);
   group.children.at(-1).position.set(-86,20,-161);
