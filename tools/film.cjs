@@ -45,7 +45,7 @@ function shotFn(s, t0) {
     return p;
   }
   /* an all-black 4K frame is still ~66,000 characters, so the limit grows with the resolution */
-  const blank = (url) => url.length < W * H * (k4 ? 4 : 1) * 0.06;
+  const blank = (url) => url.length < W * H * (k4 ? 4 : 1) * 0.012;   /* a frame of plain sky is small too, but still several times this */
   for (const s of SHOTS) {
     if (mode === 'stills') {
       const p = await open(s);
