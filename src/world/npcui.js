@@ -1,4 +1,5 @@
 // Talking to guests and the visitor's journal: who they are, what they are doing and why, and the stories met so far.
+import { regionAt } from './rustMap.js';
 import { clockText } from './minds.js';
 
 const NEEDS = [['hunger', 'Hungry'], ['wc', 'Needs the toilet'], ['tired', 'Tired'], ['bored', 'Wants a ride']];
@@ -10,7 +11,7 @@ export function createNpcUi({ mapped, minds, stories, $, toast, mobile, show }) 
   const actions = () => (conv?.opts ?? []).filter((_, i) => !answered.has(i));
   function facts() { const g = who.g, f = box.querySelector('.npcf'); f.replaceChildren();
     const row = (k, v) => { const d = el('div', 'row2'); d.append(el('span', 'k', k), el('span', 'v', v)); f.append(d); };
-    const act = g.talkAct ?? g.act; row('Now', minds.doing(g)); if (act?.why) row('Because', act.why); const plan = minds.plan(g); if (plan.length) row('Later', plan.map(([h, t]) => `${clockText(Math.round(h * 4) / 4)} ${t}`).join(' · ')); if (g.log.length) row('So far', g.log.slice(0, 2).map((l) => l[1]).join('; '));
+    const act = g.talkAct ?? g.act; const here = mapped && regionAt(who.px, who.pz).en; row('Now', here && !g.story ? `out for a walk in ${here}` : minds.doing(g)); if (act?.why && !(mapped && !g.story)) row('Because', act.why); const plan = minds.plan(g); if (plan.length) row('Later', plan.map(([h, t]) => `${clockText(Math.round(h * 4) / 4)} ${t}`).join(' · ')); if (g.log.length) row('So far', g.log.slice(0, 2).map((l) => l[1]).join('; '));
     const n = el('div', 'needs'); for (const [k, t] of NEEDS) { const d = el('div'), b = el('i'); b.style.width = `${Math.round(g.need[k] * 100)}%`; const bar = el('span', 'bar'); bar.append(b); d.append(el('span', '', t), bar); n.append(d); } f.append(n); }
   function paint(line) { box.querySelector('.line').textContent = line; const o = box.querySelector('.opts'); o.replaceChildren(); actions().forEach((a, i) => { const b = el('button'); b.append(el('kbd', '', String(i + 1)), el('span', '', a[0])); b.onclick = () => U.choose(i); o.append(b); }); const bye = el('button', 'bye'); bye.append(el('kbd', '', 'Q'), el('span', '', 'Goodbye')); bye.onclick = () => U.close(); o.append(bye); facts(); }
   U.talk = (a, at) => {
