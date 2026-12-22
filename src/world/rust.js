@@ -16,6 +16,7 @@ import { groundMaps, buildGround } from './ground.js';
 import { buildTown } from './town.js';
 import { plantKinds, buildGarden, JET_LIGHT } from './garden.js';
 import { LAMPS } from '../core/lamplight.js';
+import { settle, world, createMover } from './lives.js';
 
 const vec=(x,z,y=0)=>new T.Vector3(x,y,z);
 const mid=p=>p.reduce(([a,b],[x,z])=>[a+x/p.length,b+z/p.length],[0,0]);
@@ -90,7 +91,8 @@ export async function buildRust(scene,all,people,quality,agents,rides,flats){
   mappedRides(group,routes.filter(r=>!used.has(r)),all,ticks,clearance,street);
   const trains=rides.filter(r=>r.mapped).map(r=>({get pos(){return r.cars[Math.min(2,r.cars.length-1)].position;},get speed(){return r.sim.v;},wood:r.def.track==='wood'}));
   mapFlats({group,all,flats,surface,clearance,street,reserve});
-  const planted=buildGarden({group,reserve,K,scatter,data,regionAt,surface,maps,clearance,street,fronts:town.fronts,flags:town.flags,lights});
+  const jets=[],benches=[],spots=settle({group,scatter,surface,maps,street,fronts:town.fronts,reserve,jets});
+  const planted=buildGarden({springs:jets,benches,group,reserve,K,scatter,data,regionAt,surface,maps,clearance,street,fronts:town.fronts,flags:town.flags,lights});
   const ground=buildGround(group,K,maps,quality);scatter.build();
   const blocked=(x,z)=>{const s=surface(x,z);return s===0||s===3||s===4;};
   function snap(x,z){
@@ -110,43 +112,25 @@ export async function buildRust(scene,all,people,quality,agents,rides,flats){
   }
   // Friends chatting wherever there is room beside the flow of people.
   const chats=[];
-  for(let tries=0;tries<9000&&chats.length<520;tries++){
+  for(let tries=0;tries<9000&&chats.length<240;tries++){
     const [a,c]=parkPaths[Math.floor(random()*parkPaths.length)],t=random(),x=a[0]+(c[0]-a[0])*t+(random()-.5)*14,z=a[1]+(c[1]-a[1])*t+(random()-.5)*14;
     if(surface(x,z)!==2||maps.lane(x,z)||maps.at(maps.more,0,x,z)<150||street.contact(vec(x,z),null,1.3,0)||chats.some(q=>(q.x-x)**2+(q.z-z)**2<16))continue;
     const n=2+Math.floor(random()*2.6),turn=random()*6;for(let i=0;i<n;i++){const w=turn+i*6.283/n;chats.push({x:x+.8*Math.sin(w),z:z+.8*Math.cos(w),a:w+Math.PI,kid:random()<.16});}
   }
-  const walkers=parkPaths.filter(([a,c,l])=>l>4&&maps.at(maps.more,0,(a[0]+c[0])/2,(a[1]+c[1])/2)>150).flatMap(([a,c,l])=>Array.from({length:Math.ceil(l/3.4)},()=>({
+  const walkers=parkPaths.filter(([a,c,l])=>l>4&&maps.at(maps.more,0,(a[0]+c[0])/2,(a[1]+c[1])/2)>150).flatMap(([a,c,l])=>Array.from({length:Math.ceil(l/9)},()=>({
     a,c,l,u:random()*2,speed:.83+random()*.65,kid:random()<.18,offset:random()*2.6-1.3
   })));
-  // Reuse guest identities and conversation state. Only offer people who were drawn.
-  const available=agents.filter(a=>a.g&&!a.staff);
-  const visitors=[...chats,...walkers];
-  for(let i=0;i<Math.min(available.length,visitors.length);i++){
-    visitors[i].guest=available[i];
-    visitors[i].kid=!!available[i].kid;
-  }
-  const visible=[];
-  function near(x,z){
-    let best=null,range=2.4;
-    for(const a of visible){
-      const d=Math.hypot(x-a.px,z-a.pz);
-      if(d<range){best=a;range=d;}
-    }
-    return best;
-  }
+  let mover=null;
   function draw(v,x,z,d,t){
-    if(people?.draw(v,x,z,d,t)){
-      if(v.guest){v.guest.px=x;v.guest.pz=z;visible.push(v.guest);}
-      return true;
-    }
-    return false;
+    return !!people?.draw(v,x,z,d,t);
   }
   function distant(v,i,x,z,h,moving,t){ farDraw(v.kid?4+i%2:i%4,x,z,h,moving?(t*v.speed*.72+i*.37)%1:-1,i*7+3,.95+(i%7)*.016); }
-  return {group,trains,clearance,street,surface,blocked,snap,lights,near,scatter,planted,K,update(dt,t,camera){
+  return {group,trains,clearance,street,surface,blocked,snap,lights,scatter,spots,world:()=>world({surface,maps,street,spots,benches,all}),live(wx){mover=createMover({agents,people,surface,street,spots,wx});return mover;},planted,K,update(dt,t,camera){
     KIT.time.value+=dt;KIT.night.value=LAMPS.on.value;JET_LIGHT.value.setScalar(1-.86*KIT.night.value);scatter.update(camera);ground.userData.follow?.(camera);
     for(const tick of ticks)tick(dt,t);
-    const eye=globalThis.__park?.film?.eye;visible.length=0;people?.begin();farBegin();
+    const eye=globalThis.__park?.film?.eye;people?.begin();farBegin();
     const near2=quality==='low'?0:1296,cut=camera.position.y>25?250000:22500;
+    mover?.update(dt,t,camera,near2,cut,eye);
     chats.forEach((v,i)=>{
       const d=(camera.position.x-v.x)**2+(camera.position.z-v.z)**2;
       if(d>cut||eye&&(eye[0]-v.x)**2+(eye[2]-v.z)**2<5)return;
@@ -154,7 +138,7 @@ export async function buildRust(scene,all,people,quality,agents,rides,flats){
       distant(v,i,v.x,v.z,v.a,false,t);
     });
     walkers.forEach((v,i)=>{
-      const {a,c,l}=v,talking=v.guest?.g?.talk;
+      const {a,c,l}=v,talking=null;
       if(!talking)v.u=(v.u+dt*v.speed/l)%2;
       const u=1-Math.abs(1-v.u),dx=c[0]-a[0],dz=c[1]-a[1];
       const x=a[0]+u*dx-v.offset*dz/l,z=a[1]+u*dz+v.offset*dx/l;

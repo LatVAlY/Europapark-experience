@@ -3,7 +3,7 @@
 // weighs everything the park offers against those needs, the distance, the queue, the weather and the hour, and walks to
 // what suits it best. Rides take whole groups from real queues each time a train leaves. Stories (stories.js) hand a
 // group appointments of its own; between those it lives like everyone else.
-import { AREAS } from './layout.js';
+import { AREAS as DRAWN } from './layout.js';
 import { rng } from '../core/util.js';
 
 export const HOUR = 180;   /* seconds in a park hour: time runs twenty times faster than life */
@@ -20,7 +20,8 @@ const THRILL = { 'Hyper coaster': 1, 'Multi-launch coaster': 1, 'Launched coaste
 const INDOOR = /dark|Indoor|theatre|illusion|Suspended/i;
 export const clamp01 = (v) => Math.max(0, Math.min(1, v));
 
-export function createMinds({ crowd, pathPts, rides, amen, benches, grid, hour = 11, wx }) {
+export function createMinds({ crowd, pathPts, rides, amen, benches, grid, hour = 11, wx, areas = DRAWN, extra = null }) {
+  const AREAS = areas;   /* the countries: of the drawn park, or of the surveyed one (lives.js) */
   const r = rng(7117), ag = crowd.agents, pickOf = (l) => l[Math.floor(r() * l.length)];
   const M = { cam: wx.cam, hour, day: 1, groups: [], pois: [], rides: [], news: [], open: true, onNews: null, speed: 1 };
   const news = (text, x, z, big = false) => { M.news.unshift({ h: M.hour, text }); if (M.news.length > 40) M.news.pop(); M.onNews?.(text, x, z, big); };
@@ -77,8 +78,9 @@ export function createMinds({ crowd, pathPts, rides, amen, benches, grid, hour =
     else if (kind === 'cart' || kind === 'balloons') { const p = L(0.3, 3.6); place({ kind: kind === 'cart' ? 'souvenir' : 'balloon', name: kind === 'cart' ? 'the souvenir cart' : 'the balloon seller', q: queueOf([L(0, 1.6), L(0.5, 2.4), L(0.9, 3.2)]), face: ry + Math.PI, serve: 8 }, p.x, p.z); } }
   for (const [x, z, hd] of amen.shows) { const seats = []; for (let j = 0; j < 14; j++) { const a = hd + (j % 7 - 3) * 0.44 + (j > 6 ? 0.22 : 0), rr = 3.2 + (j > 6 ? 1 : 0) + r() * 0.3; seats.push({ x: x + Math.sin(a) * rr, z: z + Math.cos(a) * rr, h: a + Math.PI, who: null }); } place({ kind: 'show', name: 'the juggler', seats }, x + Math.sin(hd) * 4.5, z + Math.cos(hd) * 4.5); }
   benches.forEach(([lx, lz, dx, dz]) => { const x = lx + dx * 2.2, z = lz + dz * 2.2, h = Math.atan2(dz, -dx), s = Math.sin(h), c = Math.cos(h); if (z > 470) return; place({ kind: 'bench', name: 'a bench', seats: [-0.45, 0.45].map((o) => ({ x: x + o * c + s * 0.02, z: z - o * s + c * 0.02, h, sit: true, who: null })) }, x, z, false); });
-  for (const a of AREAS) { const seats = []; for (let j = 0; j < 12; j++) { const g = j / 12 * 6.283 + 0.26; seats.push({ x: a.c[0] + Math.cos(g) * 7.4, z: a.c[1] + Math.sin(g) * 7.4, h: Math.atan2(-Math.cos(g), -Math.sin(g)), who: null }); } place({ kind: 'fountain', name: `the fountain in ${a.en}`, seats }, a.c[0] + 8, a.c[1], false); place({ kind: 'plaza', name: `the square in ${a.en}`, at: a }, a.c[0], a.c[1] + 9, false); }
-  { const spots = []; for (const p of pathPts.slice(0, -2)) for (let i = 4; i < p.length - 4; i += 6) { const d = Math.hypot(p[i].x + 20, p[i].z - 40); if (d < 150) spots.push(p[i]); } spots.filter((_, i) => i % 3 === 0).forEach((p) => { const h = Math.atan2(-20 - p.x, 40 - p.z), s = Math.sin(h), c = Math.cos(h), seats = []; for (let j = 0; j < 10; j++) { const o = (j % 5 - 2) * 0.9, b = 2.6 - (j > 4 ? 1 : 0); seats.push({ x: p.x + s * b + c * o, z: p.z + c * b - s * o, h, who: null }); } place({ kind: 'lake', name: 'the lake', seats }, p.x, p.z, false); }); }
+  if (extra) extra({ place, queueOf, local });
+  else for (const a of AREAS) { const seats = []; for (let j = 0; j < 12; j++) { const g = j / 12 * 6.283 + 0.26; seats.push({ x: a.c[0] + Math.cos(g) * 7.4, z: a.c[1] + Math.sin(g) * 7.4, h: Math.atan2(-Math.cos(g), -Math.sin(g)), who: null }); } place({ kind: 'fountain', name: `the fountain in ${a.en}`, seats }, a.c[0] + 8, a.c[1], false); place({ kind: 'plaza', name: `the square in ${a.en}`, at: a }, a.c[0], a.c[1] + 9, false); }
+  if (!extra) { const spots = []; for (const p of pathPts.slice(0, -2)) for (let i = 4; i < p.length - 4; i += 6) { const d = Math.hypot(p[i].x + 20, p[i].z - 40); if (d < 150) spots.push(p[i]); } spots.filter((_, i) => i % 3 === 0).forEach((p) => { const h = Math.atan2(-20 - p.x, 40 - p.z), s = Math.sin(h), c = Math.cos(h), seats = []; for (let j = 0; j < 10; j++) { const o = (j % 5 - 2) * 0.9, b = 2.6 - (j > 4 ? 1 : 0); seats.push({ x: p.x + s * b + c * o, z: p.z + c * b - s * o, h, who: null }); } place({ kind: 'lake', name: 'the lake', seats }, p.x, p.z, false); }); }
   for (const rd of rides) {
     if (!rd.queue) continue; const { pts, gate, platform, front, out } = rd.queue, sim = rd.sim, kind = rd.def.kind;
     const o = place({ kind: 'ride', name: rd.name, ride: rd, id: rd.id, q: queueOf(pts), gate, platform, out, thrill: THRILL[kind] ?? 0.15, indoor: INDOOR.test(kind), seatsN: Math.max(8, Math.min(28, (rd.def.cars ?? 3) * (rd.def.carOpts?.rows ?? 1) * (rd.def.carOpts?.per ?? 2))), lap: sim?.lapTime || rd.def.duration || 90, last: null, next: r() * 60 }, front.x, front.z);

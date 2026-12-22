@@ -147,8 +147,7 @@ async function boot() {
   }
   buildEntrances(scene, all, grid);
   /* the guests' minds: each group plans its day round the rides, the food and its own needs; time of day and park clock go together */
-  const TOD_HOUR = [11, 19, 21]; const minds = createMinds({ crowd: park.crowd, pathPts: park.pathPts, rides: all, amen: park.amen, benches: park.lampPos, grid, wx: WX });
-  minds.stories = createStories(minds, { crowd: park.crowd, scene, film: FILM }); minds.setHour(TOD_HOUR[state.tod]); park.crowd.minds = minds;
+  const TOD_HOUR = [11, 19, 21];
   const classic = new THREE.Group();
   scene.add(classic);
   for (const o of [...scene.children]) if (!previous.has(o) && o !== classic && o !== park.crowd.people?.group) classic.add(o);
@@ -167,6 +166,9 @@ async function boot() {
     $('arrival').options[0].textContent='French quarter';
     $('arrival').insertAdjacentHTML('beforeend','<option value="parking">Express Lane</option>');
   }
+  if (!rust) scene.add(classic);
+  const minds = createMinds(rust ? { crowd: park.crowd, rides: all, wx: WX, ...rust.world() } : { crowd: park.crowd, pathPts: park.pathPts, rides: all, amen: park.amen, benches: park.lampPos, grid, wx: WX });
+  minds.stories = createStories(minds, { crowd: park.crowd, scene, film: FILM }); minds.setHour(TOD_HOUR[state.tod]); park.crowd.minds = rust ? null : minds; rust?.live(WX);
   const areas = rust ? regions : AREAS;
   if(rust)all.find(r=>r.id==='silverstar').area=regions.find(a=>a.id==='monaco');
   const setTod = (i) => { applyTod(i); minds.setHour(TOD_HOUR[i]); };
@@ -323,7 +325,7 @@ async function boot() {
   const hide = (id) => $(id).classList.add('hidden');
   const anyPanel = () => ['guide', 'map', 'help', 'journal'].some((id) => !$(id).classList.contains('hidden'));
   let toastT = 0; const toast = (txt) => { const t = $('toast'); t.innerHTML = txt; t.style.opacity = 1; toastT = 3.2 + txt.length * 0.012; };
-  const npc = createNpcUi({ mapped:rust, minds, stories: minds.stories, $, toast, mobile, show });
+  const npc = createNpcUi({ mapped:null, minds, stories: minds.stories, $, toast, mobile, show });
   minds.onNews = (text, x, z, big) => { if (!FILM && state.mode !== 'menu' && state.mode !== 'ride' && (big || Math.hypot(x - camera.position.x, z - camera.position.z) < 90)) toast(`<span style="font-size:.7em">${text}</span>`); };
   document.querySelectorAll('[data-close]').forEach((b) => b.onclick = () => b.closest('.panel').classList.add('hidden'));
   $('mapZoom').addEventListener('click',e=>e.stopPropagation());

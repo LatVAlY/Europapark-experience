@@ -96,7 +96,7 @@ export function createStories(M, { crowd, scene, film }) {
     if (S.pending.length && (S.wait -= dt) < 0) { S.wait = 4; cast(); }
     if (M.hour > 21.95) for (const s of S.list) { s.close?.(); s.close = null; }
     const t = performance.now() / 1000; let k = 0; for (const s of S.list) { const a = s.step === 'lost' && s.solo ? s.solo : s.g.lead; if (k < pool.length && !a.hide && a.px !== undefined && Math.hypot(a.px - M.cam.x, a.pz - M.cam.z) < 45) { const sp = pool[k++]; sp.visible = true; sp.position.set(a.px, (a.kid ? 1.65 : 2.15) + Math.sin(t * 2) * 0.04, a.pz); } } for (; k < pool.length; k++) pool[k].visible = false;
-    if (teddy) { const s = S.list.find((q) => q.prop); teddy.visible = !!s; if (s) { teddy.position.set(s.prop.x, 0.48, s.prop.z); teddy.rotation.y = s.prop.h; } } };
+    if (teddy) { const s = S.list.find((q) => q.prop); teddy.visible = !!s; if (s) { teddy.position.set(s.prop.x, 0.61, s.prop.z); teddy.rotation.y = s.prop.h; } } };
   S.prop = (x, z) => { const s = S.list.find((q) => q.prop && q.step === 'lost'); return s && Math.hypot(s.prop.x - x, s.prop.z - z) < 2.6 ? s : null; };
   S.pickUp = (s) => { s.prop = null; S.player.teddy = true; S.found.add(s.id); note(s, 'You found a teddy on a bench. He has one good ear. Someone must be missing him.'); };
   S.find = (s) => { if (!S.found.has(s.id)) { S.found.add(s.id); return true; } return false; };

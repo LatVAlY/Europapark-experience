@@ -11,7 +11,7 @@ export async function loadRiders(scene) {
   nightLit(m);
   const geo = unpack(buf, meta), group = new THREE.Group(); group.name = 'riders'; const list = [];
   for (let k = 0; k < 6; k++) for (const pose of ['sit', 'up']) { const i = new THREE.InstancedMesh(geo[`${k}.${pose}`], m, 140); i.setColorAt(0, SHIRTS[0]); i.count = 0; i.frustumCulled = false; i.castShadow = i.receiveShadow = true; i.instanceMatrix.setUsage(THREE.DynamicDrawUsage); i.userData.keep = i.userData.noWeather = true; group.add(i); list.push(i); }
-  pool = { group, list, geo, mat: m }; pool.walk = []; for (let k = 0; k < 6; k++) for (const pose of ['stand', 'w0', 'w1', 'w2', 'w3', 'w4', 'w5']) { const i = new THREE.InstancedMesh(geo[`${k}.${pose}`], m, 170); i.setColorAt(0, SHIRTS[0]); i.count = 0; i.frustumCulled = false; i.castShadow = i.receiveShadow = true; i.instanceMatrix.setUsage(THREE.DynamicDrawUsage); i.userData.keep = i.userData.noWeather = true; group.add(i); pool.walk.push(i); } scene.add(group); return pool;
+  pool = { group, list, geo, mat: m }; pool.walk = []; pool.sit = []; for (let k = 0; k < 6; k++) { const i = new THREE.InstancedMesh(geo[`${k}.sit`], m, 60); i.setColorAt(0, SHIRTS[0]); i.count = 0; i.frustumCulled = false; i.castShadow = i.receiveShadow = true; i.userData.keep = i.userData.noWeather = true; group.add(i); pool.sit.push(i); } for (let k = 0; k < 6; k++) for (const pose of ['stand', 'w0', 'w1', 'w2', 'w3', 'w4', 'w5']) { const i = new THREE.InstancedMesh(geo[`${k}.${pose}`], m, 170); i.setColorAt(0, SHIRTS[0]); i.count = 0; i.frustumCulled = false; i.castShadow = i.receiveShadow = true; i.instanceMatrix.setUsage(THREE.DynamicDrawUsage); i.userData.keep = i.userData.noWeather = true; group.add(i); pool.walk.push(i); } scene.add(group); return pool;
 }
 export const seated = () => !!pool;
 export function seat(r) { const g = new THREE.Group(); g.userData = { keep: true, arms: [], phase: r() * 6, who: Math.floor(r() * 5.6), dye: SHIRTS[Math.floor(r() * SHIRTS.length)] }; seats.push(g); return g; }
@@ -28,7 +28,8 @@ export function updateRiders(cam, far = 220) {
 /* guests too far away for a full skeleton: six baked phases of the walk, one standing pose */
 const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S1 = new THREE.Vector3();
 export const crowdParts = () => pool && { geo: pool.geo, mat: pool.mat, shirts: SHIRTS };
-export function farBegin() { if (pool) for (const m of pool.walk) m.count = 0; }
+export function farBegin() { if (pool) for (const m of [...pool.walk, ...pool.sit]) m.count = 0; }
 export function farDraw(who, x, z, heading, phase, dye, scale) { if (!pool) return; const m = pool.walk[(who % 6) * 7 + (phase < 0 ? 0 : 1 + Math.floor(phase * 6) % 6)]; if (m.count >= 170) return; M4.compose(P.set(x, 0, z), Q.setFromAxisAngle(Y, heading + Math.PI), S1.setScalar(scale)); m.setMatrixAt(m.count, M4); m.setColorAt(m.count++, SHIRTS[dye % SHIRTS.length]); }
+export function farSit(who, x, y, z, heading, dye) { if (!pool) return; const m = pool.sit[who % 6]; if (m.count >= 60) return; M4.compose(P.set(x, y, z), Q.setFromAxisAngle(Y, heading + Math.PI), S1.setScalar(1)); m.setMatrixAt(m.count, M4); m.setColorAt(m.count++, SHIRTS[dye % SHIRTS.length]); }
 function farMatrix(who, matrix, dye) { const m = pool.walk[(who % 6) * 7]; if (m.count >= 170) return; m.setMatrixAt(m.count, matrix); m.setColorAt(m.count++, dye); m.visible = true; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
-export function farEnd() { if (pool) for (const m of pool.walk) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } }
+export function farEnd() { if (pool) for (const m of [...pool.walk, ...pool.sit]) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; } }
