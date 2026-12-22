@@ -22,8 +22,10 @@ export function groundMaps() {
   /* second map: R inside the park, G planting bed, B/A paving style of the nearest country */
   reset(); paint(data.boundary, '#fff'); grab(more, 0, 8);
   const lane = new Uint8Array(n); reset(); for (const [p, w] of data.paths) paint(p, '#fff', Math.min(w, 3.4)); { const d = g.getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < n; i++) lane[i] = d[i * 4]; }
+  /* how close the nearest path is: planting beds line the paths, lawn and trees fill the rest */
+  const near = new Uint8Array(n); { const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const q = c2.getContext('2d', { willReadFrequently: true }); q.filter = 'blur(9px)'; q.drawImage(cv, 0, 0); const d = q.getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < n; i++) near[i] = d[i * 4]; }
   const at = (m, ch, x, z) => { const i = Math.floor((x - X0) * S), j = Math.floor((z - Z0) * S); return i < 0 || j < 0 || i >= cv.width || j >= cv.height ? 0 : m[(j * cv.width + i) * 4 + ch]; };
-  return { out, more, w: cv.width, h: cv.height, S, at, lane: (x, z) => lane[Math.floor((z - Z0) * S) * cv.width + Math.floor((x - X0) * S)] > 90, setBed: (i, v) => { more[i * 4 + 1] = Math.max(more[i * 4 + 1], v); } };
+  return { out, more, near, w: cv.width, h: cv.height, S, at, lane: (x, z) => lane[Math.floor((z - Z0) * S) * cv.width + Math.floor((x - X0) * S)] > 90, setBed: (i, v) => { more[i * 4 + 1] = Math.max(more[i * 4 + 1], v); } };
 }
 
 export function buildGround(group, K, maps, quality) {

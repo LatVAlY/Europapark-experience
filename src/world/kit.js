@@ -61,7 +61,8 @@ function materials(K) {
     sh.fragmentShader = `precision highp sampler2DArray; uniform sampler2DArray uD, uN; uniform float uWet; varying vec3 vAux; varying vec2 vM; ${LAMP_HEAD}
       float h1(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h1(i), h1(i + vec2(1, 0)), f.x), mix(h1(i + vec2(0, 1)), h1(i + vec2(1, 1)), f.x), f.y); }
       const float SC[12] = float[12](3.0, 2.6, 2.1, 1.12, 2.4, 2.6, 1.9, 2.0, 2.3, 2.6, 2.6, 1.9); const float BUMP[12] = float[12](0.9, 1.3, 1.1, 1.0, 1.0, 1.3, 1.1, 1.0, 1.4, 1.2, 1.3, 1.0); vec4 kN; float kL;\n` + sh.fragmentShader
-      .replace('#include <map_fragment>', `kL = floor(vAux.x + 0.5); int li = int(kL); vec2 tuv = vM / SC[li]; vec4 kd = texture(uD, vec3(tuv, kL)); kN = texture(uN, vec3(tuv, kL)); diffuseColor.rgb *= kd.rgb * (kL == 2.0 || (kL >= 4.0 && kL <= 6.0) || kL == 8.0 || kL == 10.0 ? 1.0 : 2.0);
+      .replace('#include <map_fragment>', `kL = floor(vAux.x + 0.5); int li = int(kL); vec2 tuv = vM / SC[li]; vec4 kd = texture(uD, vec3(tuv, kL)); kN = texture(uN, vec3(tuv, kL)); if (kL == 1.0) kd.rgb = mix(vec3(0.455), kd.rgb, 0.38);   /* limewash: only a hint of the trowel */
+        diffuseColor.rgb *= kd.rgb * (kL == 2.0 || (kL >= 4.0 && kL <= 6.0) || kL == 8.0 || kL == 10.0 ? 1.0 : 2.0);
         { float n = vn(vec2(vM.x * 0.55, vM.y * 0.35) + vWp.xz * 0.13), fine = vn(vM * vec2(9.0, 0.7) + 3.0); float foot = 1.0 - smoothstep(0.05, 0.55 + 0.9 * n, vAux.y), run = (1.0 - smoothstep(0.0, 1.5 + n * 1.5, vAux.z)) * smoothstep(0.52, 0.86, fine) * step(vAux.z, 50.0);
           diffuseColor.rgb *= mix(vec3(1.0), vec3(0.60, 0.56, 0.49), clamp(foot * 0.75 + run * 0.40, 0.0, 1.0)); diffuseColor.rgb *= 0.93 + 0.13 * n; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(kN.b * 1.02, 0.12, 1.0) * (kL == 11.0 ? 0.62 : 1.0) * mix(1.0, 0.55, uWet);')

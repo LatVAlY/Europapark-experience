@@ -532,7 +532,7 @@ export class Teacups extends Flat {
         const handle = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.07, 6, 12, Math.PI), cm); handle.position.set(1.12, 0.5, 0); handle.rotation.z = -Math.PI / 2; cup.add(handle);
         const col3 = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.7, 6), M.metal); col3.position.y = 0.4; cup.add(col3);
         const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.04, 16), M.metal); wh.position.y = 0.76; cup.add(wh);
-        const riders = []; for (let k = 0; k < 3; k++) { const ra = k / 3 * 6.283 + 0.5, rd = rider(); rd.position.set(Math.cos(ra) * 0.6, 0.42, Math.sin(ra) * 0.6); rd.rotation.y = Math.atan2(Math.cos(ra), Math.sin(ra)) + Math.PI; cup.add(rd); riders.push(rd); }
+        const riders = []; for (let k = 0; k < 3; k++) { const ra = k / 3 * 6.283 + 0.5, rd = rider(); rd.position.set(Math.cos(ra) * 0.62, 0.62, Math.sin(ra) * 0.62); rd.scale.setScalar(0.86); rd.rotation.y = Math.atan2(Math.cos(ra), Math.sin(ra)); cup.add(rd); riders.push(rd); }
         if (!this.seatR) { this.seatR = riders[0]; this.seatR.userData.keep = true; }
         bake(cup, { vertexColorKey: VC_MAT }); cup.userData.keep = true; this.cups.push({ g: cup, w: 0, a: Math.random() * 6, bias: (Math.random() - 0.5) * 2 });
       }

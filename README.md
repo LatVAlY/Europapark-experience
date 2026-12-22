@@ -43,7 +43,7 @@ npm run dev        # develop with hot reload
 npm run build      # writes dist/index.html and copies it to ./index.html
 ```
 
-Or just open `index.html` in a browser. It works offline.
+Then run `npm start` and open http://localhost:8188. The page loads its models and materials from `kit/`, so it needs a web server; opening the file directly from disk does not work.
 
 ## Mapped walks
 
@@ -52,6 +52,26 @@ The default walk and flight use the same geometry as the park map. Press M to se
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The derived database [rust.json](src/assets/rust.json) is available under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Regenerate it with `python3 tools/rust.py extract.osm` using the bounding box in that script. The approximate local origin is 48.266° N, 7.722° E. Poly Haven skies and shrub are processed by `blender/skyplates.py` and `blender/terrace.py`. The music source is `tools/score.py`.
 
 Run `node tools/physics-check.mjs` to check station returns and movement at different frame rates. These simulations do not represent measured ride telemetry.
+
+## How the park is made
+
+Everything that stands on the map is built by code from parts made in Blender. `npm run build` is all you need to play; these scripts only matter if you want to change the parts:
+
+```bash
+python3 blender/fetch_kit.py                                         # CC0 materials and props from Poly Haven (about 1 GB, not committed)
+blender -b -P blender/leaves.py -- blender/kit_out                   # models leaves and needles one by one, renders them as twigs
+blender -b -P blender/trees.py -- blender/kit_out                    # grows trees, hedges and flowers from those twigs
+blender -b -P blender/kit.py -- blender/kit_out                      # windows, shopfronts, dormers, balconies, cars, reduced props
+blender -b -P blender/pack_textures.py -- blender/kit_out kit        # packs everything into kit/
+blender -b -P blender/riders.py -- kit                               # seats and walks the MakeHuman guests
+```
+
+- `src/world/town.js` splits each mapped outline into houses and gives every country its own walls, windows and roofs.
+- `src/world/garden.js` plants the park and sets out lamps, benches, cafés, the car park, flags and fountains.
+- `src/world/ground.js` blends lawn, soil, paving and asphalt in one surface; `src/world/kit.js` holds the materials and draws each object at the detail its distance needs.
+- `src/rides/onmap.js` builds the coasters along their surveyed lines. Heights, lifts, launches and inversions are estimated, not measured.
+
+To film the park, start the server and run `FILM_URL=http://localhost:8188/ FILM_SHOTS=tools/trailer.json node tools/film.cjs film --4k --samples=10`.
 
 ## Highlights
 
@@ -194,6 +214,8 @@ There is no asset pipeline. Geometry comes from splines, sweeps and instanced pr
 Ideas, bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md). Good first contributions: a new flat ride, a better track layout, a new area detail, or a performance fix for phones.
 
 ## Credits
+
+Building materials, street furniture and statues in `kit/` are from [Poly Haven](https://polyhaven.com) (CC0), reduced for the game. Buildings were modelled by eye from openly licensed photos on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Europa-Park); no photo is included.
 
 - Created by [Abdelfettah Latrache](https://www.linkedin.com/in/abdelfettah-latrache), pair-programmed with Claude.
 - Inspired by [StarKnightt/rollercoaster](https://github.com/StarKnightt/rollercoaster). The see-through water follows the approach described in [iamtechartist/water-world](https://github.com/iamtechartist/water-world).
