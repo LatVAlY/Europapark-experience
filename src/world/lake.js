@@ -7,7 +7,7 @@ import { LAMPS, N_LAMPS } from '../core/lamplight.js';
 const TOD = [
   { sky: 0x2f6fc4, hor: 0xbcd6ee, sun: [1.0, 0.96, 0.88], amb: 0.42 },
   { sky: 0x4a6fae, hor: 0xf2b684, sun: [1.0, 0.66, 0.4], amb: 0.3 },
-  { sky: 0x04060e, hor: 0x0e1630, sun: [0.2, 0.25, 0.4], amb: 0.06 },
+  { sky: 0x04060e, hor: 0x0e1630, sun: [0.035, 0.045, 0.08], amb: 0.035 },
 ];
 
 // shared by every water surface, so one clock and one time of day drive them all
@@ -39,7 +39,7 @@ export function waterMaterial({ flat = 0, flow = 0, center = [0, 0], r = 1 } = {
       float caustic(vec2 p, float t) { vec2 s1 = slope(p * 1.3, t * 1.1), s2 = slope(p * 2.1 + 7.0, t * 0.9 + 3.0); float c = 1.0 - smoothstep(0.0, 0.5, length(s1 * 2.2 + s2 * 1.8)); return c * c; }
       void main() {
         vec2 p = vW.xz; vec3 V = normalize(cameraPosition - vW); float dist = length(cameraPosition - vW);
-        vec2 g = slope(p, uTime) * (1.0 - smoothstep(60.0, 420.0, dist) * 0.8);
+        vec2 g = slope(p, uTime) * (uFlat > 0.0 ? 0.30 : 1.0) * (1.0 - smoothstep(60.0, 420.0, dist) * 0.8);
         g += (vec2(vnoise(p * 3.0 + uTime * 0.7), vnoise(p * 3.0 - uTime * 0.6 + 9.0)) - 0.5) * 0.12 * (1.0 - smoothstep(10.0, 90.0, dist));
         vec3 N = normalize(vec3(-g.x, 1.0, -g.y));
         // through the surface to the bed
@@ -47,14 +47,15 @@ export function waterMaterial({ flat = 0, flow = 0, center = [0, 0], r = 1 } = {
         float grain = vnoise(bp * 0.9) * 0.6 + vnoise(bp * 4.0) * 0.4; float stones = smoothstep(0.62, 0.8, vnoise(bp * 0.45 + 3.0));
         vec3 bed = mix(vec3(0.62, 0.56, 0.42), vec3(0.42, 0.4, 0.33), grain); bed = mix(bed, vec3(0.2, 0.22, 0.2), stones * 0.7); bed = mix(bed, vec3(0.16, 0.28, 0.16), smoothstep(1.2, 3.5, dd) * vnoise(bp * 0.25 + 20.0));
         float ca = caustic(bp, uTime); float sunUp = clamp(uSun.y * 3.0, 0.0, 1.0);
-        vec3 light = vec3(uAmb) + uSunCol * sunUp * uDim * (0.55 + 1.5 * ca) * exp(-dd * 0.18);
+        vec3 light = vec3(uAmb) + uSunCol * sunUp * uDim * (0.55 + (uFlat > 1.5 ? 0.12 : uFlat > 0.0 ? 0.75 : 1.5) * ca) * exp(-dd * 0.18);
         // pools are clear and turquoise; the park lake is a natural one: algae-green and murky, so the bed fades within a metre or two
         bool lakeW = uFlat <= 0.0;
-        vec3 absorb = lakeW ? exp(-vec3(0.95, 0.42, 0.5) * (dd + tHit) * 0.9) : exp(-vec3(0.5, 0.11, 0.075) * (dd + tHit) * 0.75);
-        vec3 body = (lakeW ? vec3(0.025, 0.075, 0.06) : vec3(0.03, 0.2, 0.22)) * (uAmb + sunUp * uDim * 0.7);
-        vec3 under = bed * light * absorb + body * (1.0 - absorb.g);
+        vec3 absorb = lakeW ? exp(-vec3(0.95, 0.42, 0.5) * (dd + tHit) * 0.9) : exp(-(uFlat > 1.5 ? vec3(0.62, 0.23, 0.27) : vec3(0.5, 0.11, 0.075)) * (dd + tHit) * 0.75);
+        vec3 body = (lakeW ? vec3(0.025, 0.075, 0.06) : (uFlat > 1.5 ? vec3(0.022, 0.095, 0.078) : vec3(0.035, 0.17, 0.18))) * (uAmb + sunUp * uDim * 0.7);
+        vec3 under = (uFlat > 1.5 ? 0.14 : 0.85) * bed * light * absorb + body * (1.0 - absorb.g);
         // what the surface mirrors
         vec3 Rf = reflect(-V, N); Rf.y = abs(Rf.y); vec3 skyc = mix(uHor, uSky, pow(Rf.y, 0.45)) * mix(1.0, 0.55, 1.0 - uDim);
+        if (uFlat > 0.0) { float bank = 0.17 + 0.07 * vnoise(Rf.xz * 9.0 + p * 0.02) + 0.05 * vnoise(Rf.xz * 31.0); skyc = mix(vec3(0.055, 0.085, 0.045) * (uAmb + sunUp * uDim * 0.9), skyc, smoothstep(bank - 0.13, bank + 0.22, Rf.y)); }
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
         float glit = pow(max(dot(Rf, uSun), 0.0), 380.0) * 6.0 + pow(max(dot(Rf, uSun), 0.0), 40.0) * 0.25;
         vec3 col = mix(under, skyc, fres) + uSunCol * glit * uDim * step(0.0, uSun.y + 0.2);

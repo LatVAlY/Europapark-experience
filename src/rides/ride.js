@@ -8,7 +8,9 @@ import { M, col, glow, paint } from '../core/mats.js';
 import { DEG, textSprite, bake, VC_MAT } from '../core/util.js';
 import { fx } from '../world/fx.js';
 import { SCENERY, showBuildings } from './scenery.js';
-import { guest } from '../world/queues.js';
+import { guest as doll } from '../world/queues.js';
+import { seated, stander } from './riders.js';
+const guest = (r, kid) => seated() ? stander(r, kid) : doll(r, kid);
 import { NIGHT_MATS } from '../world/buildings.js';
 import { rng, boxWorldUV } from '../core/util.js';
 
@@ -33,7 +35,7 @@ export class Ride {
     const [ox, oz] = def.origin, rot = (def.rot || 0) * DEG, oy = def.oy || 0;
     const c = Math.cos(rot), s = Math.sin(rot);
     const pts = def.layout().map((q) => { const [x, y, z] = q.p; return { ...q, p: [ox + x * c - z * s, y + oy, oz + x * s + z * c] }; });
-    this.track = new Track(pts, { autoBank: def.autoBank ?? 1, bankMax: def.bankMax ?? 78, name: def.name });
+    this.track = new Track(pts, { autoBank: def.autoBank ?? 1, bankMax: def.bankMax ?? 78, name: def.name, ease: def.smooth });
     this.sim = new RideSim(this.track, def);
     const vs = this.sim.profile(); this.track.autoBank(vs); this.sim.profile();
     this.stats = { maxV: this.sim.maxV, lap: this.sim.lapTime, length: this.track.length, top: Math.max(...Array.from({ length: this.track.count }, (_, i) => this.track.pos[i * 3 + 1])) };
@@ -148,11 +150,12 @@ export class Ride {
     const spacing = d.supportSpacing ?? (d.track === 'wood' ? 4 : 9); const st = d.track || 'steel';
     const mats = []; const f = tr.frame(); const r = d.supportR ?? (st === 'wood' ? 0.12 : 0.35);
     const pt = V();
+    const taken = (x, z, y) => d.blockedAt?.(x, z, y);
     const noSup = (s) => (!d.darkSupports && inRanges(this.darkR, s)) || inRanges(this.tunnelR, s) || (d.noSupport && d.noSupport(s, tr));
     // a support may not stand in the path of another part of the same track: riders passing below it need a clear envelope
     const env = []; { const g = tr.frame(); for (let q = 0; q < tr.length; q += 1.5) { tr.sample(q, g); env.push(g.pos.x, g.pos.y, g.pos.z); } }
     const hangT = st === 'suspended'; const bents = [];
-    const inPath = (x, z, yTop, s0, rad) => { for (let k = 0; k < env.length; k += 3) { const q = k / 3 * 1.5; let ds = Math.abs(q - s0); ds = Math.min(ds, tr.length - ds); if (ds < 9) continue;
+    const inPath = (x, z, yTop, s0, rad) => { if (taken(x, z, yTop)) return true; for (let k = 0; k < env.length; k += 3) { const q = k / 3 * 1.5; let ds = Math.abs(q - s0); ds = Math.min(ds, tr.length - ds); if (ds < 9) continue;
       const dx = env[k] - x, dz = env[k + 2] - z; if (dx * dx + dz * dz > rad * rad) continue; const lo = env[k + 1] - (hangT ? 5 : 0.9); if (lo < yTop - 0.3) return true; } return false; };
     for (let s = 0; s < tr.length; s += spacing) {
       if (noSup(s)) continue;
@@ -288,7 +291,7 @@ export class Ride {
         bx(0.5, 0.25, 1.4, S.desk, bxx + 0.6, fy + 1.1, bz); const op = guest(r, false); op.position.set(bxx - 0.2, fy, bz); op.rotation.y = Math.PI / 2; grp.add(op); }
       if (clear) for (let z = -len / 2 + len / 8; z < len / 2; z += len / 4) for (const x of [-w / 4, w / 4]) { bx(0.35, 0.1, 1.8, S.lamp, x, 4.85, z).castShadow = false; bx(0.04, 0.3, 0.04, S.dark, x, 5.05, z); }
     }
-    const sign = textSprite(d.name, { size: 56, scale: 1.6 }); sign.position.set(0, 9, 0); grp.add(sign);
+    if (!d.onMapTrack) { const sign = textSprite(d.name, { size: 56, scale: 1.6 }); sign.position.set(0, 9, 0); grp.add(sign); }
     this.group.add(grp);
     if (d.track === 'trough' || d.track === 'river') { /* platform is fine */ }
   }
@@ -301,7 +304,7 @@ export class Ride {
       this.group.add(car); this.cars.push(car);
     }
     this.carGap = d.carGap ?? 2.6; this.sim.trainLen = (n - 1) * this.carGap + 1;
-    this.seatRider = this.cars[0].userData.riders[d.seatIndex ?? 0];
+    this.seatRider = this.cars[0].userData.riders[d.seatIndex ?? 0] ?? this.cars.flatMap((c) => c.userData.riders)[0];   /* a locomotive has no passengers of its own */
     this.spin = 0; this.spinV = 0;
   }
   update(dt, t, riding) {

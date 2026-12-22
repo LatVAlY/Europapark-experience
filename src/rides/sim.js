@@ -30,6 +30,9 @@ export class RideSim {
     this.s = this.stationS; this.v = 0; this.a = 0; this.phase = 'load'; this.wait = 2 + Math.random() * 6;
     this.laps = 0; this.dwell = def.dwell ?? 9; this.departing = true;
     this.T = new THREE.Vector3(); this.tmp = track.frame();
+    /* trim speeds: how fast each metre may be taken with believable forces, eased back so the train slows before the bend, not in it */
+    if (def.govern) { const n = track.count, c = this.cap = new Float32Array(n + 1), k = new THREE.Vector3(); for (let i = 0; i <= n; i++) { track.curvature(i * track.ds, k); const m = k.length(), up = k.y / (m || 1), g = up < 0 ? 3.6 + up * 1.7 : 3.6 + up * .2; c[i] = Math.sqrt(Math.max(9, g * G / Math.max(m, 1e-4))); }
+      for (let p = 0; p < 2; p++) for (let i = n - 1; i >= 0; i--) c[i] = Math.min(c[i], Math.sqrt(c[(i + 1) % n] ** 2 + 2 * 7 * track.ds)); for (let i = n - 1, e = c[0]; i > 0; i--) { c[i] = Math.min(c[i], Math.sqrt(e * e + 14 * track.ds)); e = c[i]; if (i < n - 200) break; } }
   }
   slope(s) {
     // Integral of grade over a uniformly loaded train = head-to-tail height difference.
@@ -71,9 +74,10 @@ export class RideSim {
       case 'splash': if (this.v > (sec.speed ?? 5)) a = -(sec.decel ?? 14); break;
       default: break;
     }
+    if (this.cap && (sec.type === 'free' || sec.type === 'launch')) { const c = this.cap[Math.min(this.cap.length - 1, Math.round(this.s / tr.ds))]; if (this.v > c) a = Math.min(a, Math.max(-14, (c - this.v) / dt)); }
     if (sec.type !== 'station') this.departing = false;
     this.v += a * dt;
-    if (sec.type === 'free' && this.v < 1.2) this.v = 1.2; // tyres in the valleys: never valley
+    { const m = this.def.minV ?? 1.2; if (sec.type === 'free' && this.v < m) this.v = Math.min(m, this.v + 5 * dt + (this.v < 1.2 ? 1.2 : 0)); } // tyres in the valleys: never valley
     this.s += (v0 + this.v) * .5 * dt; if (this.s >= L) this.s -= L;
     this.a = (this.v - v0) / Math.max(dt, 1e-4);
   }

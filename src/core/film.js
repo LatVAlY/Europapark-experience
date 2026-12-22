@@ -25,7 +25,7 @@ export function createFilm({ THREE, renderer, camera, step, time }) {
   }
   /* place the camera for time tc: shot(tc) returns { p:[x,y,z], l:[x,y,z], fov, focus (m), fstop, mm (focal length, for the aperture) } */
   function place(shot, tc, k, n) {
-    const s = shot(tc); api.eye = s.p; camera.position.set(...s.p); camera.up.set(0, 1, 0); camera.lookAt(...s.l);
+    const s = shot(tc); api.eye = s.p; camera.position.set(...s.p); camera.up.set(...(s.up ?? [0, 1, 0])); camera.lookAt(...s.l);
     if (s.fov && camera.fov !== s.fov) { camera.fov = s.fov; camera.updateProjectionMatrix(); }
     camera.getWorldDirection(fwd); rt.crossVectors(fwd, camera.up).normalize(); up.crossVectors(rt, fwd);
     const focus = s.focus ?? tmp.set(...s.l).distanceTo(camera.position);

@@ -1,4 +1,5 @@
 import { buildRust } from './world/rust.js';
+import { loadRiders, updateRiders } from './rides/riders.js';
 import { drawRust, regions } from './world/rustMap.js';
 import { move } from './world/contact.js';
 import { panoramas } from './world/panorama.js';
@@ -118,6 +119,7 @@ async function boot() {
 
   // ---- rides
   await loadCarModels();
+  await loadRiders(scene).catch((e) => console.warn('seated riders unavailable', e));
   const previous = new Set(scene.children);
   const rides = [];
   for (const [i, def] of TRACK_RIDES.entries()) { await progress(`Building ${def.name}…`, 0.05 + 0.6 * i / TRACK_RIDES.length); rides.push(new Ride(def, scene)); }
@@ -150,7 +152,7 @@ async function boot() {
   const classic = new THREE.Group();
   scene.add(classic);
   for (const o of [...scene.children]) if (!previous.has(o) && o !== classic && o !== park.crowd.people?.group) classic.add(o);
-  const rust = FILM || params.has('classic') ? null : await buildRust(scene,all,park.crowd.people,quality,park.crowd.agents);
+  const rust = (FILM && !params.has('map')) || params.has('classic') ? null : await buildRust(scene,all,park.crowd.people,quality,park.crowd.agents,rides,flats);
   if (rust) {
     classic.visible=false;
     const landscape=new THREE.Group();
@@ -562,11 +564,12 @@ async function boot() {
         if (far !== r.lodFar) { r.lodFar = far; for (const o of r.lodMeshes) o.geometry = far ? o.userData.lo : o.userData.hi; } } }
     for (const f of flats) { f.update(dt, t, riding === f); if (riding === f) for (let k = 1; k < ffN && !f.done(); k++) f.update(dt, t, true); }
     if(rust){
-      classic.visible=!!riding; rust.group.visible=!riding;
-      if(riding)park.tick(dt,t);
+      const away=riding&&!riding.mapped; classic.visible=!!away; rust.group.visible=!away;
+      if(away)park.tick(dt,t);
       else {minds.update(dt);rust.update(dt,t,camera);}
     } else park.tick(dt,t);
-    audio.passBy(riding ? null : rust?.trains,camera);
+    updateRiders(camera);
+    audio.passBy(riding && !riding.mapped ? null : rust?.trains,camera);
     fx.update(dt);
     if (!FILM) { npc.update(dt, player.pos, state.mode === 'walk' && !anyPanel()); if ((state.clkT = (state.clkT || 0) - dt) < 0) { state.clkT = 0.5; const h = minds.hour; $('clock').textContent = clockText(h); for (const p of minds.rides) p.ride.setWait?.(Math.max(5, minds.wait(p)));
       const want = h > 20.6 || h < 6.3 ? 2 : h > 18.4 ? 1 : 0; if (want !== state.tod && state.mode !== 'ride') { fadeIn(); applyTod(want); } } }
@@ -674,10 +677,10 @@ async function boot() {
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
     sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
     smallCull.update(camera); updateTreeLod(camera);
-    if (state.night) { if (!(state.lampT = (state.lampT || 0) + dt) || state.lampT > 0.25) { state.lampT = 0; updateLamps(rust&&!riding?rust.lights:park.lampPos, camera.position); } LAMPS.on.value = 1; } else LAMPS.on.value = 0;
+    if (state.night) { if (!(state.lampT = (state.lampT || 0) + dt) || state.lampT > 0.25) { state.lampT = 0; updateLamps(rust&&!(riding&&!riding.mapped)?rust.lights:park.lampPos, camera.position); } LAMPS.on.value = 1; } else LAMPS.on.value = 0;
     $('keys').classList.toggle('hidden', mobile || state.mode !== 'walk' || state.keysOff || anyPanel());
     WATER.setDim(1 - 0.6 * weather.state.ov);
-    extras.update(dt, camera); if(!rust||riding) grass.update(dt, camera); else if(grass.mesh)grass.mesh.visible=false; weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.id === 'kassandra'))); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
+    extras.update(dt, camera); if(!rust||riding&&!riding.mapped) grass.update(dt, camera); else if(grass.mesh)grass.mesh.visible=false; weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.id === 'kassandra'))); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
     // speed sensation on the rides: wider field of view and a radial blur
     const pov = riding && (state.camMode === 0 || riding.kind !== 'track');
     const spd = riding ? (riding.kind === 'track' ? riding.sim.v : riding.v || 0) : 0;
@@ -728,7 +731,11 @@ async function boot() {
   if (params.has('name')) { $('pname').value = params.get('name'); state.joinNet(); }
   if (params.has('ride')) { const r = all.find((x) => x.id === params.get('ride')); if (r) { board(r); if (params.has('cam')) state.camMode = +params.get('cam'); if (params.has('at') && r.sim) { r.sim.s = +params.get('at'); r.sim.phase = 'run'; r.sim.departing = false; r.sim.v = +(params.get('v') ?? 10); hide('info'); } if (params.has('at') && !r.sim) { r.phase = +params.get('at'); hide('info'); } } }
   else if (params.has('walk')) { enterWalk(); if (params.has('x')) { player.pos.set(+params.get('x'), 1.7, +params.get('z')); player.yaw = +(params.get('yaw') ?? 0) * DEG; } }
-  window.__park = { audio, rust, LAMPS, THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player, post, extras, sky, crowd: park.crowd, minds, npc };
+  /* for the film: what the front row sees, and where a train is */
+  const povCam = new THREE.PerspectiveCamera(), povQ = new THREE.Quaternion();
+  const filmPov = (id) => { const r = all.find((q) => q.id === id); r.seatCamera(povCam, povQ); const f = new THREE.Vector3(0, -.06, -1).applyQuaternion(povCam.quaternion), u = new THREE.Vector3(0, 1, 0).applyQuaternion(povCam.quaternion), p = povCam.position; return { p: p.toArray(), l: p.clone().addScaledVector(f, 30).toArray(), up: u.toArray() }; };
+  const trainAt = (id, car = 0) => { const r = all.find((q) => q.id === id); return r.cars[Math.min(car, r.cars.length - 1)].position.toArray(); };
+  window.__park = { filmPov, trainAt, audio, rust, LAMPS, THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player, post, extras, sky, crowd: park.crowd, minds, npc };
   if (FILM) { state.mode = 'film'; document.body.classList.add('film'); hide('menu'); scene.traverse((o) => { if (o.userData.label) o.visible = false; }); extras.noFlare = true; extras.flare.traverse((o) => { o.visible = false; }); /* the sprite flare is a game effect; the sky's sun and the bloom stand in for the lens */ /* game signage floats in the air: not in the film */ window.__park.film = createFilm({ THREE, renderer, camera, step, time: () => t }); step(1 / 60); }
   else frame();
 }

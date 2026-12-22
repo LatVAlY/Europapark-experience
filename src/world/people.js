@@ -2,6 +2,7 @@
 // on, so they are not part of this repository or the public site: blender/export_people.py converts your own download into
 // the git-ignored folder people/. When that folder can be reached (film renders, or the game on your own computer) the
 // guests nearest the camera are drawn with the scans; everywhere else the built-in figures are used.
+import { nightLit } from './kit.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -65,7 +66,7 @@ export async function loadPeople(base, scene) {
     m.customProgramCacheKey = () => 'person'; return m;
   }
   function slot(c) {
-    const root = clone(c.root), u = { uTop: { value: new THREE.Vector4() }, uLeg: { value: new THREE.Vector4() }, uMean: { value: new THREE.Vector2(...c.mean) } }, mat = material(c, u);
+    const root = clone(c.root), u = { uTop: { value: new THREE.Vector4() }, uLeg: { value: new THREE.Vector4() }, uMean: { value: new THREE.Vector2(...c.mean) } }, mat = material(c, u); nightLit(mat);
     root.traverse((o) => { if (!o.isMesh) return; o.material = mat; o.castShadow = o.receiveShadow = true; o.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.95, 0), 1.5); });
     root.matrixAutoUpdate = false; group.add(root);
     const mixer = new THREE.AnimationMixer(root), act = (n) => { const a = mixer.clipAction(c.clips.find((k) => k.name.startsWith(n))); a.play(); a.paused = true; return a; };

@@ -3,6 +3,7 @@
 //   npm run build
 //   node tools/film.cjs stills [shotNames...]   -> film/stills/<shot>.jpg (one frame per shot, mid-shot)
 //   node tools/film.cjs film [--4k] [--resume]             -> film/walkthrough.mp4 (every shot back to back)
+// FILM_URL=http://localhost:8188/ films the mapped park from a running server (npm start), e.g. with FILM_SHOTS=tools/trailer.json.
 // Shots live in tools/shots.json (FILM_SHOTS points to another list). Needs playwright-core and Chrome (or `playwright` with Chromium) and ffmpeg.
 const fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
 let chromium; try { ({ chromium } = require('playwright-core')); } catch { ({ chromium } = require('playwright')); }
@@ -16,8 +17,9 @@ const FPS = 24, SAMPLES = opt('samples', mode === 'film' ? 24 : 48);
 
 /* page-side: camera along a smoothstepped dolly from `from` to `to` over the shot */
 function shotFn(s, t0) {
+  if (s.pov) return () => ({ ...__park.filmPov(s.pov), fov: s.fov, focus: s.focus, fstop: s.fstop, mm: s.mm });   /* the front row of a train */
   return (tc) => { const u = Math.min(1, Math.max(0, (tc - t0) / s.dur)), e = u * u * (3 - 2 * u), L = (a, b) => a.map((v, i) => v + (b[i] - v) * e);
-    const to = s.to || s.from; return { p: L(s.from.p, to.p), l: L(s.from.l, to.l), fov: s.fov, focus: s.focus, fstop: s.fstop, mm: s.mm }; };
+    const to = s.to || s.from; const l = s.follow ? __park.trainAt(s.follow, s.car ?? 1).map((v, i) => v + (s.aim?.[i] ?? 0)) : L(s.from.l, to.l); return { p: L(s.from.p, to.p), l, fov: s.fov, focus: s.focus, fstop: s.fstop, mm: s.mm }; };
 }
 (async () => {
   fs.mkdirSync(path.join(OUT, 'stills'), { recursive: true });
@@ -30,10 +32,13 @@ function shotFn(s, t0) {
   async function open(s, skip = 0) {
     const p = await b.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: k4 ? 2 : 1 });
     p.on('pageerror', (e) => console.error('page error:', e.message));
-    await p.goto('file://' + (process.env.FILM_HTML || path.join(ROOT, 'dist/index.html')) + `?film&h=${s.h ?? 1}&wx=${s.wx ?? 0}&q=high` + (PEOPLE ? `&people=${encodeURIComponent('file://' + PEOPLE + '/')}` : ''));
+    await p.goto((process.env.FILM_URL || 'file://' + (process.env.FILM_HTML || path.join(ROOT, 'dist/index.html'))) + `?film&${process.env.FILM_URL ? 'map&' : ''}h=${s.h ?? 1}&wx=${s.wx ?? 0}&q=high` + (PEOPLE && !process.env.FILM_URL ? `&people=${encodeURIComponent('file://' + PEOPLE + '/')}` : ''));
     await p.waitForFunction(() => window.__park?.film, null, { timeout: 240000 });
     await p.evaluate(`window.__S = ${JSON.stringify(s)}; window.__shot = (${shotFn})(__S, 0); __park.film.advance(${s.settle ?? 6}, 1 / 30, __shot);`);
     /* optional: put a coaster train at a point on its track (metres) and speed when the shot starts */
+    if (s.ride?.tag || s.near) await p.evaluate((s) => { const at = (id, tag) => { const r = __park.rides.find((q) => q.id === id), m = r.track.marks.find((q) => q.tag === tag); return [r, m ? m.s : 0]; };
+      if (s.ride?.tag) { const [r, m] = at(s.ride.id, s.ride.tag); s.ride.s = (m + s.ride.off + r.track.length) % r.track.length; }
+      if (s.near) { const [r, m] = at(s.near.id, s.near.tag), f = r.track.frame(), o = s.near.off; r.track.sample(m, f); s.from.p = [f.pos.x + f.right.x * o[0] + f.tan.x * o[2], o[1], f.pos.z + f.right.z * o[0] + f.tan.z * o[2]]; delete s.near; } return s; }, s).then((q) => { s = q; return p.evaluate(`window.__S = ${JSON.stringify(q)};`); });
     if (s.ride) await p.evaluate(`{ const r = __park.rides.find((x) => x.id === ${JSON.stringify(s.ride.id)}); r.sim.s = ${s.ride.s}; r.sim.v = ${s.ride.v ?? 5}; r.sim.phase = 'run'; r.sim.departing = false; }`);
     await p.evaluate(`{ const f = __park.film, t0 = f.time(); window.__shot = (${shotFn})(__S, t0); }`);
     if (skip) { await roll(p); await p.evaluate(`{ const f = __park.film, half = ${0.5 / FPS}; for (let i = 1; i < ${skip}; i++) { f.advance(half, half / ${SAMPLES}, __shot); f.advance(half, half); } }`); }

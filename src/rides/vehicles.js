@@ -1,4 +1,5 @@
 // Ride vehicles and their riders. Every vehicle is a Group facing -Z with its floor at y=0 on the track's up axis.
+import { seated, seat } from './riders.js';
 import * as THREE from 'three';
 import { col, M, glow, paint } from '../core/mats.js';
 import { R, pick, bake, VC_MAT } from '../core/util.js';
@@ -24,6 +25,7 @@ function geos() {
 // a seated rider; arms animate via userData.arms
 const EYE = new THREE.MeshBasicMaterial({ color: 0x1a1410 }), MOUTH = new THREE.MeshBasicMaterial({ color: 0x8a2a2a });
 export function rider(r = R) {
+  if (seated()) return seat(r);
   const g = geos(); const p = new THREE.Group();
   const sm = col(pick(shirt, r)), sk = col(pick(skins, r), 0.8), hm = col(pick(hair, r), 0.9), pm = col(pick([0x223355, 0x333333, 0x5a4a3a, 0x6688aa], r));
   const t = new THREE.Mesh(g.torso, sm); t.position.y = 0.42; p.add(t);
@@ -42,6 +44,7 @@ export function rider(r = R) {
   return p;
 }
 export function animateRiders(car, excite, t) {
+  car.userData.raise = excite > 0.5;
   if (car.userData.armsUp) { const up = excite > 0.5; car.userData.armsUp.visible = up; car.userData.armsDown.visible = !up; }
   for (const rd of car.userData.liveRiders || []) {
     for (const a of rd.children) if (a.userData.armUp) a.visible = false;
@@ -217,7 +220,7 @@ export function makeCar(style, color, idx = 0, opts = {}) {
     }
     default: box(1.4, 0.5, 2, body, 0, 0.4, 0); seatRow(grp, 2, 0, 0.5, 0.6, sm, riders);
   }
-  grp.userData.riders = riders;
+  grp.userData.riders = riders; for (const r of riders) r.userData.car = grp;
   // the rider whose seat the camera takes stays a live object; everything else is baked into a few meshes
   const live = opts.liveSeat != null && idx === 0 ? riders[opts.liveSeat] : null;
   if (live) live.userData.keep = true;

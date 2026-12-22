@@ -53,7 +53,7 @@ export function helix(center, { radius = 20, startAngle = 0, turns = 1, y0 = 10,
 
 // ---------- the Track
 export class Track {
-  constructor(points, { closed = true, autoBank = 1, bankMax = 75, name = '' } = {}) {
+  constructor(points, { closed = true, autoBank = 1, bankMax = 75, name = '', ease = 0 } = {}) {
     this.name = name;
     this.src = points.map((q) => ({ ...q, p: new THREE.Vector3(...q.p) }));
     this.closed = closed; this.autoBankK = autoBank; this.bankMax = bankMax;
@@ -76,8 +76,8 @@ export class Track {
     }
     // Ease curvature changes over a short rail transition. Smooth in metres,
     // then reparameterise so a metre of train travel remains a metre on the rail.
-    if (closed && /Silver Star|blue fire|Voltron|WODAN/i.test(name)) {
-      const sigma = name === 'Silver Star' ? 5 : 2.25;
+    if (closed && (ease || /Silver Star|blue fire|Voltron|WODAN/i.test(name))) {
+      const sigma = ease || (name === 'Silver Star' ? 5 : 2.25);
       const half = Math.ceil(3*sigma/this.ds);
       const points = [], lengths=[0], parameters = this.u.slice();
       for(let i=0;i<=S;i++){

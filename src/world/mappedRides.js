@@ -1,6 +1,5 @@
 import { bake, VC_MAT } from '../core/util.js';
 import * as T from 'three';
-import { circuits } from './circuits.js';
 
 const Y=new T.Vector3(0,1,0),box=new T.BoxGeometry(),tube=new T.CylinderGeometry(.5,.5,1,8);
 const material=new T.MeshStandardMaterial({roughness:.72});
@@ -19,10 +18,8 @@ function frame(curve,u,bank){
   return {pos,dir,right,up,at:(x,y)=>pos.clone().addScaledVector(right,x).addScaledVector(up,y)};
 }
 
-export function mappedRides(group,tracks,all,ticks,clearance,street){
+export function mappedRides(group,routes,all,ticks,clearance,street){
   const trains=[];
-  const routes=circuits(tracks);
-  clearance.prepare(routes);
   for(const route of routes){
     const {curve,name,wood,blue,silver,splash,low}=route;
     const buckets=new Map(),length=curve.getLength(),bank=!splash&&!low;

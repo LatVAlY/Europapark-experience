@@ -26,7 +26,7 @@ export function lampPools(mat, { wear = false, wall = false } = {}) {
       if (lpOn > 0.0) { float a = 0.0;
         for (int i = 0; i < ${N_LAMPS}; i++) { vec3 d = vLpW - lpPos[i]; float r2 = dot(d.xz, d.xz);   // ground distance from the post
           a += 1.0 / (1.0 + r2 * 0.12) * (1.0 - smoothstep(25.0, 70.0, r2)); }${wall ? '\n        a *= 0.55 * (1.0 - smoothstep(1.0, 9.0, vLpW.y)) + 0.1;   // on walls: a wash of light that fades up the facade' : ''}
-        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.74, 0.42) * a * lpOn * 4.0; }`);
+        totalEmissiveRadiance += diffuseColor.rgb * vec3(1.0, 0.74, 0.42) * min(a, 1.3) * lpOn * 1.7; }`);
     /* walls: the bottom half-metre is darker and dirtier where rain splashes back off the ground, with a ragged top edge */
     if (wall) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n diffuseColor.rgb *= mix(0.66, 1.0, smoothstep(0.05, 0.75 + 0.25 * sin(vLpW.x * 1.7 + vLpW.z * 2.3) * sin(vLpW.x * 0.6 - vLpW.z * 0.9), vLpW.y));');
   };

@@ -11,3 +11,6 @@ film/
 # Renderpeople scans: their licence allows use but not redistribution, so they never go into this public repo
 people/
 *.fbx
+
+# intermediate files of the town kit (blender/leaves.py, trees.py, kit.py)
+blender/kit_out/
