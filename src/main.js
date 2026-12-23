@@ -157,6 +157,8 @@ async function boot() {
     const landscape=new THREE.Group();
     for(const name of ['Forest terrain','Forest canopy'])landscape.add(park.group.getObjectByName(name).clone());
     landscape.position.y=-.55;landscape.scale.y=.57;
+    { /* sink the old ground well below the park, so channels and ponds can be dug into the new one */
+      const t=landscape.children[0],g=t.geometry=t.geometry.clone(),p=g.attributes.position; for(let i=0;i<p.count;i++)if(Math.hypot((p.getX(i)-40)/1.1,p.getZ(i)+10)<690)p.setY(i,-16); }
     rust.group.add(landscape);
     if (quality !== 'low') weatherAll(rust.group,o=>o.userData.noWeather);
     for(const m of NIGHT_MATS) lampPools(m,{wall:true});
@@ -344,13 +346,14 @@ async function boot() {
     state.mode = 'ride'; state.ride = r; state.ff = 1; state.slowT = 0; state.photo = null; state.photoTaken = false; state.lookYaw = 0; state.lookPitch = 0; state.camMode = 0; state.rideT = 0; state.screamCd = 0; body.reset(); state.pkV = 0; state.pkG = 1; state.loG = 1;
     if (r.kind === 'track') { const sim = r.sim; sim.s = sim.stationS; sim.v = 0; sim.phase = 'load'; sim.wait = 4; sim.departing = true; r.startLaps = sim.laps; }
     else r.start();
+    if (r.enclosed) { applyTod(2); r.enter(scene); if (r.set?.moon != null) moon.intensity = r.set.moon; const p = park.crowd.people?.group; if (p) p.visible = false; }
     r.riding = true;
     const d = r.def; $('info').querySelector('.card').innerHTML = `<div style="font-size:12px;opacity:.7;text-transform:uppercase;letter-spacing:1px">${d.kind} · ${r.area?.en ?? ''}</div><h3>${d.name}</h3><p style="margin:6px 0 8px;font-size:14px;opacity:.9;line-height:1.4">${d.blurb}</p><div class="facts">${Object.entries(d.facts).map(([k, v]) => `<span><b>${k}</b> ${v}</span>`).join('')}</div>`;
     $('info').classList.remove('hidden'); $('info').style.opacity = 1; state.infoT = 9;
     camera.fov = 78; camera.updateProjectionMatrix();
   }
   function leaveRide(silent) {
-    const r = state.ride; if (!r) return; r.riding = false; r.releaseSeat(); state.ride = null; hide('end'); hide('info');
+    const r = state.ride; if (!r) return; r.riding = false; r.releaseSeat(); if (r.enclosed) { r.exit(); applyTod(2); const p = park.crowd.people?.group; if (p) p.visible = true; } state.ride = null; hide('end'); hide('info');
     if (!silent) { fadeIn(); player.pos.copy(r.entrance); player.pos.y = 1.7; const d = r.faceTo.clone().sub(r.entrance); player.yaw = Math.atan2(d.x, d.z) + Math.PI; enterWalk(); }
     renderer.toneMappingExposure = state.baseExp;
   }
@@ -495,8 +498,9 @@ async function boot() {
   const tmpF = rides[0].track.frame(); const shake = new THREE.Euler();
   function rideCamera(r, dt, t) {
     eul.set(state.lookPitch, state.lookYaw, 0); lookQ.setFromEuler(eul);
-    if (state.camMode === 0 || r.kind !== 'track') {
-      if (state.camMode === 0 || r.id === 'voletarium') { r.seatCamera(camera, lookQ); r.seatRider && (r.seatRider.visible = false);
+    const own = state.camMode === 0 || r.id === 'voletarium' || r.tight;   /* some rides only make sense from the seat */
+    if (own || r.kind !== 'track') {
+      if (own) { r.seatCamera(camera, lookQ); r.seatRider && (r.seatRider.visible = false);
         if (r.kind === 'track') { body.update(dt, r.gf, r.sim.v, r.sim.s, r.def.track || 'steel'); body.apply(camera); }
         else if (r.g != null) { body.update(dt, { vert: r.g, lat: 0, lon: 0 }, r.v || 0, 0, 'flat'); body.apply(camera); }
         return; }
@@ -568,10 +572,10 @@ async function boot() {
     if(rust){
       const away=riding&&!riding.mapped; classic.visible=!!away; rust.group.visible=!away;
       if(away)park.tick(dt,t);
-      else {minds.update(dt);rust.update(dt,t,camera);}
+      else {minds.update(dt);if(riding?.enclosed)riding.indoor(dt,camera);else {rust.update(dt,t,camera);rust.mirror(renderer,scene,state.tod,camera,dt);}}
     } else park.tick(dt,t);
     updateRiders(camera);
-    audio.passBy(riding && !riding.mapped ? null : rust?.trains,camera);
+    audio.passBy(riding && (!riding.mapped || riding.enclosed) ? null : rust?.trains,camera);
     fx.update(dt);
     if (!FILM) { npc.update(dt, player.pos, state.mode === 'walk' && !anyPanel()); if ((state.clkT = (state.clkT || 0) - dt) < 0) { state.clkT = 0.5; const h = minds.hour; $('clock').textContent = clockText(h); for (const p of minds.rides) p.ride.setWait?.(Math.max(5, minds.wait(p)));
       const want = h > 20.6 || h < 6.3 ? 2 : h > 18.4 ? 1 : 0; if (want !== state.tod && state.mode !== 'ride') { fadeIn(); applyTod(want); } } }
@@ -679,10 +683,10 @@ async function boot() {
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
     sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
     smallCull.update(camera); updateTreeLod(camera);
-    if (state.night) { if (!(state.lampT = (state.lampT || 0) + dt) || state.lampT > 0.25) { state.lampT = 0; updateLamps(rust&&!(riding&&!riding.mapped)?rust.lights:park.lampPos, camera.position); } LAMPS.on.value = 1; } else LAMPS.on.value = 0;
+    if (state.night) { if (!(state.lampT = (state.lampT || 0) + dt) || state.lampT > 0.25) { state.lampT = 0; updateLamps(riding?.enclosed?riding.lamps:rust&&!(riding&&!riding.mapped)?rust.lights:park.lampPos, camera.position); } LAMPS.on.value = 1; } else LAMPS.on.value = 0;
     $('keys').classList.toggle('hidden', mobile || state.mode !== 'walk' || state.keysOff || anyPanel());
     WATER.setDim(1 - 0.6 * weather.state.ov);
-    extras.update(dt, camera); if(!rust||riding&&!riding.mapped) grass.update(dt, camera); else if(grass.mesh)grass.mesh.visible=false; weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.id === 'kassandra'))); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
+    extras.update(dt, camera); if(!rust||riding&&!riding.mapped) grass.update(dt, camera); else if(grass.mesh)grass.mesh.visible=false; weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.enclosed || riding.id === 'kassandra'))); if (riding?.enclosed) riding.mood(); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
     // speed sensation on the rides: wider field of view and a radial blur
     const pov = riding && (state.camMode === 0 || riding.kind !== 'track');
     const spd = riding ? (riding.kind === 'track' ? riding.sim.v : riding.v || 0) : 0;

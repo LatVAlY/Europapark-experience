@@ -2,9 +2,11 @@ import { Clearance } from './clearance.js';
 import { mappedRides } from './mappedRides.js';
 import { circuits } from './circuits.js';
 import { farBegin, farDraw, farEnd, crowdParts } from '../rides/riders.js';
+import { mapIndoor } from '../rides/interiors.js';
 import { mapRides, mapFlats, starts, heights } from '../rides/onmap.js';
 import * as T from 'three';
 import data from '../assets/rust.json';
+import lines from '../assets/lines.json';
 import { gates, regionAt, line } from './rustMap.js';
 import { Street } from './contact.js';
 import { Batcher, mtx, rng, bake, VC_MAT, textPlane } from '../core/util.js';
@@ -40,6 +42,7 @@ function surfaceGrid(){
   }
   paint(data.boundary,'#004000');
   for(const p of data.water)paint(p,'#0000ff');
+  for(const [p,w] of data.rivers)paint(p,'#0000ff',w);
   for(const p of data.paving)paint(p,'#00ff00');
   for(const p of data.roads)paint(p,'#00ff00',5);
   for(const [p,w] of data.paths)paint(p,'#00ff00',w);
@@ -53,16 +56,22 @@ function surfaceGrid(){
 
 /* the broad forecourt between the French shops and the mill is missing from the survey */
 data.paving.push([[-58,-153],[-37,-142],[-32,-137],[-49,-121],[-65,-133],[-65,-142],[-58,-153]]);
+/* railway, monorail and boat circuits, surveyed as closed loops; the rafting channel is also dug into the ground */
+for(const k in lines)if(k!=='Whale Adventures')data.tracks.push([k,lines[k]]);
+data.rivers=[[lines['Fjord-Rafting'],5.8],[lines['Whale Adventures'],5.8]];
+for(const p of data.paths)if(p[0].some(([x,z],i,a)=>i&&Math.hypot((x+a[i-1][0])/2+200,(z+a[i-1][1])/2-364)<6))p[2]=true;
 export async function buildRust(scene,all,people,quality,agents,rides,flats){
   const group=new T.Group();scene.add(group);
   const b=new Batcher(),random=rng(981),street=new Street(),ticks=[],surface=surfaceGrid();
   const K=await loadKit(quality),scatter=new Scatter(group),maps=groundMaps(),clearance=new Clearance(surface),lights=[];
   plantKinds(scatter,K);
   {const c=crowdParts();if(c)for(let k=0;k<6;k++)scatter.kind('sitter'+k,[{to:70,parts:[{geo:c.geo[k+'.sit'],mat:c.mat,shadow:1}]}],1.4);}
-  const pool=waterMaterial({flat:.7}),pond=waterMaterial({flat:2.6});
+  const pool=waterMaterial({flat:.7}),lakes=[];
+  /* the point of a lake furthest from its shore */
+  function heart(p){let b=null,d=-1;for(let i=0;i<4000;i++){const q=p[i%p.length],o=p[(i*7+3)%p.length],x=q[0]+(o[0]-q[0])*random(),z=q[1]+(o[1]-q[1])*random();if(surface(x,z)!==3)continue;let e=1e9;for(const [a,c] of p)e=Math.min(e,Math.hypot(a-x,c-z));if(e>d){d=e;b=[x,z];}}return b;}
   for(const p of data.water){
     const area=Math.abs(p.slice(1).reduce((n,[x,z],i)=>n+p[i][0]*z-p[i][1]*x,0))/2;
-    const m=new T.Mesh(polygon(p),area>2500?pond:pool);m.position.y=-.25;m.userData.noWeather=m.userData.keep=true;m.name='water';group.add(m);
+    const big=area>2500,m=new T.Mesh(polygon(p),big?waterMaterial({flat:2.6}):pool);if(big){const [x,z]=heart(p);lakes.push({m,x,z,R:Math.sqrt(area/Math.PI)*1.15+10,tod:-1});}m.position.y=-.25;m.userData.noWeather=m.userData.keep=true;m.name='water';group.add(m);
   }
   const parkPaths=[];
   for(const [p] of data.paths)for(let i=1;i<p.length;i++){const l=distance(p[i-1],p[i]);if(l>2)parkPaths.push([p[i-1],p[i],l]);}
@@ -87,10 +96,11 @@ export async function buildRust(scene,all,people,quality,agents,rides,flats){
   bake(group,{vertexColorKey:VC_MAT});
   const routes=circuits(data.tracks,starts,heights),reserve=[];
   clearance.prepare(routes);
-  const used=mapRides({group,routes,all,rides,clearance,surface,lane:maps.lane});
+  const used=mapRides({group,routes,all,rides,clearance,surface,lane:maps.lane,K});
   mappedRides(group,routes.filter(r=>!used.has(r)),all,ticks,clearance,street);
   const trains=rides.filter(r=>r.mapped).map(r=>({get pos(){return r.cars[Math.min(2,r.cars.length-1)].position;},get speed(){return r.sim.v;},wood:r.def.track==='wood'}));
   mapFlats({group,all,flats,surface,clearance,street,reserve});
+  mapIndoor({group,all,rides,flats,K});
   const jets=[],benches=[],spots=settle({group,scatter,surface,maps,street,fronts:town.fronts,reserve,jets});
   const planted=buildGarden({springs:jets,benches,group,reserve,K,scatter,data,regionAt,surface,maps,clearance,street,fronts:town.fronts,flags:town.flags,lights});
   const ground=buildGround(group,K,maps,quality);scatter.build();
@@ -121,11 +131,22 @@ export async function buildRust(scene,all,people,quality,agents,rides,flats){
     a,c,l,u:random()*2,speed:.83+random()*.65,kid:random()<.18,offset:random()*2.6-1.3
   })));
   let mover=null;
+  /* six pictures from just above the water, with the kit's plants and windows drawn for each direction in turn */
+  function shoot(renderer,scene,l){
+    const res=quality==='medium'?256:512,rt=l.rt??=new T.WebGLCubeRenderTarget(res,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter}),cam=l.cam??=new T.CubeCamera(.4,3000,rt),was=renderer.getRenderTarget(),shade=renderer.shadowMap.autoUpdate,hid=[];
+    cam.position.set(l.x,.9,l.z);if(cam.coordinateSystem!==renderer.coordinateSystem){cam.coordinateSystem=renderer.coordinateSystem;cam.updateCoordinateSystem();}cam.updateMatrixWorld(true);
+    group.traverse(o=>{if(o.visible&&(o.name==='water'||o.name==='blades')){o.visible=false;hid.push(o);}});renderer.shadowMap.autoUpdate=false;
+    cam.children.forEach((c,i)=>{c.updateMatrixWorld(true);c.matrixWorldInverse.copy(c.matrixWorld).invert();scatter.update({position:cam.position,fov:60,projectionMatrix:c.projectionMatrix,matrixWorldInverse:c.matrixWorldInverse,getWorldDirection:v=>c.getWorldDirection(v)},true);rt.texture.generateMipmaps=i===5;renderer.setRenderTarget(rt,i);renderer.clear();renderer.render(scene,c);});
+    renderer.setRenderTarget(was);renderer.shadowMap.autoUpdate=shade;for(const o of hid)o.visible=true;const u=l.m.material.uniforms;u.uProbe.value=rt.texture;u.uPc.value.set(l.x,.9,l.z,l.R);
+  }
   function draw(v,x,z,d,t){
     return !!people?.draw(v,x,z,d,t);
   }
   function distant(v,i,x,z,h,moving,t){ farDraw(v.kid?4+i%2:i%4,x,z,h,moving?(t*v.speed*.72+i*.37)%1:-1,i*7+3,.95+(i%7)*.016); }
-  return {group,trains,clearance,street,surface,blocked,snap,lights,scatter,spots,world:()=>world({surface,maps,street,spots,benches,all}),live(wx){mover=createMover({agents,people,surface,street,spots,wx});return mover;},planted,K,update(dt,t,camera){
+  return {group,trains,clearance,street,surface,blocked,snap,lights,scatter,spots,world:()=>world({surface,maps,street,spots,benches,all}),mirror(renderer,scene,tod,camera,dt){
+    if(quality==='low')return;if(tod!==this.tod){this.tod=tod;this.still=0;}if((this.still+=dt)<.35)return;
+    const l=lakes.filter(q=>q.tod!==tod&&Math.hypot(q.x-camera.position.x,q.z-camera.position.z)<q.R+190)[0];if(l){l.tod=tod;shoot(renderer,scene,l);scatter.update(camera,true);}
+  },live(wx){mover=createMover({agents,people,surface,street,spots,wx});return mover;},planted,K,update(dt,t,camera){
     KIT.time.value+=dt;KIT.night.value=LAMPS.on.value;JET_LIGHT.value.setScalar(1-.86*KIT.night.value);scatter.update(camera);ground.userData.follow?.(camera);
     for(const tick of ticks)tick(dt,t);
     const eye=globalThis.__park?.film?.eye;people?.begin();farBegin();

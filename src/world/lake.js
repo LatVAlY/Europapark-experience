@@ -16,7 +16,7 @@ export const WATER = { setFirework(p, c, k) { SH.uFw.value.copy(p); SH.uFwC.valu
   setTod(i, sun) { const T = TOD[i]; SH.uSky.value.set(T.sky); SH.uHor.value.set(T.hor); SH.uSunCol.value.set(...T.sun); SH.uAmb.value = T.amb; SH.uSun.value.copy(i === 2 ? new THREE.Vector3(0.3, 0.8, -0.5) : sun).normalize(); } };
 // flat > 0: a channel or pool of that depth everywhere, with flow streaks running along the strip at `flow`
 export function waterMaterial({ flat = 0, flow = 0, center = [0, 0], r = 1 } = {}) {
-  const U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...SH, uCenter: { value: new THREE.Vector2(center[0], center[1]) }, uR: { value: r }, uFlat: { value: flat }, uFlow: { value: flow }, lpPos: LAMPS.pos, lpOn: LAMPS.on };
+  const U = { ...THREE.UniformsUtils.clone(THREE.UniformsLib.fog), ...SH, uCenter: { value: new THREE.Vector2(center[0], center[1]) }, uR: { value: r }, uFlat: { value: flat }, uFlow: { value: flow }, uProbe: { value: null }, uPc: { value: new THREE.Vector4(0, 0, 0, 0) }, lpPos: LAMPS.pos, lpOn: LAMPS.on };
   return new THREE.ShaderMaterial({ uniforms: U, fog: true, side: flat > 0 ? THREE.DoubleSide : THREE.FrontSide,
     vertexShader: `
       varying vec3 vW; varying vec2 vUv;
@@ -25,7 +25,7 @@ export function waterMaterial({ flat = 0, flow = 0, center = [0, 0], r = 1 } = {
         #include <fog_vertex>
       }`,
     fragmentShader: `
-      uniform vec3 lpPos[${N_LAMPS}]; uniform float lpOn; uniform vec3 uFw, uFwC; uniform float uTime, uAmb, uR, uDim, uFlat, uFlow; uniform vec3 uSun, uSunCol, uSky, uHor; uniform vec2 uCenter; varying vec3 vW; varying vec2 vUv;
+      uniform vec3 lpPos[${N_LAMPS}]; uniform float lpOn; uniform vec3 uFw, uFwC; uniform float uTime, uAmb, uR, uDim, uFlat, uFlow; uniform vec3 uSun, uSunCol, uSky, uHor; uniform vec2 uCenter; uniform samplerCube uProbe; uniform vec4 uPc; varying vec3 vW; varying vec2 vUv;
       #include <common>
       #include <fog_pars_fragment>
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -51,11 +51,13 @@ export function waterMaterial({ flat = 0, flow = 0, center = [0, 0], r = 1 } = {
         // pools are clear and turquoise; the park lake is a natural one: algae-green and murky, so the bed fades within a metre or two
         bool lakeW = uFlat <= 0.0;
         vec3 absorb = lakeW ? exp(-vec3(0.95, 0.42, 0.5) * (dd + tHit) * 0.9) : exp(-(uFlat > 1.5 ? vec3(0.62, 0.23, 0.27) : vec3(0.5, 0.11, 0.075)) * (dd + tHit) * 0.75);
-        vec3 body = (lakeW ? vec3(0.025, 0.075, 0.06) : (uFlat > 1.5 ? vec3(0.022, 0.095, 0.078) : vec3(0.035, 0.17, 0.18))) * (uAmb + sunUp * uDim * 0.7);
+        vec3 body = (lakeW ? vec3(0.025, 0.075, 0.06) : (uFlat > 1.5 ? vec3(0.022, 0.095, 0.078) : vec3(0.035, 0.17, 0.18))) * (uAmb + sunUp * uDim * 0.7 * uSunCol.g);
         vec3 under = (uFlat > 1.5 ? 0.14 : 0.85) * bed * light * absorb + body * (1.0 - absorb.g);
         // what the surface mirrors
         vec3 Rf = reflect(-V, N); Rf.y = abs(Rf.y); vec3 skyc = mix(uHor, uSky, pow(Rf.y, 0.45)) * mix(1.0, 0.55, 1.0 - uDim);
-        if (uFlat > 0.0) { float bank = 0.17 + 0.07 * vnoise(Rf.xz * 9.0 + p * 0.02) + 0.05 * vnoise(Rf.xz * 31.0); skyc = mix(vec3(0.055, 0.085, 0.045) * (uAmb + sunUp * uDim * 0.9), skyc, smoothstep(bank - 0.13, bank + 0.22, Rf.y)); }
+        /* the shore itself, seen from the middle of the lake and shifted to where this ray would meet it */
+        if (uPc.w > 0.0) { vec3 o = vW - uPc.xyz, rd = normalize(vec3(Rf.x, max(Rf.y, 0.012), Rf.z)); float b = dot(o, rd), t = -b + sqrt(max(0.0, b * b - dot(o, o) + uPc.w * uPc.w)); skyc = min(textureCube(uProbe, o + rd * t).rgb, vec3(2.2)); }
+        else if (uFlat > 0.0) { float bank = 0.17 + 0.07 * vnoise(Rf.xz * 9.0 + p * 0.02) + 0.05 * vnoise(Rf.xz * 31.0); skyc = mix(vec3(0.055, 0.085, 0.045) * (uAmb + sunUp * uDim * 0.9), skyc, smoothstep(bank - 0.13, bank + 0.22, Rf.y)); }
         float fres = 0.02 + 0.98 * pow(1.0 - max(dot(N, V), 0.0), 5.0);
         float glit = pow(max(dot(Rf, uSun), 0.0), 380.0) * 6.0 + pow(max(dot(Rf, uSun), 0.0), 40.0) * 0.25;
         vec3 col = mix(under, skyc, fres) + uSunCol * glit * uDim * step(0.0, uSun.y + 0.2);

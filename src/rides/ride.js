@@ -27,6 +27,7 @@ const inRanges = (r, s) => r.some(([a, b]) => s >= a && s <= b);
 // coaster lumber: southern pine gone silver-brown in the weather (members too thin for visible grain)
 const _timber = {};
 function timber(k = 1) { return (_timber[k] ??= new THREE.MeshStandardMaterial({ color: new THREE.Color(0x8e8270).multiplyScalar(k), roughness: 0.9 })); }
+const ONE = new THREE.Quaternion();
 export class Ride {
   constructor(def, parent) {
     this.def = def; this.kind = 'track'; this.name = def.name; this.id = def.id;
@@ -40,7 +41,7 @@ export class Ride {
     const vs = this.sim.profile(); this.track.autoBank(vs); this.sim.profile();
     this.stats = { maxV: this.sim.maxV, lap: this.sim.lapTime, length: this.track.length, top: Math.max(...Array.from({ length: this.track.count }, (_, i) => this.track.pos[i * 3 + 1])) };
     this.splashS = (def.splashAt || []).map((tag) => this.markS(tag));
-    this.darkR = envRanges(this.track, 'dark'); this.tunnelR = envRanges(this.track, 'tunnel'); this.waterR = envRanges(this.track, 'water');
+    this.darkR = envRanges(this.track, 'dark'); this.tunnelR = def.tunnels?.(this.track) ?? envRanges(this.track, 'tunnel'); this.waterR = envRanges(this.track, 'water');
     this.buildTrack(); this.buildLights(); this.buildSupports(); this.buildCatwalk(); this.buildStation(); this.buildTrain();
     this.shows = showBuildings(this);
     if (typeof def.scenery === 'string') SCENERY[def.scenery](this); else def.scenery?.(this);
@@ -103,11 +104,15 @@ export class Ride {
     for (const [a, b] of this.tunnelR) {
       const arch = Array.from({ length: 11 }, (_, i) => { const t = Math.PI - (i / 10) * Math.PI; return [Math.cos(t) * 3.4, 1.2 + Math.sin(t) * 3.6]; });
       arch.unshift([-3.4, -1.2]); arch.push([3.4, -1.2]);
-      add(sweep(tr, arch, { from: a, to: b, step: 1.5, closedProfile: false }), d.tunnelMat || col(0x5c554c, 1, 0, { side: THREE.DoubleSide }));
+      if (st === 'float') this.waterStrip(a, b, 6.4, -0.23);
+      const tube = add(sweep(tr, arch, { from: a, to: b, step: 1.5, closedProfile: false }), d.tunnelMat || col(0x5c554c, 1, 0, { side: THREE.DoubleSide })); if (d.tunnelMat) tube.userData.keep = true; if (d.tunnels) this.portal(a, b); if (d.tunnelMat) tube.userData.keep = true; if (d.tunnels) this.portal(a, b);
     }
   }
+  /* a dressed-stone arch at each end, dark behind until you are through it */
+  portal(a, b) { const hole = (r) => { const q = []; for (let i = 0; i <= 16; i++) { const t = Math.PI * i / 16; q.push(new THREE.Vector2(Math.cos(t) * r, 1.2 + Math.sin(t) * (r + .2))); } return [new THREE.Vector2(r, -1), ...q, new THREE.Vector2(-r, -1)]; }, ring = new THREE.Shape(hole(3.75)); ring.holes.push(new THREE.Path(hole(3.2).reverse())); const rg = new THREE.ExtrudeGeometry(ring, { depth: .5, bevelEnabled: true, bevelSize: .06, bevelThickness: .06, bevelSegments: 1 }), dark = new THREE.ShapeGeometry(new THREE.Shape(hole(3.3))), f = this.track.frame(), up = new THREE.Vector3(0, 1, 0), m = new THREE.Matrix4();
+    for (const [s, k] of [[a, 1], [b, -1]]) { this.track.sample(s, f); const out = f.tan.clone().multiplyScalar(-k), right = new THREE.Vector3().crossVectors(up, out).normalize(); m.makeBasis(right, up, out); const st = new THREE.Mesh(rg, M.stone), dk = new THREE.Mesh(dark, Ride._dark ??= new THREE.MeshBasicMaterial({ color: 0x0b0a0a })); for (const [o, d] of [[st, -.12], [dk, .06]]) { o.quaternion.setFromRotationMatrix(m); o.position.copy(f.pos).addScaledVector(out, d); o.userData.keep = true; this.group.add(o); } st.castShadow = true; } }
   buildLights() { // rows of bulbs along the rails that switch on at night
-    const d = this.def, st = d.track || 'steel'; if (d.lights === false || ['trough', 'river', 'rail', 'bob'].includes(st)) return;
+    const d = this.def, st = d.track || 'steel'; if (d.lights === false || ['trough', 'river', 'rail', 'bob', 'float'].includes(st)) return;
     const tr = this.track, gap = 3, n = Math.floor(tr.length / gap) * 2; const f = tr.frame(), m = new THREE.Matrix4(), p = new THREE.Vector3();
     const c = new THREE.Color(d.lightColor ?? (d.vehicle === 'boat' ? 0x6ad0ff : 0xffe2a8));
     const mat = new THREE.MeshStandardMaterial({ color: 0x222222, emissive: c, emissiveIntensity: 0 });
@@ -251,7 +256,8 @@ export class Ride {
     const f = tr.frame(); tr.sample(s0 + len / 2, f);
     const grp = new THREE.Group(); grp.position.copy(f.pos); const ang = Math.atan2(f.tan.x, -f.tan.z); grp.rotation.y = -ang;
     const w = d.stationW ?? 12, roofC = d.stationRoof ?? 0x9b2d2d, base = f.pos.y;
-    const plat = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(w, Math.max(0.4, base + 0.2), len)), M.paving); plat.position.y = -(base + 0.2) / 2 - 0.25; plat.position.x = 0; grp.add(plat);
+    const plat = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(w, Math.max(0.4, base + 0.2), len)), M.paving); plat.position.y = -(base + 0.2) / 2 - 0.25; plat.position.x = 0; if (d.track !== 'float') grp.add(plat);
+    else { for (const x of [-1, 1]) { const q = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(w / 2 - 2.75, 1.2, len)), M.paving); q.position.set(x * (w / 4 + 1.375), -.6 + .02 - base, 0); q.receiveShadow = true; grp.add(q); } this.waterStrip(0, s0 + len + 1, 5.6, -0.23); this.waterStrip(tr.length - 18, tr.length, 5.6, -0.23); }   /* a dock: boats float between two quays */
     plat.scale.x = 1; plat.receiveShadow = true;
     // if another part of the layout passes through the station's roof space, leave the roof and its columns off
     let clear = true; { grp.updateMatrix(); const inv = grp.matrix.clone().invert(), g = tr.frame(), q = V(), mid = s0 + len / 2;
@@ -304,7 +310,7 @@ export class Ride {
       this.group.add(car); this.cars.push(car);
     }
     this.carGap = d.carGap ?? 2.6; this.sim.trainLen = (n - 1) * this.carGap + 1;
-    this.seatRider = this.cars[0].userData.riders[d.seatIndex ?? 0] ?? this.cars.flatMap((c) => c.userData.riders)[0];   /* a locomotive has no passengers of its own */
+    this.seatRider = this.cars[d.seatCar ?? 0].userData.riders[d.seatIndex ?? 0] ?? this.cars.flatMap((c) => c.userData.riders)[0];   /* a locomotive has no passengers of its own */
     this.spin = 0; this.spinV = 0;
   }
   update(dt, t, riding) {
@@ -328,12 +334,12 @@ export class Ride {
   }
   markS(tag) { const m = this.track.marks.find((x) => x.tag === tag); return m ? m.s + 2 : 0; }
   get element() { return tagAt(this.track, this.sim.s); }
-  get inDark() { return inRanges(this.darkR, this.sim.s) || inRanges(this.tunnelR, this.sim.s); }
+  get inDark() { return !this.enclosed && (inRanges(this.darkR, this.sim.s) || inRanges(this.tunnelR, this.sim.s)); }
   progress() { return this.sim.distTo(this.sim.stationS) === 0 ? 0 : 1 - this.sim.distTo(this.sim.stationS) / this.track.length; }
   seatCamera(cam, lookQ) {
     const rd = this.seatRider; rd.visible = false; rd.updateWorldMatrix(true, false);
     cam.position.set(0, 0.98, -0.08).applyMatrix4(rd.matrixWorld);
-    cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().extractRotation(rd.matrixWorld)).multiply(lookQ);
+    cam.quaternion.setFromRotationMatrix(new THREE.Matrix4().extractRotation(rd.matrixWorld)).multiply(this.def.seatYaw ? (this._yq ??= new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.def.seatYaw)) : ONE).multiply(lookQ);
   }
   releaseSeat() { if (this.seatRider) this.seatRider.visible = true; }
   get height() { return this.cars[0].position.y; }

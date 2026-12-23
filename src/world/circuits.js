@@ -24,7 +24,7 @@ export function circuits(tracks,starts={},profile=null){
     if(length<45)continue;
     const wood=name.startsWith('WODAN'),blue=name.startsWith('blue'),silver=name==='Silver Star';
     const splash=name==='Atlantica';
-    const low=/Old|Jim Knopf|Whales|Josefina|Silverstone/.test(name);
+    const low=/Old|Jim Knopf|Whales|Josefina|Silverstone|Fjord|EP-Express|Panoramabahn/.test(name);
     // Hand-shaped vertical profiles, indexed by horizontal chainage from each survey joint.
     const keys=wood?[[0,5],[28,14],[47,12],[132,4],[174,5],[221,19],[262,3],[293,14],[338,5],[397,40],[456,6],[482,12],[530,4],[576,18],[609,19],[638,19],[690,5],[711,9],[743,3],[791,18],[865,5],[911,3],[925,5]]:
       silver?[[0,6],[33,6],[139,73],[195,6],[288,47],[361,7],[448,42],[521,6],[590,30],[640,27],[706,6],[782,28],[876,6],[912,6],[966,35],[1030,6],[1095,18],[1165,5],[1220,11],[1270,6],[1317,6]]:

@@ -17,7 +17,7 @@ export function groundMaps() {
   /* R paving, G asphalt, B water, A how built-up the spot is (soft shade at the foot of buildings) */
   reset(); for (const p of data.paving) paint(p, '#fff'); for (const [p, w] of data.paths) paint(p, '#fff', w + 0.5); grab(out, 0, 1.1);
   reset(); for (const p of data.parking) paint(p, '#fff'); for (const p of data.roads) paint(p, '#fff', 5.4); grab(out, 1, 1.1);
-  reset(); for (const p of data.water) paint(p, '#fff'); for (const [p, w, bridge] of data.paths) if (bridge) paint(p, '#000', w + 0.4); grab(out, 2, 0.8);
+  reset(); for (const p of data.water) paint(p, '#fff'); for (const [p, w] of data.rivers ?? []) paint(p, '#fff', w); for (const [p, w, bridge] of data.paths) if (bridge) paint(p, '#000', w + 0.4); grab(out, 2, 0.8);
   reset(); for (const b of data.buildings) if (b[0] !== '40403277') paint(b[2], '#fff'); grab(out, 3, 3.2);
   /* second map: R inside the park, G planting bed, B/A paving style of the nearest country */
   reset(); paint(data.boundary, '#fff'); grab(more, 0, 8);

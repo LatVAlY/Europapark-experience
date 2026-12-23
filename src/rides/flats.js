@@ -113,14 +113,16 @@ export class EuroTower extends Flat {
 export class Voletarium extends Flat {
   constructor(def, parent) {
     super(def, parent); const g = this.group;
+    if (!def.path) {
     const hall = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(44, 18, 32), 6.5), styleFacade('german', 2)); hall.position.y = 9; /* timber-framed walls with windows, at real scale */ const plinth = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(44.4, 1.2, 32.4)), M.stone); plinth.position.y = 0.6; g.add(plinth); hall.castShadow = true; hall.receiveShadow = true; g.add(hall);
     const roof = new THREE.Mesh(new THREE.CylinderGeometry(16, 16, 44, 24, 1, false, 0, Math.PI), col(0x8a6a3a, 0.5, 0.4)); roof.rotation.z = Math.PI / 2; roof.rotation.y = Math.PI / 2; roof.position.y = 18; roof.scale.set(1, 1, 0.45); g.add(roof);
     // Kircher brothers' flying machine on the roof
     const wing = new THREE.Mesh(new THREE.BoxGeometry(30, 0.3, 5), col(0xd8c8a0, 0.8)); wing.position.set(0, 27, 0); wing.rotation.z = 0.08; g.add(wing);
     const balloon = new THREE.Mesh(new THREE.SphereGeometry(5, 16, 12), col(0xc0392b, 0.6)); balloon.position.set(0, 34, 0); balloon.scale.y = 1.3; g.add(balloon);
     const sign = textSprite(def.name, { size: 56, scale: 1.7 }); sign.position.set(0, 24, 18); g.add(sign);
+    }
     // flight path over the park's landmarks
-    const P = [[def.pos[0], 25, def.pos[1] + 40], [0, 60, 250], ...AREAS.slice().sort((a, b) => Math.atan2(a.c[1] + 20, a.c[0] - 40) - Math.atan2(b.c[1] + 20, b.c[0] - 40)).map((a, i) => [a.c[0] * 1.05, 45 + (i % 3) * 18, a.c[1] * 1.05]), [-20, 70, 40], [445, 95, -110], [300, 60, 200], [def.pos[0], 30, def.pos[1] + 60]];
+    const P = def.path ?? [[def.pos[0], 25, def.pos[1] + 40], [0, 60, 250], ...AREAS.slice().sort((a, b) => Math.atan2(a.c[1] + 20, a.c[0] - 40) - Math.atan2(b.c[1] + 20, b.c[0] - 40)).map((a, i) => [a.c[0] * 1.05, 45 + (i % 3) * 18, a.c[1] * 1.05]), [-20, 70, 40], [445, 95, -110], [300, 60, 200], [def.pos[0], 30, def.pos[1] + 60]];
     this.curve = new THREE.CatmullRomCurve3(P.map((p) => new THREE.Vector3(...p)), true, 'centripetal');
     this.seat = new THREE.Group(); parent.add(this.seat);
     const bar = new THREE.Mesh(new THREE.BoxGeometry(3, 0.1, 0.1), M.darkMetal); bar.position.set(0, -0.5, -0.6); this.seat.add(bar);
@@ -133,7 +135,7 @@ export class Voletarium extends Flat {
   seatCamera(cam, lookQ) {
     const u = (this.phase % 1 + 1) % 1; const p = this.curve.getPointAt(u), q = this.curve.getPointAt((u + 0.004) % 1);
     const prev = this.curve.getPointAt((u + 0.996) % 1); const d = q.clone().sub(p).normalize(); const d0 = p.clone().sub(prev).normalize();
-    const bank = clamp(new THREE.Vector3().crossVectors(d0, d).y * 60, -0.6, 0.6);
+    const bank = clamp(new THREE.Vector3().crossVectors(d0, d).y * 16, -0.34, 0.34);
     cam.position.copy(p); const m = new THREE.Matrix4().lookAt(p, q, new THREE.Vector3(0, 1, 0)); cam.quaternion.setFromRotationMatrix(m);
     cam.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), bank)).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.12)).multiply(lookQ);
     this.seat.position.copy(cam.position); this.seat.quaternion.copy(cam.quaternion);

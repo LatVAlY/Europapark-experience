@@ -30,7 +30,7 @@ const S = {
 const WIN = { 'win.french': [1.10, 1.95, .42], 'win.sash': [1.05, 1.60, .75], 'win.cross': [1.10, 1.25, .92], 'win.arch': [1.05, 1.45, .62], 'win.med': [.90, 1.15, 1.0], 'win.lead': [1.35, 1.20, .92], 'win.wood': [1.05, 1.15, .95], 'win.small': [.62, .72, 0] };
 
 /* one block's worth of merged walls and roofs */
-class Block {
+export class Block {
   constructor() { this.p = []; this.n = []; this.u = []; this.c = []; this.a = []; this.i = []; }
   poly(v, n, uv, layer, col, aux) { const b = this.p.length / 3; v.forEach((q, k) => { this.p.push(q[0], q[1], q[2]); this.n.push(n[0], n[1], n[2]); this.u.push(uv[k][0], uv[k][1]); this.c.push(col[0], col[1], col[2]); const e = aux ? aux(q) : [99, 99]; this.a.push(layer, e[0], e[1]); });
     /* fan, wound to face its normal */
@@ -61,7 +61,7 @@ export function buildTown({ group, K, scatter, data, regionAt, surface, clearanc
   const blocks = new Map(), rand = rng(4242), names = [], fronts = [], flags = []; const block = (x, z) => { const k = Math.floor(x / 110) + ',' + Math.floor(z / 110); if (!blocks.has(k)) blocks.set(k, new Block()); return blocks.get(k); };
   kinds(scatter, K); const pick = (a) => a[Math.floor(rand() * a.length)], WHITE = [.86, .84, .78], STONE = lin(0xcfc4ae);
   for (const [id, name, raw, height, levels, retail] of data.buildings) {
-    if (id === '221049331') continue;
+    if (['221049331', '299513470', '194099206'].includes(id)) continue;   /* Eurosat, and two stations the rides build themselves */
     let p = raw.slice(); if (p.length > 1 && Math.hypot(p[0][0] - p.at(-1)[0], p[0][1] - p.at(-1)[1]) < .05) p.pop(); if (areaOf(p) < 0) p.reverse();   /* with z pointing south this puts the outside at (tz, -tx) */
     for (let i = 0; p.length > 3 && i < p.length;) { const a = p[(i + p.length - 1) % p.length], b = p[i], c = p[(i + 1) % p.length], cr = Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])), l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (Math.hypot(b[0] - a[0], b[1] - a[1]) < .25 || cr / (l || 1) < .12) p.splice(i, 1); else i++; } if (p.length < 3) continue;
     const area = Math.abs(areaOf(p)), cx = p.reduce((s, q) => s + q[0], 0) / p.length, cz = p.reduce((s, q) => s + q[1], 0) / p.length, reg = regionAt(cx, cz), sty = S[reg.style] ?? S.german, B = block(cx, cz), gate = id === '40403277', dome = id === '221049363';
@@ -155,7 +155,7 @@ function nameBoards(list) {
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); geo.setIndex(ix); const t = new THREE.CanvasTexture(cv); t.anisotropy = 8; const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xe8c065, metalness: .75, roughness: .35, alphaMap: t, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, emissive: 0x3a2a10 })); m.receiveShadow = true; m.userData.noAO = m.userData.noWeather = m.userData.keep = true; m.name = 'shop names'; return m;
 }
 
-function kinds(sc, K) {
+export function kinds(sc, K) {
   const M = K.mat, k = (n) => K.parts[n + '.k'], g = (n) => K.parts[n + '.g'], solid = (n, far, h, sh = 1) => sc.kind(n, [{ to: 45, parts: [{ geo: k(n), mat: M.part, shadow: sh }] }, { to: far, parts: [{ geo: k(n), mat: M.part }] }], h), glass = (n, far) => sc.kind(n, [{ to: far, parts: [{ geo: g(n.replace(/\.g2?$/, '')), mat: M.glass, noReceive: 1 }] }], 2);
   for (const n of ['win.french', 'win.sash', 'win.cross', 'win.arch', 'win.med', 'win.lead', 'win.wood', 'win.small']) { sc.kind(n, [{ to: 90, parts: [{ geo: k(n), mat: M.part }] }], 2.2); glass(n + '.g', 150); }
   const q = new THREE.PlaneGeometry(1, 1).translate(0, .5, 0); sc.kind('farwin', [{ to: 90, parts: [] }, { to: 1100, parts: [{ geo: q, mat: M.farWin }] }], 2.2);

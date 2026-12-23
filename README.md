@@ -73,6 +73,8 @@ blender -b -P blender/riders.py -- kit                               # seats and
 
 To film the park, start the server and run `FILM_URL=http://localhost:8188/ FILM_SHOTS=tools/trailer.json node tools/film.cjs film --4k --samples=10`.
 
+Every attraction runs in the surveyed park. The railway, the monorail, the rafting channel and the whale boats follow their mapped lines (`src/assets/lines.json`, © OpenStreetMap contributors, ODbL). The dark rides are sets of their own at the ride's address (`src/rides/interiors.js`): a set is built the first time somebody boards, and the park is hidden while it is shown. The larger lakes mirror their real shore, photographed once from the middle of the lake for day, sunset and night.
+
 ## Highlights
 
 - **32 attractions:** 13 coasters, water rides, dark rides, a Ferris wheel, an observation tower, a flying theatre, a jousting show and two rides you steer yourself.
