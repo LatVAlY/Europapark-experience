@@ -3,6 +3,7 @@
 // the git-ignored folder people/. When that folder can be reached (film renders, or the game on your own computer) the
 // guests nearest the camera are drawn with the scans; everywhere else the built-in figures are used.
 import { nightLit } from './kit.js';
+import { LITE, by, fit } from '../core/lite.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -21,11 +22,12 @@ const KID_FILES = { guest1, guest2, guest3, guest4, child1: kid1, child2: kid2, 
 
 /* where the scans may live: given by the film renderer, or beside the game on this computer. Never asked for on the public site */
 export function peopleBase(params) {
+  if (LITE) return null;   /* phones always use the light built-in figures */
   if (params.has('people')) { const u = params.get('people'); return location.protocol === 'file:' && u.startsWith('file:') ? u : null; }
   return ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? './people/' : null;
 }
 const MEN = new Set(['nathan', 'manuel', 'eric', 'dennis', 'child1', 'child3', 'guest1', 'guest3']);
-const RADIUS2 = 48 * 48, MAX = 90;
+const RADIUS2 = by(48, 15, 11) ** 2, MAX = by(90, 10, 5);
 const SHARE = { nathan: 3, manuel: 3, sophia: 3, claudia: 2, carla: 2, eric: 1 };   /* casual clothes most often */
 /* summer colours for tops and trousers; null keeps the scanned cloth */
 const TEE = [null, null, 0xd9d6ce, 0xd9d6ce, 0x2a364a, 0x2a364a, 0x6e3a35, 0x56635a, 0x8f9fae, 0x34343a, 0x8a7a5c, 0x66707e], JACKET = [null, null, null, 0x232c3c, 0x3a3632, 0x4b4d52];   /* muted, as real cotton is; tailored jackets stay dark */
@@ -41,11 +43,13 @@ export async function loadPeople(base, scene) {
     return { ...d, root: g.scene, clips: g.animations, dif, nrm, orm, mean: orm ? clothMeans(dif.image, orm.image) : [0.2, 0.2] }; }));
   const bundled = await Promise.all([...kidList, ...guests].map(async (d) => { const g = await gl.loadAsync(KID_FILES[d.name]); let map;
     g.scene.traverse((o) => { if (!o.isMesh) return; map = o.material.map; const k = o.geometry; if (k.attributes.color) { k.setAttribute('dye', k.attributes.color); k.deleteAttribute('color'); } });
-    map.anisotropy = 8; return { ...d, atlas: true, kid: kidList.includes(d), root: g.scene, clips: g.animations, dif: map, mean: [0.6, 0.12] }; }));
+    if (LITE) { map.source.data = fit(map.image, by(0, 768, 512)); map.needsUpdate = true; } map.anisotropy = by(8, 2); return { ...d, atlas: true, kid: kidList.includes(d), root: g.scene, clips: g.animations, dif: map, mean: [0.6, 0.12] }; }));
   const kids = bundled.filter(c => c.kid);
   const players = bundled.filter(c => !c.kid);
   const adults = [...all.filter(c => c.walk), ...players], walkers = [...adults, ...kids], bag = []; walkers.forEach((c, i) => { if (!c.kid) for (let k = 0; k < (SHARE[c.name] || 1); k++) bag.push(i); c.slots = []; c.used = 0; });
   const group = new THREE.Group(); group.name = 'scanned people'; scene.add(group);
+  /* bodies nobody is using keep still: their hundreds of bones need no work */
+  group.updateMatrixWorld = function (force) { for (const o of this.children) if (o.visible) o.updateMatrixWorld(force); };
 
   function material(c, u) {
     if (c.atlas) { const m = new THREE.MeshStandardMaterial({ map: c.dif, roughness: 0.85, metalness: 0, alphaTest: 0.5, side: THREE.DoubleSide });

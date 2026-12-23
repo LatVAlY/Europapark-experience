@@ -1,4 +1,5 @@
 import { clamp } from './util.js';
+import { LITE } from './lite.js';
 import score from '../assets/evening.mp3';
 
 export function createAudio() {
@@ -20,7 +21,9 @@ export function createAudio() {
     if (ctx.createStereoPanner) { A.pan = ctx.createStereoPanner(); A.wind.g.disconnect(); A.wind.g.connect(A.pan).connect(comp); }
     A.musicBus = ctx.createGain(); A.musicBus.gain.value = 0; A.musicBus.connect(comp);
     A.on = true;
-    fetch(score).then(r => r.arrayBuffer()).then(bytes => ctx.decodeAudioData(bytes)).then(buffer => {
+    /* on a phone the music streams: unpacked it would take 30 MB */
+    if (LITE) { const el = new Audio(score); el.loop = true; el.crossOrigin = 'anonymous'; ctx.createMediaElementSource(el).connect(A.musicBus); el.play().catch(() => {}); A.scoreEl = el; }
+    else fetch(score).then(r => r.arrayBuffer()).then(bytes => ctx.decodeAudioData(bytes)).then(buffer => {
       const track = ctx.createBufferSource();
       track.buffer = buffer;
       track.loop = true;

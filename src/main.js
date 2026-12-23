@@ -14,6 +14,7 @@ import { NIGHT_MATS } from './world/buildings.js';
 import { clamp, damp, DEG, lerp } from './core/util.js';
 import { createAudio } from './core/audio.js';
 import { fx } from './world/fx.js';
+import { LITE, by, heartbeat, weaken, fitAll, release } from './core/lite.js';
 import { buildPark, grid, inPark, inLake, WX, updateTreeLod } from './world/park.js';
 import { AREAS, areaById, ENTRANCE, PATHS, LAKE } from './world/layout.js';
 import { TRACK_RIDES } from './rides/defs.js';
@@ -46,18 +47,19 @@ const FILM = params.has('film');
 /* film mode: a seeded Math.random so crowds, fireworks and clouds land the same way on every render */
 if (FILM) { let a = 0x9e3779b9; Math.random = () => { a = (a + 0x6d2b79f5) | 0; let z = Math.imul(a ^ (a >>> 15), 1 | a); z = (z + Math.imul(z ^ (z >>> 7), 61 | z)) ^ z; return ((z ^ (z >>> 14)) >>> 0) / 4294967296; }; }
 const mobile = matchMedia('(pointer: coarse)').matches;
-const quality = params.get('q') || (mobile ? 'medium' : 'high'); // phones: bloom, grading and grass but no ambient occlusion; steps down by itself if slow
+const quality = params.get('q') || (LITE || mobile ? 'medium' : 'high'); // phones: bloom, grading and grass but no ambient occlusion; steps down by itself if slow
 const nextFrame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 const progress = async (label, f) => { $('note').textContent = label; $('bar').style.width = `${Math.round(f * 100)}%`; await nextFrame(); };
 
 async function boot() {
   await progress('Opening the gates…', 0.02);
   const canvas = $('view');
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low', powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, mobile ? 1.5 : quality === 'low' ? 1.25 : 2));
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality !== 'low' && LITE < 2, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? by(1, 1.4, 1.1) : mobile ? 1.5 : quality === 'low' ? 1.25 : 2));
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.6;
-  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = LITE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+  if (LITE) { renderer.shadowMap.autoUpdate = false; canvas.style.filter = 'contrast(1.05) saturate(1.10)'; canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); if (!document.hidden) weaken(); location.reload(); }); } heartbeat();
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 7000);
   await initMats();
@@ -68,15 +70,15 @@ async function boot() {
   const sunDir = new THREE.Vector3(), rayTmp = new THREE.Vector3();
   const fwLight = new THREE.PointLight(0xffffff, 0, 900, 1); scene.add(fwLight);   /* always present (no shader recompiles); only its intensity changes */
   const sun = new THREE.DirectionalLight(0xffffff, 3); sun.castShadow = true;
-  const S = quality === 'low' ? 1024 : quality === 'high' ? 4096 : 2048; /* medium and ultra: 2048 */ sun.shadow.mapSize.set(S, S);
-  const sc = sun.shadow.camera; sc.left = -150; sc.right = 150; sc.top = 150; sc.bottom = -150; sc.near = 1; sc.far = 1200; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
+  const S = LITE ? by(0, 1024, 512) : quality === 'low' ? 1024 : quality === 'high' ? 4096 : 2048; /* medium and ultra: 2048 */ sun.shadow.mapSize.set(S, S);
+  const sc = sun.shadow.camera; const reach = by(150, 70, 55); sc.left = -reach; sc.right = reach; sc.top = reach; sc.bottom = -reach; sc.near = 1; sc.far = 1200; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
   const hemi = new THREE.HemisphereLight(0xcfe3ff, 0x5a6b3a, 0.7); scene.add(hemi);
   const moon = new THREE.DirectionalLight(0x8fa8ff, 0); moon.position.set(-300, 400, 200); scene.add(moon);
   scene.fog = new THREE.Fog(0xb8d0e6, 160, 2900);   // aerial perspective: the far hills fade blue-grey
   const pmrem = new THREE.PMREMGenerator(renderer); let envRT = null;
   const hdrOk = renderer.capabilities.isWebGL2 && !!renderer.getContext().getExtension('EXT_color_buffer_float');
-  const post = hdrOk ? createPost(renderer, scene, camera, quality) : null; const extras = createSkyExtras(scene, sun);
+  const post = hdrOk && !LITE ? createPost(renderer, scene, camera, quality) : null; const extras = createSkyExtras(scene, sun);
   extras.noFlare = true;
   let weather = null;
   const TOD = [
@@ -125,10 +127,13 @@ async function boot() {
   await loadRiders(scene).catch((e) => console.warn('seated riders unavailable', e));
   const previous = new Set(scene.children);
   const rides = [];
-  for (const [i, def] of TRACK_RIDES.entries()) { await progress(`Building ${def.name}…`, 0.05 + 0.6 * i / TRACK_RIDES.length); rides.push(new Ride(def, scene)); }
-  const flats = FLAT_RIDES.map((d) => new d.cls(d, scene));
+  /* the surveyed park builds its own rides: the old ones only lend their names and areas */
+  const LEAN = !((FILM && !params.has('map')) || params.has('classic'));
+  const stub = (kind) => (def) => ({ def, kind, id: def.id, name: def.name, cars: [], group: new THREE.Group(), area: areaById[def.area] });
+  if (LEAN) rides.push(...TRACK_RIDES.map(stub('track'))); else for (const [i, def] of TRACK_RIDES.entries()) { await progress(`Building ${def.name}…`, 0.05 + 0.6 * i / TRACK_RIDES.length); rides.push(new Ride(def, scene)); }
+  const flats = FLAT_RIDES.map(LEAN ? stub('flat') : (d) => new d.cls(d, scene));
   await progress('Planting trees and opening the shops…', 0.7);
-  park = buildPark(scene, { rides, flats, quality, renderer, sunDir });
+  park = buildPark(scene, { rides, flats, quality, renderer, sunDir, lean: LEAN });
   for (const m of [park.groundMat, M.paving, M.cobble, M.stone]) if (m) lampPools(m, { wear: m !== park.groundMat }); for (const m of NIGHT_MATS) lampPools(m, { wall: true });   /* facades catch the street lamps' light at night */   // warm pools under the lamps at night
   if (quality !== 'low') { // world-space weathering on everything built, but not on vehicles, riders, water or the ground
     const clean = new Set(); for (const r of [...rides, ...flats]) for (const c of r.cars || []) c.traverse((o) => clean.add(o));
@@ -140,7 +145,7 @@ async function boot() {
   applyTod(state.tod);
   await progress('Calling the guests in…', 0.9);
   const all = [...rides, ...flats];
-  for (const r of all) {
+  if (!LEAN) for (const r of all) {
     const def = r.def; let p, face;
     if (r.kind === 'track') { const f = r.stationFrame; const w = (def.stationW ?? 12) / 2 + 4; p = f.pos.clone().addScaledVector(f.right, -w); p.y = 0; face = f.pos.clone(); }
     else { p = new THREE.Vector3(def.pos[0], 0, def.pos[1] + def.radius + 4); face = new THREE.Vector3(def.pos[0], 0, def.pos[1]); }
@@ -148,13 +153,13 @@ async function boot() {
     for (let k = 0; k < 30 && (grid.get(p.x, p.z) === 4 || grid.get(p.x, p.z) === 3); k++) p.add(new THREE.Vector3(p.x - face.x, 0, p.z - face.z).normalize().multiplyScalar(2));
     r.entrance = p; r.faceTo = face; r.area = areaById[def.area];
   }
-  buildEntrances(scene, all, grid);
+  if (!LEAN) buildEntrances(scene, all, grid);
   /* the guests' minds: each group plans its day round the rides, the food and its own needs; time of day and park clock go together */
   const TOD_HOUR = [11, 19, 21];
   const classic = new THREE.Group();
   scene.add(classic);
   for (const o of [...scene.children]) if (!previous.has(o) && o !== classic && o !== park.crowd.people?.group) classic.add(o);
-  const rust = (FILM && !params.has('map')) || params.has('classic') ? null : await buildRust(scene,all,park.crowd.people,quality,park.crowd.agents,rides,flats);
+  const rust = !LEAN ? null : await buildRust(scene,all,park.crowd.people,quality,park.crowd.agents,rides,flats);
   if (rust) {
     classic.visible=false;
     const landscape=new THREE.Group();
@@ -171,9 +176,9 @@ async function boot() {
     $('arrival').options[0].textContent='French quarter';
     $('arrival').insertAdjacentHTML('beforeend','<option value="parking">Express Lane</option>');
   }
-  if (!rust) scene.add(classic);
+  if (!rust) scene.add(classic); else scene.remove(classic);
   const minds = createMinds(rust ? { crowd: park.crowd, rides: all, wx: WX, ...rust.world() } : { crowd: park.crowd, pathPts: park.pathPts, rides: all, amen: park.amen, benches: park.lampPos, grid, wx: WX });
-  minds.stories = createStories(minds, { crowd: park.crowd, scene, film: FILM }); minds.setHour(TOD_HOUR[state.tod]); park.crowd.minds = rust ? null : minds; rust?.live(WX);
+  minds.stories = createStories(minds, { crowd: park.crowd, scene, film: FILM }); minds.setHour(TOD_HOUR[state.tod]); park.crowd.minds = rust ? null : minds; rust?.live(WX); if (LITE) rust?.trim();
   const areas = rust ? regions : AREAS;
   if(rust)all.find(r=>r.id==='silverstar').area=regions.find(a=>a.id==='monaco');
   const setTod = (i) => { applyTod(i); minds.setHour(TOD_HOUR[i]); };
@@ -185,8 +190,12 @@ async function boot() {
         const g = mergeVertices(o.geometry); const idx = new Uint32Array(g.index.array); const want = Math.floor(idx.length * 0.22 / 3) * 3;
         const [ni] = MeshoptSimplifier.simplify(idx, g.attributes.position.array, 3, want, 0.0025); if (ni.length > idx.length * 0.7) continue;
         const lo = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) lo.setAttribute(k, g.attributes[k]); lo.setIndex(new THREE.BufferAttribute(ni, 1)); lo.boundingSphere = o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere); lo.boundingBox = o.geometry.boundingBox;
+        if (LITE) { /* the near version of a phone: the same shape to within 1.5 cm, sharing its points with the far one */
+          const [mi] = MeshoptSimplifier.simplify(idx, g.attributes.position.array, 3, want, 0.015 / MeshoptSimplifier.getScale(g.attributes.position.array, 3)); const mid = new THREE.BufferGeometry(); for (const k of Object.keys(g.attributes)) mid.setAttribute(k, g.attributes[k]); mid.setIndex(new THREE.BufferAttribute(mi, 1)); mid.boundingSphere = lo.boundingSphere; mid.boundingBox = lo.boundingBox; o.geometry = mid; }
         o.userData.hi = o.geometry; o.userData.lo = lo; r.lodMeshes.push(o); before += idx.length / 3; after += ni.length / 3; } }
     console.log(`ride LOD: ${Math.round(before)} -> ${Math.round(after)} triangles when far, ${Math.round(performance.now() - t0)} ms`); } catch (e) { console.warn('ride LOD skipped', e); for (const r of rides) r.lodMeshes = []; }
+  if (LITE) { /* phones get small pictures and keep no second copy of what the graphics chip holds */
+    fitAll(scene, by(0, 1024, 512)); if (rust) release(rust.group, new Set([...Object.values(rust.K.flora), ...Object.values(rust.K.parts)])); }
   const audio = createAudio();
   const scoreLevel = $('scoreLevel');
   scoreLevel.value = localStorage.getItem('ep-score') ?? '55';
@@ -212,7 +221,7 @@ async function boot() {
   if (rust) { player.pos.set(-35,1.7,-141); player.yaw=1.13; }
   let avatar = park.crowd.people?.player(0) ?? createAvatar(); avatar.root.rotation.y = Math.PI + player.yaw; scene.add(avatar.root); avatar.root.visible = false; state.tp = !params.has('fp'); state.camD = 3.2;
   // small things far away cost a draw call in every pass and cover less than a pixel or two: hide them by size over distance
-  const smallCull = (() => { const list = [], K = quality === 'ultra' ? 320 : quality === 'high' ? 220 : quality === 'medium' ? 150 : 110; let at = 0; const c = new THREE.Vector3();
+  const smallCull = (() => { const list = [], K = LITE ? by(0, 75, 55) : quality === 'ultra' ? 320 : quality === 'high' ? 220 : quality === 'medium' ? 150 : 110; let at = 0; const c = new THREE.Vector3();
     scene.updateMatrixWorld(true);
     scene.traverse((o) => { if (!o.isMesh || o.isInstancedMesh || o.isSkinnedMesh || !o.frustumCulled || !o.geometry || o.userData.noCull) return; if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere(); const bs = o.geometry.boundingSphere; if (!bs || !(bs.radius > 0)) return;
       const sc = o.matrixWorld.getMaxScaleOnAxis(), rad = bs.radius * sc; if (rad > 14) return; if (rad < 0.45) o.castShadow = false; list.push({ o, rad, bs }); });
@@ -684,8 +693,10 @@ async function boot() {
       fx.rocket([C[0] + (Math.random() - 0.5) * 90 * (state.fwWide ?? 1), 1, C[1] + (Math.random() - 0.5) * 110 * (state.fwWide ?? 1)], 90 + Math.random() * 55, [c.r, c.g, c.b], kind, (p) => { fwLight.position.copy(p); fwLight.color.copy(c); fwLight.intensity = Math.max(fwLight.intensity, 120); const d = camera.position.distanceTo(p); if (!FILM && d < 700) setTimeout(() => audio.boom(), d / 0.34); }); } }
     fx.mat.size = state.night ? 1.6 : 0.9;
     // shadows follow the camera
-    const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
+    const tgt = camera.position.clone().addScaledVector(camFwd, reach * .4); tgt.y = 0; const snap = 2 * reach / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
     sun.target.position.copy(tgt); sun.position.copy(tgt).addScaledVector(sunDir.y > 0 ? sunDir : new THREE.Vector3(0, 1, 0), 600); sun.target.updateMatrixWorld();
+    /* on a phone the shadows are redrawn a few times a second and whenever the view has moved on */
+    if (LITE && (++state.shN > by(0, 8, 14) || !state.shAt || state.shAt.distanceToSquared(tgt) > 60)) { state.shN = 0; (state.shAt ??= new THREE.Vector3()).copy(tgt); renderer.shadowMap.needsUpdate = true; } state.shN ??= 0;
     smallCull.update(camera); updateTreeLod(camera);
     if (state.night) { if (!(state.lampT = (state.lampT || 0) + dt) || state.lampT > 0.25) { state.lampT = 0; updateLamps(riding?.enclosed?riding.lamps:rust&&!(riding&&!riding.mapped)?rust.lights:park.lampPos, camera.position); } LAMPS.on.value = 1; } else LAMPS.on.value = 0;
     $('keys').classList.toggle('hidden', mobile || state.mode !== 'walk' || state.keysOff || anyPanel());

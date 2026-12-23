@@ -1,11 +1,12 @@
 // Plants and street furniture for the mapped park: woods, street trees, hedges and flower beds, lamps, benches, café terraces, pool edges, flags and fountain jets.
 import * as THREE from 'three';
+import { LITE } from '../core/lite.js';
 import { rng } from '../core/util.js';
 import { KIT, LAMP_HEAD, LAMP_LIGHT, WORLD, paintLight } from './kit.js';
 import { LAMPS } from '../core/lamplight.js';
 
 const TREES = { default: ['lime1', 'maple1', 'lime2', 'maple2', 'birch', 'spruce1', 'pine'], swiss: ['spruce1', 'spruce2', 'birch', 'maple2'], austrian: ['spruce1', 'spruce2', 'lime2', 'maple1'], scandi: ['birch', 'spruce1', 'spruce2', 'pine'], iceland: ['birch', 'spruce2', 'pine', 'lime2'], russian: ['birch', 'spruce1', 'lime1'], greek: ['pine', 'cypress', 'palm', 'lime2'], italian: ['pine', 'cypress', 'lime2', 'maple1'], spanish: ['palm', 'cypress', 'pine', 'lime2'], portuguese: ['palm', 'pine', 'lime2'], croatian: ['pine', 'cypress', 'lime2'], grimm: ['spruce1', 'lime1', 'maple1', 'spruce2'] };
-const LODS = { tree: [34, 105, 1300], bush: [22, 90], tuft: [16, 60] };
+const LODS = LITE ? { tree: [13, 62, 1300], bush: [11, 90], tuft: [9, 60] } : { tree: [34, 105, 1300], bush: [22, 90], tuft: [16, 60] };   /* shortened once more for phones in Scatter.kind */
 
 export function plantKinds(sc, K) {
   const M = K.mat, part = (n, lod) => [{ geo: K.flora[`${n}.${lod}w`], mat: M.bark, shadow: 1, noAO: 1 }, { geo: K.flora[`${n}.${lod}l`], mat: M.leaf, shadow: 1, depth: M.leafShadow, noAO: 1 }].filter((p) => p.geo);

@@ -1,5 +1,6 @@
 // The park's ground as one surface: lawn, planting soil, paving, asphalt and pool edges are blended in the shader from a map drawn off the survey data.
 import * as THREE from 'three';
+import { LITE } from '../core/lite.js';
 import data from '../assets/rust.json';
 import { regionAt, line } from './rustMap.js';
 import { KIT, LAMP_HEAD, LAMP_LIGHT, WORLD } from './kit.js';
@@ -13,7 +14,7 @@ export function groundMaps() {
   const S = 2, cv = document.createElement('canvas'); cv.width = W * S; cv.height = H * S; const g = cv.getContext('2d', { willReadFrequently: true });
   const reset = () => { g.setTransform(1, 0, 0, 1, 0, 0); g.filter = 'none'; g.fillStyle = '#000'; g.fillRect(0, 0, cv.width, cv.height); g.setTransform(S, 0, 0, S, -X0 * S, -Z0 * S); g.lineJoin = g.lineCap = 'round'; };
   const paint = (p, c, w) => { line(g, p); g.strokeStyle = g.fillStyle = c; if (w) { g.lineWidth = w; g.stroke(); } else g.fill(); };
-  const n = cv.width * cv.height, out = new Uint8Array(n * 4), more = new Uint8Array(n * 4); const grab = (to, ch, blur = 0) => { if (blur) { const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const q = c2.getContext('2d', { willReadFrequently: true }); q.filter = `blur(${blur}px)`; q.drawImage(cv, 0, 0); const d = q.getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < n; i++) to[i * 4 + ch] = d[i * 4]; return; } const d = g.getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < n; i++) to[i * 4 + ch] = d[i * 4]; };
+  const n = cv.width * cv.height, out = new Uint8Array(n * 4), more = new Uint8Array(n * 4); const grab = (to, ch, blur = 0) => { if (blur) { const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const q = c2.getContext('2d', { willReadFrequently: true }); q.filter = `blur(${blur}px)`; q.drawImage(cv, 0, 0); const d = q.getImageData(0, 0, cv.width, cv.height).data; c2.width = 0; for (let i = 0; i < n; i++) to[i * 4 + ch] = d[i * 4]; return; } const d = g.getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < n; i++) to[i * 4 + ch] = d[i * 4]; };
   /* R paving, G asphalt, B water, A how built-up the spot is (soft shade at the foot of buildings) */
   reset(); for (const p of data.paving) paint(p, '#fff'); for (const [p, w] of data.paths) paint(p, '#fff', w + 0.5); grab(out, 0, 1.1);
   reset(); for (const p of data.parking) paint(p, '#fff'); for (const p of data.roads) paint(p, '#fff', 5.4); grab(out, 1, 1.1);
@@ -23,13 +24,15 @@ export function groundMaps() {
   reset(); paint(data.boundary, '#fff'); grab(more, 0, 8);
   const lane = new Uint8Array(n); reset(); for (const [p, w] of data.paths) paint(p, '#fff', Math.min(w, 3.4)); { const d = g.getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < n; i++) lane[i] = d[i * 4]; }
   /* how close the nearest path is: planting beds line the paths, lawn and trees fill the rest */
-  const near = new Uint8Array(n); { const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const q = c2.getContext('2d', { willReadFrequently: true }); q.filter = 'blur(9px)'; q.drawImage(cv, 0, 0); const d = q.getImageData(0, 0, cv.width, cv.height).data; for (let i = 0; i < n; i++) near[i] = d[i * 4]; }
-  const at = (m, ch, x, z) => { const i = Math.floor((x - X0) * S), j = Math.floor((z - Z0) * S); return i < 0 || j < 0 || i >= cv.width || j >= cv.height ? 0 : m[(j * cv.width + i) * 4 + ch]; };
-  return { out, more, near, w: cv.width, h: cv.height, S, at, lane: (x, z) => lane[Math.floor((z - Z0) * S) * cv.width + Math.floor((x - X0) * S)] > 90, setBed: (i, v) => { more[i * 4 + 1] = Math.max(more[i * 4 + 1], v); } };
+  const near = new Uint8Array(n); { const c2 = document.createElement('canvas'); c2.width = cv.width; c2.height = cv.height; const q = c2.getContext('2d', { willReadFrequently: true }); q.filter = 'blur(9px)'; q.drawImage(cv, 0, 0); const d = q.getImageData(0, 0, cv.width, cv.height).data; c2.width = 0; for (let i = 0; i < n; i++) near[i] = d[i * 4]; }
+  const cw = cv.width, chh = cv.height; cv.width = 0;
+  const at = (m, ch, x, z) => { const i = Math.floor((x - X0) * S), j = Math.floor((z - Z0) * S); return i < 0 || j < 0 || i >= cw || j >= chh ? 0 : m[(j * cw + i) * 4 + ch]; };
+  return { out, more, near, w: cw, h: chh, S, at, lane: (x, z) => lane[Math.floor((z - Z0) * S) * cw + Math.floor((x - X0) * S)] > 90, setBed: (i, v) => { more[i * 4 + 1] = Math.max(more[i * 4 + 1], v); } };
 }
 
 export function buildGround(group, K, maps, quality) {
-  const tex = (d, srgb) => { const t = new THREE.DataTexture(d, maps.w, maps.h, THREE.RGBAFormat); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; };
+  const half = (d) => { const w = maps.w >> 1, h = maps.h >> 1, o = new Uint8Array(w * h * 4); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) { const k = (y * 2 * maps.w + x * 2) * 4 + c; o[(y * w + x) * 4 + c] = (d[k] + d[k + 4] + d[k + maps.w * 4] + d[k + maps.w * 4 + 4]) >> 2; } return o; };
+  const tex = (d, srgb) => { const t = LITE ? new THREE.DataTexture(half(d), maps.w >> 1, maps.h >> 1, THREE.RGBAFormat) : new THREE.DataTexture(d, maps.w, maps.h, THREE.RGBAFormat); t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; };
   const TA = { value: tex(maps.out) }, TB = { value: tex(maps.more) };
   /* paving style, 10 m squares */
   const gw = W / 10, gh = H / 10, pa = new Uint8Array(gw * gh * 4), pb = new Uint8Array(gw * gh * 4), c = new THREE.Color(); for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) { const s = PAVE[regionAt(X0 + i * 10 + 5, Z0 + j * 10 + 5).style] ?? PAVE.default, o = (j * gw + i) * 4; for (const [a, h] of [[pa, s[1]], [pb, s[2]]]) { c.set(h).convertLinearToSRGB(); a[o] = c.r * 255; a[o + 1] = c.g * 255; a[o + 2] = c.b * 255; a[o + 3] = s[0] * 30; } }
@@ -58,7 +61,7 @@ export function buildGround(group, K, maps, quality) {
       .replace('#include <normal_fragment_maps>', '{ vec2 nn = (gNr.xy * 2.0 - 1.0) * (1.0 - smoothstep(25.0, 120.0, dist)) * (1.0 - puddle); vec3 wn = normalize(vec3(nn.x, 1.0, -nn.y)); normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz); }')
       .replace('#include <emissivemap_fragment>', LAMP_LIGHT(4)); };
   /* fine enough near the park that fog and lamps interpolate well */
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3200, 3200, 1, 1).rotateX(-Math.PI / 2), m); mesh.receiveShadow = true; mesh.name = 'ground'; mesh.userData.noWeather = true; group.add(mesh); if (quality !== 'low') blades(group, mesh, TA, TB, quality === 'medium' ? 45000 : 110000); return mesh;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(3200, 3200, 1, 1).rotateX(-Math.PI / 2), m); mesh.receiveShadow = true; mesh.name = 'ground'; mesh.userData.noWeather = true; group.add(mesh); if (quality !== 'low' && !LITE) blades(group, mesh, TA, TB, quality === 'medium' ? 45000 : 110000); return mesh;
 }
 
 /* grass blades round the camera: one patch of them wraps along as you walk, and none stands on paving, soil or water */

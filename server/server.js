@@ -19,8 +19,8 @@ const server = http.createServer(async (req, res) => {
     try { const f = await readFile(new URL('../people/' + scan[1], import.meta.url)); res.writeHead(200, { 'content-type': { json: 'application/json', glb: 'model/gltf-binary', jpg: 'image/jpeg' }[scan[2]] }); res.end(f); } catch { res.writeHead(404); res.end('not found'); }
     return; }
   /* the town kit: models and materials the page loads beside itself */
-  const part = /^\/kit\/([\w-]+\.(json|bin|webp))$/.exec(path);
-  if (part) { try { const f = await readFile(new URL('../kit/' + part[1], import.meta.url)); res.writeHead(200, { 'content-type': { json: 'application/json', bin: 'application/octet-stream', webp: 'image/webp' }[part[2]], 'cache-control': 'no-cache' }); res.end(f); } catch { res.writeHead(404); res.end('not found'); } return; }
+  const part = /^\/kit\/([\w-]+\.(json|bin|webp|jpe?g|glb|mp3))$/.exec(path);
+  if (part) { try { const f = await readFile(new URL('../kit/' + part[1], import.meta.url)); res.writeHead(200, { 'content-type': { json: 'application/json', bin: 'application/octet-stream', webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg', glb: 'model/gltf-binary', mp3: 'audio/mpeg' }[part[2]], 'cache-control': 'no-cache' }); res.end(f); } catch { res.writeHead(404); res.end('not found'); } return; }
   if (path !== '/' && path !== '/index.html') { res.writeHead(404); res.end('not found'); return; }
   try { const html = await readFile(INDEX); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache' }); res.end(html); }
   catch { res.writeHead(500); res.end('index.html missing: run "npm run build" first'); }

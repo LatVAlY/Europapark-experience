@@ -1,3 +1,4 @@
+import {LITE,by} from '../core/lite.js';
 import { Clearance } from './clearance.js';
 import { mappedRides } from './mappedRides.js';
 import { circuits } from './circuits.js';
@@ -47,11 +48,9 @@ function surfaceGrid(){
   for(const p of data.roads)paint(p,'#00ff00',5);
   for(const [p,w] of data.paths)paint(p,'#00ff00',w);
   for(const [id,,p] of data.buildings)if(id!=='40403277')paint(p,'#ff0000');
-  const pixels=g.getImageData(0,0,cv.width,cv.height).data;
-  return (x,z)=>{
-    const i=4*(Math.floor(2*x+1400)+2200*Math.floor(2*z+1200));
-    return pixels[i]>128?4:pixels[i+2]>128?3:pixels[i+1]>128?2:pixels[i+1]>0?1:0;
-  };
+  const pixels=g.getImageData(0,0,cv.width,cv.height).data,kind=new Uint8Array(pixels.length/4);cv.width=0;
+  for(let i=0,o=0;o<kind.length;i+=4)kind[o++]=pixels[i]>128?4:pixels[i+2]>128?3:pixels[i+1]>128?2:pixels[i+1]>0?1:0;
+  return (x,z)=>kind[Math.floor(2*x+1400)+2200*Math.floor(2*z+1200)]??0;
 }
 
 /* the broad forecourt between the French shops and the mill is missing from the survey */
@@ -133,7 +132,7 @@ export async function buildRust(scene,all,people,quality,agents,rides,flats){
   let mover=null;
   /* six pictures from just above the water, with the kit's plants and windows drawn for each direction in turn */
   function shoot(renderer,scene,l){
-    const res=quality==='medium'?256:512,rt=l.rt??=new T.WebGLCubeRenderTarget(res,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter}),cam=l.cam??=new T.CubeCamera(.4,3000,rt),was=renderer.getRenderTarget(),shade=renderer.shadowMap.autoUpdate,hid=[];
+    const res=LITE?128:quality==='medium'?256:512,rt=l.rt??=new T.WebGLCubeRenderTarget(res,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter}),cam=l.cam??=new T.CubeCamera(.4,3000,rt),was=renderer.getRenderTarget(),shade=renderer.shadowMap.autoUpdate,hid=[];
     cam.position.set(l.x,.9,l.z);if(cam.coordinateSystem!==renderer.coordinateSystem){cam.coordinateSystem=renderer.coordinateSystem;cam.updateCoordinateSystem();}cam.updateMatrixWorld(true);
     group.traverse(o=>{if(o.visible&&(o.name==='water'||o.name==='blades')){o.visible=false;hid.push(o);}});renderer.shadowMap.autoUpdate=false;
     cam.children.forEach((c,i)=>{c.updateMatrixWorld(true);c.matrixWorldInverse.copy(c.matrixWorld).invert();scatter.update({position:cam.position,fov:60,projectionMatrix:c.projectionMatrix,matrixWorldInverse:c.matrixWorldInverse,getWorldDirection:v=>c.getWorldDirection(v)},true);rt.texture.generateMipmaps=i===5;renderer.setRenderTarget(rt,i);renderer.clear();renderer.render(scene,c);});
@@ -143,14 +142,14 @@ export async function buildRust(scene,all,people,quality,agents,rides,flats){
     return !!people?.draw(v,x,z,d,t);
   }
   function distant(v,i,x,z,h,moving,t){ farDraw(v.kid?4+i%2:i%4,x,z,h,moving?(t*v.speed*.72+i*.37)%1:-1,i*7+3,.95+(i%7)*.016); }
-  return {group,trains,clearance,street,surface,blocked,snap,lights,scatter,spots,world:()=>world({surface,maps,street,spots,benches,all}),mirror(renderer,scene,tod,camera,dt){
+  return {trim(){maps.out=maps.more=maps.near=null;},group,trains,clearance,street,surface,blocked,snap,lights,scatter,spots,world:()=>world({surface,maps,street,spots,benches,all}),mirror(renderer,scene,tod,camera,dt){
     if(quality==='low')return;if(tod!==this.tod){this.tod=tod;this.still=0;}if((this.still+=dt)<.35)return;
     const l=lakes.filter(q=>q.tod!==tod&&Math.hypot(q.x-camera.position.x,q.z-camera.position.z)<q.R+190)[0];if(l){l.tod=tod;shoot(renderer,scene,l);scatter.update(camera,true);}
   },live(wx){mover=createMover({agents,people,surface,street,spots,wx});return mover;},planted,K,update(dt,t,camera){
     KIT.time.value+=dt;KIT.night.value=LAMPS.on.value;JET_LIGHT.value.setScalar(1-.86*KIT.night.value);scatter.update(camera);ground.userData.follow?.(camera);
     for(const tick of ticks)tick(dt,t);
     const eye=globalThis.__park?.film?.eye;people?.begin();farBegin();
-    const near2=quality==='low'?0:1296,cut=camera.position.y>25?250000:22500;
+    const near2=quality==='low'?0:LITE?by(0,225,121):1296,cut=LITE?by(0,4900,3000):camera.position.y>25?250000:22500;
     mover?.update(dt,t,camera,near2,cut,eye);
     chats.forEach((v,i)=>{
       const d=(camera.position.x-v.x)**2+(camera.position.z-v.z)**2;

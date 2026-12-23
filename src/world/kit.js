@@ -1,10 +1,11 @@
 // The town kit: loads the parts, plants and materials made in Blender (blender/kit.py, trees.py, pack_textures.py)
 // and draws tens of thousands of them, each at the level of detail its distance needs.
 import * as THREE from 'three';
+import { LITE, by, fit } from '../core/lite.js';
 import { LAMPS } from '../core/lamplight.js';
 
 export const kitBase = () => new URL('kit/', new URLSearchParams(location.search).get('kit') || document.baseURI).href;
-const image = (n) => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => no(new Error('missing ' + n)); i.src = kitBase() + n + '.webp'; });
+const image = (n) => new Promise((ok, no) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => no(new Error('missing ' + n)); i.src = kitBase() + n + (LITE ? '-s.webp' : '.webp'); });   /* phones load a small set of the same pictures */
 export const KIT = { time: { value: 0 }, night: { value: 0 }, wet: { value: 0 } };
 
 export function unpack(buf, meta) {
@@ -17,20 +18,20 @@ export function unpack(buf, meta) {
   }
   return out;
 }
-const texture = (img, srgb, repeat, aniso = 8) => { const t = new THREE.Texture(img); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.needsUpdate = true; return t; };
+const texture = (img, srgb, repeat, aniso = by(8, 2)) => { const t = new THREE.Texture(img); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = aniso; t.needsUpdate = true; return t; };
 /* a stack of pictures the shader can pick from: one material then covers every wall, or all of the ground */
 function stack(imgs, S, srgb) {
   const data = new Uint8Array(S * S * 4 * imgs.length), cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d', { willReadFrequently: true });
   imgs.forEach((im, k) => { g.drawImage(im, 0, 0, S, S); data.set(g.getImageData(0, 0, S, S).data, k * S * S * 4); });
-  const t = new THREE.DataArrayTexture(data, S, S, imgs.length); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = 12; t.needsUpdate = true; return t;
+  const t = new THREE.DataArrayTexture(data, S, S, imgs.length); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = by(12, 3, 1); t.needsUpdate = true; if (LITE) t.onUpdate = () => { t.image.data = null; t.onUpdate = null; }; cv.width = 0; return t;
 }
 
 export async function loadKit(quality) {
   const json = (n) => fetch(kitBase() + n).then((r) => { if (!r.ok) throw new Error('missing ' + n); return r.json(); }), bin = (n) => fetch(kitBase() + n).then((r) => r.arrayBuffer());
   const W = Array.from({ length: 12 }, (_, i) => 'w' + i), G = Array.from({ length: 8 }, (_, i) => 'g' + i);
   const [fj, fb, kj, kb, far, wd, wn, gd, gn, rest] = await Promise.all([json('flora.json'), bin('flora.bin'), json('kit.json'), bin('kit.bin'), json('far.json'), ...[[W, '_d'], [W, '_n'], [G, '_d'], [G, '_n']].map(([a, s]) => Promise.all(a.map((n) => image(n + s)))), Promise.all(['leaves', 'far', 'bark_d', 'bark_n', 'props_diff', 'props_nor', 'props_arm'].map(image))]);
-  const S = quality === 'low' || quality === 'medium' ? 512 : 1024;
-  const K = { flora: unpack(fb, fj), parts: unpack(kb, kj), far, wallD: stack(wd, S, true), wallN: stack(wn, S, false), groundD: stack(gd, S, true), groundN: stack(gn, S, false), leaves: texture(rest[0], true), farT: texture(rest[1], true), barkD: texture(rest[2], true, true), barkN: texture(rest[3], false, true), propD: texture(rest[4], true), propN: texture(rest[5], false), propA: texture(rest[6], false) };
+  const S = quality === 'low' || quality === 'medium' ? by(512, 512, 256) : 1024, Sn = LITE ? 256 : S; if (LITE) rest.forEach((im, k) => { rest[k] = fit(im, by(0, [1536, 1024, 512, 256, 1024, 512, 512], [1024, 1024, 256, 256, 1024, 256, 256])[k]); });
+  const K = { flora: unpack(fb, fj), parts: unpack(kb, kj), far, wallD: stack(wd, S, true), wallN: stack(wn, Sn, false), groundD: stack(gd, S, true), groundN: stack(gn, Sn, false), leaves: texture(rest[0], true), farT: texture(rest[1], true), barkD: texture(rest[2], true, true), barkN: texture(rest[3], false, true), propD: texture(rest[4], true), propN: texture(rest[5], false), propA: texture(rest[6], false) };
   K.mat = materials(K); return K;
 }
 
@@ -143,7 +144,7 @@ const CELL = 40;
 export class Scatter {
   constructor(group) { this.group = group; this.kinds = new Map(); this.cells = new Map(); this.last = new THREE.Vector3(1e9, 0, 0); this.dir = new THREE.Vector3(); this.fr = new THREE.Frustum(); this.m4 = new THREE.Matrix4(); this.box = new THREE.Box3(); }
   /* lods: [{ to: metres, parts: [{ geo, mat, shadow, depth }] }], nearest first */
-  kind(name, lods, height = 3, radius = 1) { this.kinds.set(name, { name, lods, height, radius, n: 0 }); }
+  kind(name, lods, height = 3, radius = 1) { if (LITE && !/^far/.test(name)) lods = lods.map((L) => ({ ...L, to: L.to * (L.to > 1000 ? .45 : by(1, .55, .42)) })); this.kinds.set(name, { name, lods, height, radius, n: 0 }); }
   add(name, x, y, z, ry = 0, sx = 1, sy = sx, sz = sx, color = null, rx = 0) {
     const k = this.kinds.get(name); if (!k) throw new Error('no kind ' + name); k.n++; const key = Math.floor(x / CELL) + ',' + Math.floor(z / CELL); let c = this.cells.get(key); if (!c) this.cells.set(key, c = { x: (Math.floor(x / CELL) + 0.5) * CELL, z: (Math.floor(z / CELL) + 0.5) * CELL, top: 0, lists: new Map() });
     let l = c.lists.get(k); if (!l) c.lists.set(k, l = { m: [], c: [] }); const s = Math.sin(ry), q = Math.cos(ry), sX = Math.sin(rx), cX = Math.cos(rx); c.top = Math.max(c.top, y + k.height * sy);

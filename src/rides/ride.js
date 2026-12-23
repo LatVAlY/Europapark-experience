@@ -28,6 +28,11 @@ const inRanges = (r, s) => r.some(([a, b]) => s >= a && s <= b);
 const _timber = {};
 function timber(k = 1) { return (_timber[k] ??= new THREE.MeshStandardMaterial({ color: new THREE.Color(0x8e8270).multiplyScalar(k), roughness: 0.9 })); }
 const ONE = new THREE.Quaternion();
+/* the cars of a train are alike: one that comes out the same as an earlier one borrows its shapes instead of keeping its own */
+function shareShapes(car, cars) {
+  const same = (a, b) => { if (a.count !== b?.count || a.itemSize !== b.itemSize) return false; const A = a.array, B = b.array, st = Math.max(1, Math.floor(A.length / 997)); for (let i = 0; i < A.length; i += st) if (Math.abs(A[i] - B[i]) > 1e-4) return false; return true; };
+  for (const o of car.children) if (o.isMesh && !o.isInstancedMesh) for (const c of cars) { if (c === car) break; const q = c.children.find((x) => x.isMesh && !x.isInstancedMesh && x.geometry !== o.geometry && x.geometry.attributes.position?.count === o.geometry.attributes.position?.count && Object.entries(o.geometry.attributes).every(([k, a]) => same(a, x.geometry.attributes[k]))); if (q) { o.geometry.dispose(); o.geometry = q.geometry; break; } }
+}
 export class Ride {
   constructor(def, parent) {
     this.def = def; this.kind = 'track'; this.name = def.name; this.id = def.id;
@@ -317,7 +322,7 @@ export class Ride {
     for (let i = 0; i < n; i++) {
       const car = makeCar(d.vehicle || 'hyper', d.carColors ? d.carColors[i % d.carColors.length] : d.carColor ?? 0xc0392b, i, { theme: d.id, ...(d.carOpts || {}), liveSeat: d.seatIndex ?? 0 });
       car.userData.keep = true;
-      this.group.add(car); this.cars.push(car);
+      this.group.add(car); this.cars.push(car); shareShapes(car, this.cars);
     }
     this.carGap = d.carGap ?? 2.6; this.sim.trainLen = (n - 1) * this.carGap + 1;
     this.seatRider = this.cars[d.seatCar ?? 0].userData.riders[d.seatIndex ?? 0] ?? this.cars.flatMap((c) => c.userData.riders)[0];   /* a locomotive has no passengers of its own */

@@ -1,3 +1,4 @@
+import { LITE, by } from '../core/lite.js';
 import { Street } from './contact.js';
 import { mergeVertices, mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 // The park: ground and hills, the lake, promenades, themed areas, trees, lamps and the crowd.
@@ -27,17 +28,19 @@ export function inPark(x, z) { const nx = (x - 40) / 620, nz = (z + 20) / 530; r
 export function lakeR(a) { return LAKE.r * (1 + 0.18 * Math.sin(a * 3 + 1) + 0.1 * Math.sin(a * 5 + 2)); }
 export function inLake(x, z, pad = 0) { const dx = x - LAKE.c[0], dz = z - LAKE.c[1]; return Math.hypot(dx, dz) < lakeR(Math.atan2(dz, dx)) + pad; }
 
-export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
+export function buildPark(scene, { rides, flats, quality, renderer, sunDir, lean }) {
   const park = new THREE.Group(); park.name = 'park'; scene.add(park);
   const tickers = [];
   const r = rng(2024);
 
   // --- mark rides and attractions on the grid
+  if (!lean) {
   for (const rd of rides) { const t = rd.track; for (let s = 0; s < t.length; s += 2) { const i = Math.floor(s / t.ds) * 3; grid.mark(t.pos[i], t.pos[i + 2], rd.def.clear ?? 7); } }
   for (const f of flats) grid.mark(f.pos[0], f.pos[1], f.radius, 1);
   for (const rd of rides) for (const bb of rd.shows || []) for (let x = bb.min.x - 2; x <= bb.max.x + 2; x += 2) for (let z = bb.min.z - 2; z <= bb.max.z + 2; z += 2) grid.mark(x, z, 0, 4);
   // lake
   for (let x = LAKE.c[0] - 130; x < LAKE.c[0] + 130; x += 2) for (let z = LAKE.c[1] - 130; z < LAKE.c[1] + 130; z += 2) if (inLake(x, z, 6)) grid.mark(x, z, 0, 3);
+  }
 
   // --- ground: flat park, rolling Black Forest hills outside
   const groundGeo = new THREE.PlaneGeometry(5000, 5000, 200, 200); groundGeo.rotateX(-Math.PI / 2);
@@ -84,6 +87,11 @@ export function buildPark(scene, { rides, flats, quality, renderer, sunDir }) {
       const h = 16 + r0() * 14, slim = 0.22 + r0() * 0.16; p4.set(x, hillH(x, z) - 1, z); s4.set(h * slim, h * 0.42, h * slim); q4.setFromAxisAngle(new THREE.Vector3(0, 1, 0), r0() * 6.28); m4.compose(p4, q4, s4); fim.setMatrixAt(n, m4);
       const g = 0.7 + r0() * 0.6, hu = r0(); fim.setColorAt(n, c4.setRGB((0.04 + hu * 0.03) * g, (0.1 + hu * 0.04) * g, (0.07 - hu * 0.02) * g)); n++; }
     fim.count = n; fim.frustumCulled = false; fim.userData.keep = true; fim.material.userData.noWet = true; leafClumps(fim.material, 6.0); park.add(fim); fim.name="Forest canopy"; }
+
+  /* the surveyed park only borrows the hills, the forest and the guests */
+  if (lean) { const walks = [...PATHS, ...ARRIVAL_WALKS].map((line) => { const c = new THREE.CatmullRomCurve3(line.map(([x, z]) => new THREE.Vector3(x, 0, z)), false, 'centripetal'); return c.getSpacedPoints(Math.ceil(c.getLength() / 2)); });
+    const crowd = makeCrowd(new THREE.Group(), walks, LITE ? by(0, 420, 260) : quality === 'low' ? 450 : quality === 'medium' ? 900 : 1600, quality), still = { setTod() {}, tick() {} };
+    park.userData.globes = { material: {} }; return { group: park, crowd, pathPts: walks, amen: null, tick() {}, lake: null, lakeFx: still, lampPos: [], groundMat, solid: () => false }; }
 
   // --- the lake
   const shape = new THREE.Shape(); for (let i = 0; i <= 64; i++) { const a = i / 64 * Math.PI * 2, rr = lakeR(a) + 2; const px = LAKE.c[0] + Math.cos(a) * rr, pz = LAKE.c[1] + Math.sin(a) * rr; i ? shape.lineTo(px, -pz) : shape.moveTo(px, -pz); }
