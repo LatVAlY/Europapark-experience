@@ -18,3 +18,4 @@ blender/kit_out/
 # the X film: rendered sound and titles
 tools/x-film/*.wav
 tools/x-film/*.png
+.DS_Store
