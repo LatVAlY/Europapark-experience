@@ -1,4 +1,4 @@
-import { TextureLoader, RepeatWrapping } from 'three';
+import { TextureLoader, RepeatWrapping, LinearFilter } from 'three';
 import afternoon from '../assets/kloofendal.jpeg';
 import evening from '../assets/qwantani.jpeg';
 
@@ -7,7 +7,7 @@ import evening from '../assets/qwantani.jpeg';
 export async function panoramas() {
   const loader = new TextureLoader();
   const maps = await Promise.all([afternoon, evening].map(url => loader.loadAsync(url)));
-  maps.forEach(map => { map.wrapS = RepeatWrapping; });
+  maps.forEach(map => { map.wrapS = RepeatWrapping; map.generateMipmaps = false; map.minFilter = LinearFilter; });   /* no mipmaps: where the photo wraps round, the smallest one showed as a thin line down the sky */
   return (sky, i, azimuth) => {
     const dawn = i === 1;
     const uniforms = sky.material.uniforms;

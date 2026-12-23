@@ -68,6 +68,8 @@ export function createPost(renderer, scene, camera, quality) {
     composer.addPass(ao);
   }
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x / 2, size.y / 2), 0.35, 0.55, 0.9);
+  /* a single glinting pixel can be thousands of times brighter than white; uncapped, its glow floods the whole picture for one frame */
+  { const m = bloom.materialHighPassFilter; m.fragmentShader = m.fragmentShader.replace('float v = luminance( texel.xyz );', 'texel.rgb = min( max( texel.rgb, vec3( 0.0 ) ), vec3( 4.5 ) ); float v = luminance( texel.xyz );'); m.needsUpdate = true; }
   composer.addPass(bloom); bloom.highPassUniforms.smoothWidth.value = 2.5;   /* a soft knee: with a hard one, the bright sky round a low sun bloomed as a disc with a visible edge */
   composer.addPass(new OutputPass());
   const grade = new ShaderPass(GradeShader); composer.addPass(grade);

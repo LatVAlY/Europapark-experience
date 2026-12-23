@@ -1,0 +1,7 @@
+const {chromium}=require('playwright-core');const S=__dirname;
+const page=(b)=>`<html><style>*{margin:0;box-sizing:border-box}body{width:1920px;height:1080px;background:transparent;color:#fff;font-family:"Avenir Next","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;position:relative}
+.t{position:absolute;left:0;right:0;text-align:center}</style><body>${b}</body></html>`;
+const sh='text-shadow:0 2px 34px rgba(30,14,0,.7),0 1px 6px rgba(30,14,0,.6)';
+const A={title:`<div class="t" style="top:432px;font-weight:600;font-size:132px;letter-spacing:.2em;padding-left:.2em;${sh}">EUROPA-PARK</div><div class="t" style="top:612px;font-weight:600;font-size:42px;letter-spacing:.17em;padding-left:.17em;${sh}">REBUILT IN A BROWSER</div>`,
+end:`<div class="t" style="top:392px;font-weight:600;font-size:112px;letter-spacing:.02em">Come and play.</div><div class="t" style="top:560px;font-weight:500;font-size:46px;letter-spacing:.02em">europapark-experience.vercel.app</div><div class="t" style="bottom:70px;font-weight:500;font-size:32px;letter-spacing:.02em;opacity:.92">Unofficial fan project. Not affiliated with Europa-Park.</div>`};
+(async()=>{const b=await chromium.launch({channel:'chrome',headless:true});const p=await b.newPage({viewport:{width:1920,height:1080},deviceScaleFactor:2});for(const k in A){await p.setContent(page(A[k]));await p.evaluate(()=>document.fonts.ready);await p.screenshot({path:`${S}/t_${k}.png`,omitBackground:true})}await b.close()})()

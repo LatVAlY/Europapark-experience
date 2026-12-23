@@ -14,3 +14,7 @@ people/
 
 # intermediate files of the town kit (blender/leaves.py, trees.py, kit.py)
 blender/kit_out/
+
+# the X film: rendered sound and titles
+tools/x-film/*.wav
+tools/x-film/*.png

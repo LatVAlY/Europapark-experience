@@ -51,7 +51,7 @@ export function createFilm({ THREE, renderer, camera, step, time }) {
         const ac = renderer.autoClear; renderer.autoClear = false; renderer.setRenderTarget(acc); renderer.render(addS, quadCam); renderer.setRenderTarget(null); renderer.autoClear = ac;
       }
       camera.clearViewOffset();
-      if (T - open > 1e-6) step(T - open, false);
+      for (let x = T - open; x > 1e-6; x -= 1 / 30) step(Math.min(x, 1 / 30), false);   /* in slices: a tick never advances more than 1/20 s */
       renderer.setRenderTarget(null); renderer.render(outS, quadCam);
       return renderer.domElement.toDataURL('image/jpeg', 0.93);
     },

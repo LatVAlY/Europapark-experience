@@ -115,6 +115,11 @@ async function boot() {
     const dot = document.createElement('canvas'); dot.width = dot.height = 32; { const c2 = dot.getContext('2d'), gr = c2.createRadialGradient(16, 16, 0, 16, 16, 16); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); c2.fillStyle = gr; c2.fillRect(0, 0, 32, 32); }
     nightStars = new THREE.Points(g, new THREE.PointsMaterial({ vertexColors: true, map: new THREE.CanvasTexture(dot), size: 3.2, sizeAttenuation: false, fog: false, transparent: true, depthWrite: false, opacity: 0.9 })); nightStars.visible = false; scene.add(nightStars); }
   applyTod(state.tod);
+  /* the last light of dusk: a warm band low in the west under a deep blue sky */
+  const dusk = new THREE.Mesh(new THREE.SphereGeometry(6000, 48, 24), new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { uK: { value: 1 }, uSun: { value: new THREE.Vector3() } },
+    vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: 'uniform float uK; uniform vec3 uSun; varying vec3 vD; void main(){ vec3 d = normalize(vD); float h = max(d.y, 0.0), w = 0.5 + 0.5 * dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)); vec3 c = mix(vec3(0.030, 0.052, 0.135), vec3(0.006, 0.011, 0.035), smoothstep(0.0, 0.6, h)); c += vec3(0.42, 0.15, 0.075) * exp(-h * 9.0) * w * w * w; c += vec3(0.10, 0.05, 0.14) * exp(-h * 4.0) * w * w; gl_FragColor = vec4(c * uK, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}' }));
+  dusk.renderOrder = -3; dusk.frustumCulled = false; dusk.userData.noAO = dusk.userData.keep = true; scene.add(dusk);
   fx.init(scene);
 
   // ---- rides
@@ -556,7 +561,7 @@ async function boot() {
   /* one tick of the world; film mode calls it directly with fixed time steps, and draw=false advances without rendering */
   function step(rawDt, draw = true) {
     const dt = Math.min(rawDt, 1 / 20); t += dt;
-    const riding = state.mode === 'ride' ? state.ride : null;
+    const riding = state.mode === 'ride' || state.mode === 'film' ? state.ride : null;
     pollPad(dt, riding);
     if (document.body.dataset.mode !== state.mode) document.body.dataset.mode = state.mode;
     avatar.root.visible = state.mode === 'walk' && state.tp; WX.rain = weather.state.rain; if (FILM) WX.eye = window.__park?.film?.eye; WX.cx = WX.cam.x = camera.position.x; WX.cz = WX.cam.z = camera.position.z; WX.px = state.mode === 'walk' ? player.pos.x : 1e9; WX.pz = player.pos.z;
@@ -675,9 +680,10 @@ async function boot() {
       drawMini();
     }
     if (toastT > 0) { toastT -= dt; if (toastT < 0.8) $('toast').style.opacity = Math.max(0, toastT / 0.8); }
-    // night fireworks over the lake
-    fwLight.intensity *= Math.exp(-dt * 3.2); WATER.setFirework(fwLight.position, fwLight.color, fwLight.intensity / 260);   /* each burst flashes its colour over the park, then fades */
-    if (state.night) { fwTimer -= dt; if (fwTimer < 0) { fwTimer = 0.6 + Math.random() * 1.6; const p = new THREE.Vector3(LAKE.c[0] + (Math.random() - 0.5) * 120, 90 + Math.random() * 60, LAKE.c[1] + (Math.random() - 0.5) * 120); const c = new THREE.Color().setHSL(Math.random(), 1, 0.6); fx.firework(p, [c.r, c.g, c.b]); fwLight.position.copy(p); fwLight.color.copy(c); fwLight.intensity = Math.max(fwLight.intensity, 260); if (p.distanceTo(cp) < 700) setTimeout(() => audio.boom(), p.distanceTo(cp) / 0.34); } }
+    // night fireworks over the lake: the big one of the surveyed park, or the round one of the old map
+    fwLight.intensity *= Math.exp(-dt * 3.2); WATER.setFirework(fwLight.position, fwLight.color, fwLight.intensity / 120);   /* each burst flashes its colour over the park, then fades */
+    if (state.night && !riding?.enclosed && state.fwRate !== 0) { fwTimer -= dt * (state.fwRate ?? 1); if (fwTimer < 0) { fwTimer = 0.6 + Math.random() * 1.6; const C = state.fwAt ?? (rust ? [22, 245] : LAKE.c), hue = Math.random(), kind = ['peony', 'peony', 'willow', 'ring', 'palm'][Math.floor(Math.random() * 5)], c = new THREE.Color().setHSL(kind === 'willow' ? 0.11 : hue, 1, 0.6);
+      fx.rocket([C[0] + (Math.random() - 0.5) * 90 * (state.fwWide ?? 1), 1, C[1] + (Math.random() - 0.5) * 110 * (state.fwWide ?? 1)], 90 + Math.random() * 55, [c.r, c.g, c.b], kind, (p) => { fwLight.position.copy(p); fwLight.color.copy(c); fwLight.intensity = Math.max(fwLight.intensity, 120); const d = camera.position.distanceTo(p); if (!FILM && d < 700) setTimeout(() => audio.boom(), d / 0.34); }); } }
     fx.mat.size = state.night ? 1.6 : 0.9;
     // shadows follow the camera
     const tgt = camera.position.clone().addScaledVector(camFwd, 60); tgt.y = 0; const snap = 300 / S * 2; tgt.x = Math.round(tgt.x / snap) * snap; tgt.z = Math.round(tgt.z / snap) * snap;
@@ -686,7 +692,7 @@ async function boot() {
     if (state.night) { if (!(state.lampT = (state.lampT || 0) + dt) || state.lampT > 0.25) { state.lampT = 0; updateLamps(riding?.enclosed?riding.lamps:rust&&!(riding&&!riding.mapped)?rust.lights:park.lampPos, camera.position); } LAMPS.on.value = 1; } else LAMPS.on.value = 0;
     $('keys').classList.toggle('hidden', mobile || state.mode !== 'walk' || state.keysOff || anyPanel());
     WATER.setDim(1 - 0.6 * weather.state.ov);
-    extras.update(dt, camera); if(!rust||riding&&!riding.mapped) grass.update(dt, camera); else if(grass.mesh)grass.mesh.visible=false; weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.enclosed || riding.id === 'kassandra'))); if (riding?.enclosed) riding.mood(); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov);
+    extras.update(dt, camera); if(!rust||riding&&!riding.mapped) grass.update(dt, camera); else if(grass.mesh)grass.mesh.visible=false; weather.update(dt, camera, sheltered(camera.position) || !!(riding && (riding.inDark || riding.enclosed || riding.id === 'kassandra'))); if (riding?.enclosed) riding.mood(); if (nightStars) nightStars.material.opacity = 0.9 * (1 - weather.state.ov); dusk.visible = state.night && !riding?.enclosed; if (dusk.visible) { dusk.position.copy(camera.position); dusk.material.uniforms.uSun.value.copy(sunDir); dusk.material.uniforms.uK.value = 1 - 0.7 * weather.state.ov; }
     // speed sensation on the rides: wider field of view and a radial blur
     const pov = riding && (state.camMode === 0 || riding.kind !== 'track');
     const spd = riding ? (riding.kind === 'track' ? riding.sim.v : riding.v || 0) : 0;
@@ -741,7 +747,11 @@ async function boot() {
   const povCam = new THREE.PerspectiveCamera(), povQ = new THREE.Quaternion();
   const filmPov = (id) => { const r = all.find((q) => q.id === id); r.seatCamera(povCam, povQ); const f = new THREE.Vector3(0, -.06, -1).applyQuaternion(povCam.quaternion), u = new THREE.Vector3(0, 1, 0).applyQuaternion(povCam.quaternion), p = povCam.position; return { p: p.toArray(), l: p.clone().addScaledVector(f, 30).toArray(), up: u.toArray() }; };
   const trainAt = (id, car = 0) => { const r = all.find((q) => q.id === id); return r.cars[Math.min(car, r.cars.length - 1)].position.toArray(); };
-  window.__park = { filmPov, trainAt, audio, rust, LAMPS, THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player, post, extras, sky, crowd: park.crowd, minds, npc };
+  /* the track under a train: `off` metres ahead of its front car, averaged over a few metres so a chase camera glides */
+  const trackAt = (id, off = 0, soft = 5) => { const r = all.find((q) => q.id === id), f = r.track.frame(), p = new THREE.Vector3(), u = new THREE.Vector3(), q = new THREE.Vector3(), n = new THREE.Vector3(), L = r.track.length; for (let i = -3; i <= 3; i++) { r.track.sample((r.sim.s + off + i * soft / 3 + L * 2) % L, f); p.add(f.pos); u.add(f.up); q.add(f.right); n.add(f.tan); } return { p: p.multiplyScalar(1 / 7).toArray(), u: u.normalize().toArray(), r: q.normalize().toArray(), t: n.normalize().toArray() }; };
+  /* take the film camera into a dark ride's own set */
+  const filmInside = (id) => { const r = all.find((q) => q.id === id); state.ride = r; state.camMode = 1; state.photoTaken = true; applyTod(2); r.enter(scene); if (r.set?.moon != null) moon.intensity = r.set.moon; const p = park.crowd.people?.group; if (p) p.visible = false; r.riding = true; };
+  window.__park = { trackAt, filmInside, TOD, fx, filmPov, trainAt, audio, rust, LAMPS, THREE, net, grass, endRide, rides, flats, state, camera, board, goTo, applyTod, renderer, scene, player, post, extras, sky, crowd: park.crowd, minds, npc };
   if (FILM) { state.mode = 'film'; document.body.classList.add('film'); hide('menu'); scene.traverse((o) => { if (o.userData.label) o.visible = false; }); extras.noFlare = true; extras.flare.traverse((o) => { o.visible = false; }); /* the sprite flare is a game effect; the sky's sun and the bloom stand in for the lens */ /* game signage floats in the air: not in the film */ window.__park.film = createFilm({ THREE, renderer, camera, step, time: () => t }); step(1 / 60); }
   else frame();
 }
