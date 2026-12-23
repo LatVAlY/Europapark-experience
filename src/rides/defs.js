@@ -396,7 +396,7 @@ export const TRACK_RIDES = [
     id: 'batavia', name: 'Piraten in Batavia', area: 'netherlands', kind: 'Boat dark ride',
     facts: { Opened: '1987, rebuilt 2020', Maker: 'Mack Rides', Drops: '2', Boats: '16 seats', Setting: 'the Dutch East Indies port of Batavia' },
     blurb: 'Sail into the pirate-raided port of Batavia — burning warehouses, treasure, and two drops in the dark.',
-    origin: [-370, 175], rot: 270, track: 'trough', vehicle: 'boat', cars: 1, carGap: 7, carColor: 0x6b3f1f, carOpts: { trim: 0xd4af37 }, supports: false, autoBank: 0.3, showColor: 0x7a4a2a, troughColor: 0x4a3a2c, troughH: 0.55,
+    origin: [-370, 175], rot: 270, track: 'trough', vehicle: 'boat', cars: 1, carGap: 7, carColor: 0x6b3f1f, carOpts: { wooden: true, trim: 0xd4af37 }, supports: false, autoBank: 0.3, showColor: 0x7a4a2a, troughColor: 0x4a3a2c, troughH: 0.55,
     stationRoof: 0x7d3b28, flow: 0.3, exciteV: 8, splashAt: ['Drop into Batavia', 'Second drop'],
     layout() {
       const t = new Turtle(0, 4.2, 0, 0);

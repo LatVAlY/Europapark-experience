@@ -12,6 +12,18 @@ import { fx } from '../world/fx.js';
 import { M } from '../core/mats.js';
 import { rng } from '../core/util.js';
 
+/* where a ride crosses over itself, ease the two stretches apart until a train and its riders fit between them; the platform stays put */
+function uncross(pts, hold) {
+  const n = pts.length, D = new Float32Array(n), W = 3.4, NEED = 3.1, pairs = []; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { if (Math.min(j - i, n - j + i) < 5) continue; const a = pts[i].p, b = pts[j].p; if ((a[0] - b[0]) ** 2 + (a[2] - b[2]) ** 2 < W * W) pairs.push([i, j, a[1] >= b[1] ? 1 : -1]); }
+  if (!pairs.length) return;
+  /* a crossing keeps one order along its whole length: the majority decides */
+  const seen = new Set(), key = (i, j) => i * n + j, map = new Map(pairs.map((q) => [key(q[0], q[1]), q])); for (const q of pairs) { if (seen.has(q)) continue; const group = [], stack = [q]; seen.add(q); while (stack.length) { const c = stack.pop(); group.push(c); for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) { const m = map.get(key(c[0] + a, c[1] + b)); if (m && !seen.has(m)) { seen.add(m); stack.push(m); } } } let s = 0; for (const c of group) s += pts[c[0]].p[1] - pts[c[1]].p[1]; for (const c of group) c[2] = s >= 0 ? 1 : -1; }
+  const fixed = (i) => i >= hold[0] && i <= hold[1] || i - n >= hold[0];
+  for (let k = 0; k < 500; k++) { let worst = 0; for (const [i, j, s] of pairs) { const gap = s * (pts[i].p[1] + D[i] - pts[j].p[1] - D[j]), miss = NEED - gap; if (miss <= 0) continue; worst = Math.max(worst, miss); const [u, l] = s > 0 ? [i, j] : [j, i], room = pts[l].p[1] + D[l] > 1.6 && !fixed(l), up = !fixed(u); const m = Math.min(miss, .6) * .5; if (up) D[u] += room ? m * .6 : m; if (room) D[l] -= up ? m * .4 : m; }
+    const E = D.slice(); for (let i = 0; i < n; i++) if (!fixed(i)) D[i] = E[i] * .7 + (E[(i + 1) % n] + E[(i + n - 1) % n]) * .15; if (worst < .25) break; }
+  for (let i = 0; i < n; i++) pts[i].p[1] = Math.max(1.1, pts[i].p[1] + D[i]);
+}
+const STOP = [0, 8];   /* the platform, in steps of 3 m from the start of the lap */
 /* top: height of the lift or launch crest; drive: how the train gets up there; low: height of the valleys; minV: tyres keep it at least this fast */
 const PLAN = {
   silverstar: { route: 'Silver Star', drive: 'lift', keyed: 1, minV: 9 }, bluefire: { route: 'blue fire Megacoaster', drive: 'launch', speed: 28.5, keyed: 1, minV: 9, loops: 1, rolls: 2 }, wodan: { route: 'WODAN - Timburcoaster', drive: 'lift', keyed: 1, minV: 8 },
@@ -112,11 +124,20 @@ export function mapRides({ group, routes, all, rides, clearance, surface, lane, 
     const src = route.curve, L = src.getLength(), n = Math.round(L / 3), P = Array.from({ length: n }, (_, i) => src.getPointAt(i / n)), at = (i) => P[((i % n) + n) % n];
     let top = 0; P.forEach((p, i) => { if (p.y > P[top].y) top = i; }); let foot = top; for (let k = 0; k < n * .45; k++) { const i = (top - k + n) % n; if (at(i).y < Math.min(9, P[top].y * .28) && at(i - 1).y >= at(i).y - .05) { foot = i; break; } foot = i; }
     /* the lap begins at the platform, one train length before the climb */
-    const lead = plan.drive === 'launch' ? 26 : 13, first = plan.at ? (() => { let b = 0, d = 1e9; for (let i = 0; i < n; i++) { const e = Math.hypot(P[i].x - plan.at[0], P[i].z - plan.at[1]); if (e < d) { d = e; b = i; } } return (b - 3 + n) % n; })() : plan.drive === 'none' ? 0 : (foot - lead + n) % n, crest = (top - first + n) % n, climb = plan.drive === 'none' ? 0 : lead, pts = [];
+    const lead0 = plan.drive === 'launch' ? 26 : 13;
+    /* and the platform goes on the straightest, lowest, most level stretch that is near enough: up to 90 m before the climb, anywhere on a ride without one */
+    const back = plan.at ? 0 : (() => { let b = 0, bs = 1e9; const N = plan.drive === 'none' ? n : 45, len = (STOP[1] - STOP[0]) * 3; for (let k = 0; k < N; k++) { const c = foot - lead0 - k; let s = plan.drive === 'none' ? 0 : k * .012; const a = at(c + STOP[0]), z = at(c + STOP[1]), l = Math.hypot(z.x - a.x, z.z - a.z) || 1; let off = 0, lo = 1e9, hi = 0, roof = 0; for (let i = STOP[0]; i <= STOP[1]; i++) { const q = at(c + i); off = Math.max(off, Math.abs((q.x - a.x) * (z.z - a.z) - (q.z - a.z) * (z.x - a.x)) / l); lo = Math.min(lo, q.y); hi = Math.max(hi, q.y); roof = Math.max(roof, surface(q.x, q.z) === 4 ? 1 : 0); } for (let j = STOP[1] + 6; j < n + STOP[0] - 6; j++) { const q = at(c + j), dy = Math.abs(q.y - (lo + hi) / 2); if (dy < 6) for (let i = STOP[0]; i <= STOP[1]; i += 2) { const o = at(c + i); if ((o.x - q.x) ** 2 + (o.z - q.z) ** 2 < 20) { s += .7; break; } } }   /* no other stretch of the same ride just above or beside the platform */
+      s += Math.max(0, len * .97 - l) * .6 + off * .9 + (hi - lo) * .35 + Math.max(0, (lo + hi) / 2 - 3) * .09 + roof * (plan.drive === 'none' ? 4 : 1); if (s < bs) { bs = s; b = k; } } return b; })();
+    const lead = lead0 + back, first = plan.at ? (() => { let b = 0, d = 1e9; for (let i = 0; i < n; i++) { const e = Math.hypot(P[i].x - plan.at[0], P[i].z - plan.at[1]); if (e < d) { d = e; b = i; } } return (b - 3 + n) % n; })() : (foot - lead + n * 2) % n, crest = (top - first + n) % n, climb = plan.drive === 'none' ? 0 : lead, pts = [];
     for (let i = 0; i < n; i++) { const p = at(first + i); pts.push({ p: [p.x, p.y, p.z], i }); }
+    if (!plan.at) { /* level and straighten the platform track, easing back into the ride on both sides */
+      const q = (i) => pts[(i + n) % n].p, a = q(STOP[0]).slice(), z = q(STOP[1]).slice(), y0 = (a[1] + z[1]) / 2, y = (() => { if (y0 <= 6 || plan.drive === 'none') return Math.max(1.15, y0); let need = 4.5; /* a station stands near the ground: bring a high one down as far as the roofs and the ride's own track below allow */
+        for (let i = STOP[0] - 6; i <= STOP[1] + 6; i++) { const c = q(i); need = Math.max(need, clearance.roof(c[0], c[2], 5) + 1.4); for (let j = 0; j < n; j++) { const d = Math.min((j - i + n * 2) % n, (i - j + n * 2) % n); if (d < 16) continue; const o = pts[j].p; if (o[1] < y0 && (o[0] - c[0]) ** 2 + (o[2] - c[2]) ** 2 < 36) need = Math.max(need, o[1] + 5.5); } } return Math.min(y0, need); })(), E = 9, set = []; for (let i = STOP[0] - E; i <= STOP[1] + E; i++) { const o = i < STOP[0] ? STOP[0] - i : i > STOP[1] ? i - STOP[1] : 0, k = 1 - o / (E + 1), w = k * k * (3 - 2 * k), h = Math.max(0, 1 - o / 5), v = h * h * (3 - 2 * h), u = (i - STOP[0]) / (STOP[1] - STOP[0]), c = q(i); set.push([c, c[0] + (a[0] + (z[0] - a[0]) * u - c[0]) * v, c[1] + (y - c[1]) * w, c[2] + (a[2] + (z[2] - a[2]) * u - c[2]) * v]); }
+      for (const [c, X, Y, Z] of set) { c[0] = X; c[1] = Y; c[2] = Z; }
+      uncross(pts, [STOP[0] - 2, STOP[1] + 2]); pts.forEach(({ p }, i) => at(first + i).set(...p)); }
     const mark = (i, sec, tag) => { const q = pts[Math.max(0, Math.min(n - 1, i))]; if (sec) q.sec = sec; if (tag) q.tag = tag; };
     let gorge = null; if (plan.at) gorge = gentle({ id, plan, pts, n, L, mark, surface, clearance });
-    else if (plan.drive === 'none') { mark(0, { type: 'station', speed: 2, stop: 9 }, 'Station'); mark(6, { type: 'powered', speed: plan.cruise, accel: 1 }, 'Gliding over the park'); mark(n - 8, { type: 'powered', speed: 2, decel: 1.5 }, 'Coming home'); }
+    else if (plan.drive === 'none') { mark(0, { type: 'station', speed: 2, stop: 14 }, 'Station'); mark(9, { type: 'powered', speed: plan.cruise, accel: 1 }, 'Gliding over the park'); mark(n - 8, { type: 'powered', speed: 2, decel: 1.5 }, 'Coming home'); }
     else {
       mark(0, { type: 'station', speed: 2.2, stop: 14 }, 'Station'); if (plan.drive === 'lift') { mark(9, { type: 'powered', speed: 3.2 }, 'Out of the station'); mark(climb - 1, { type: 'lift', speed: id === 'silverstar' ? 5.2 : 3.6, hold: true }, `Lift hill, ${Math.round(P[top].y)} m`); }
       else { mark(9, { type: 'powered', speed: 3 }, 'Get ready'); mark(12, { type: 'launch', speed: plan.speed, accel: 11 }, 'LAUNCH'); }

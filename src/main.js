@@ -27,7 +27,6 @@ import { WATER } from './world/lake.js';
 import { weatherAll } from './core/weathering.js';
 import { lampPools, updateLamps, LAMPS } from './core/lamplight.js';
 import { FOLIAGE } from './world/park.js';
-import { loadCarModels } from './rides/carmodel.js';
 import { createNet } from './net/net.js';
 import { runPadPage } from './net/padpage.js';
 import { createGrass } from './world/grass.js';
@@ -123,7 +122,6 @@ async function boot() {
   fx.init(scene);
 
   // ---- rides
-  await loadCarModels();
   await loadRiders(scene).catch((e) => console.warn('seated riders unavailable', e));
   const previous = new Set(scene.children);
   const rides = [];

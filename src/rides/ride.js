@@ -256,9 +256,19 @@ export class Ride {
     const f = tr.frame(); tr.sample(s0 + len / 2, f);
     const grp = new THREE.Group(); grp.position.copy(f.pos); const ang = Math.atan2(f.tan.x, -f.tan.z); grp.rotation.y = -ang;
     const w = d.stationW ?? 12, roofC = d.stationRoof ?? 0x9b2d2d, base = f.pos.y;
-    const plat = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(w, Math.max(0.4, base + 0.2), len)), M.paving); plat.position.y = -(base + 0.2) / 2 - 0.25; plat.position.x = 0; if (d.track !== 'float') grp.add(plat);
+    /* two platforms with the track in a trench between them, wide enough for the train that stops there */
+    const tt0 = d.track || 'steel', wide = { hyper: 1.55, boat: 1.36, spinner: 1.66, raft: 2.2, mega: 1.55 }[d.vehicle] ?? 0.95, gx0 = Math.max(d.stationGate ?? (tt0 === 'river' ? 3.2 : tt0 === 'trough' ? 2.3 : tt0 === 'mono' || tt0 === 'rail' ? 2.0 : 1.7), wide + 0.62), edge = gx0 - 0.6, hangs = tt0 === 'suspended', top = hangs || tt0 === 'float' ? -0.25 : 0.12;
+    if (hangs) { const plat = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(w, 0.4, len)), M.paving); plat.position.y = -Math.min(base - 0.05, 3.25) - 0.2; plat.receiveShadow = plat.castShadow = true; grp.add(plat); if (base > 4) for (const x of [-1, 1]) for (const z of [-1, 0, 1]) { const h = base - 3.4, c = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.26, h, 12), M.white); c.position.set(x * (w / 2 - 0.5), -base + h / 2, z * (len / 2 - 0.6)); c.castShadow = true; grp.add(c); } }
+    else if (d.track !== 'float') { const high = base > 3.2, H = high ? 0.75 : Math.max(0.4, base + top + 0.3), slab = (W, h, x, y) => { const q = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(W, h, len)), M.paving); q.position.set(x, y - h / 2, 0); q.receiveShadow = q.castShadow = true; grp.add(q); }; for (const x of [-1, 1]) slab(w / 2 - edge, H, x * (w / 2 + edge) / 2, top); if (base > 1.5) slab(edge * 2, 0.4, 0, -1.05);
+      if (high) { /* the station house under the platform: rendered walls with rows of windows, a plinth, and columns carrying the deck */
+        const h = base - 1.45, y0 = -base, W = w - 1.9, D = len - 1.9, put = (a, b, c, m, x, y, z) => { const q = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(a, b, c)), m); q.position.set(x, y, z); q.castShadow = q.receiveShadow = true; grp.add(q); return q; }, wall = col(0xe6dcc6, 0.9), frame = col(roofC, 0.65), pane = (() => { const m = col(0x54707f, 0.12, 0.3, { emissive: 0xffd89a, emissiveIntensity: 0 }); if (!NIGHT_MATS.includes(m)) NIGHT_MATS.push(m); return m; })();
+        put(W, h, D, wall, 0, y0 + h / 2, 0); put(W + 0.16, 0.7, D + 0.16, M.stone, 0, y0 + 0.35, 0); put(W + 0.5, 0.18, D + 0.5, frame, 0, y0 + h - 0.09, 0);
+        const floors = Math.max(1, Math.round(h / 3.6)), fh = h / floors, nz = 7, dz = D / nz;
+        for (let k = 0; k < floors; k++) { const y = y0 + fh * (k + 0.54), wh = Math.min(1.9, fh * 0.52); if (k) put(W + 0.14, 0.12, D + 0.14, frame, 0, y0 + fh * k, 0);
+          for (const sx of [-1, 1]) for (let i = 0; i < nz; i++) { const z = -D / 2 + dz * (i + 0.5), door = !k && i === 3, hh = door ? Math.min(2.5, fh * 0.75) : wh, yy = door ? y0 + hh / 2 + 0.02 : y; put(0.1, hh + 0.24, dz * 0.62 + 0.24, M.white, sx * (W / 2 + 0.03), yy, z); put(0.1, hh, dz * 0.62, door ? frame : pane, sx * (W / 2 + 0.06), yy, z); if (!door) { put(0.12, hh, 0.06, M.white, sx * (W / 2 + 0.07), yy, z); put(0.12, 0.05, dz * 0.62, M.white, sx * (W / 2 + 0.07), yy + hh * 0.18, z); put(0.26, 0.08, dz * 0.62 + 0.4, M.white, sx * (W / 2 + 0.1), yy - hh / 2 - 0.14, z); } }
+          for (const sz of [-1, 1]) for (const x of [-W / 4, W / 4]) { put(W * 0.26 + 0.24, wh + 0.24, 0.1, M.white, x, y, sz * (D / 2 + 0.03)); put(W * 0.26, wh, 0.1, pane, x, y, sz * (D / 2 + 0.06)); put(0.06, wh, 0.12, M.white, x, y, sz * (D / 2 + 0.07)); } }
+        const cg = new THREE.CylinderGeometry(0.17, 0.2, base - 0.6, 12); for (const x of [-1, 1]) for (let i = 0; i <= 5; i++) { const q = new THREE.Mesh(cg, M.white); q.position.set(x * (w / 2 - 0.3), y0 + (base - 0.6) / 2, -len / 2 + 0.3 + i * (len - 0.6) / 5); q.castShadow = true; grp.add(q); } } }
     else { for (const x of [-1, 1]) { const q = new THREE.Mesh(boxWorldUV(new THREE.BoxGeometry(w / 2 - 2.75, 1.2, len)), M.paving); q.position.set(x * (w / 4 + 1.375), -.6 + .02 - base, 0); q.receiveShadow = true; grp.add(q); } this.waterStrip(0, s0 + len + 1, 5.6, -0.23); this.waterStrip(tr.length - 18, tr.length, 5.6, -0.23); }   /* a dock: boats float between two quays */
-    plat.scale.x = 1; plat.receiveShadow = true;
     // if another part of the layout passes through the station's roof space, leave the roof and its columns off
     let clear = true; { grp.updateMatrix(); const inv = grp.matrix.clone().invert(), g = tr.frame(), q = V(), mid = s0 + len / 2;
       for (let x = 0; x < tr.length && clear; x += 1.5) { let ds = Math.abs(x - mid); ds = Math.min(ds, tr.length - ds); if (ds < len / 2 + 5) continue; tr.sample(x, g); q.copy(g.pos).applyMatrix4(inv);
@@ -267,11 +277,11 @@ export class Ride {
       this.roofInv = grp.matrix.clone().invert(); this.roofDim = [w / 2 + 1, len / 2 + 1];
       const roof = new THREE.Mesh(new THREE.BoxGeometry(w + 2, 0.4, len + 2), col(roofC, 0.6)); roof.position.y = 5.2; roof.castShadow = true; grp.add(roof);
       const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.01, (w + 2) / 2 * 1.1, 2.2, 4, 1), col(roofC, 0.6)); ridge.rotation.y = Math.PI / 4; ridge.scale.z = (len + 2) / (w + 2); ridge.position.y = 6.5; grp.add(ridge);
-      for (const x of [-w / 2, w / 2]) for (let z = -len / 2; z <= len / 2; z += len / 4) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, 5.4, 8), M.white); p.position.set(x, 2.5, z); p.castShadow = true; grp.add(p); }
+      for (const x of [-w / 2, w / 2]) for (let z = -len / 2; z <= len / 2; z += len / 4) { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.25, hangs ? 5.1 + Math.min(base, 3.25) : 5.4, 8), M.white); p.position.set(x, hangs ? 2.55 - Math.min(base, 3.25) / 2 : 2.5, z); p.castShadow = true; grp.add(p); }
     }
     // platform furniture: safety lines, boarding gates with waiting guests, railings, an operator booth, lamps
     if (d.track !== 'suspended' && d.stationDetail !== false) {
-      const tt = d.track || 'steel', gx = d.stationGate ?? (tt === 'river' ? 3.2 : tt === 'trough' ? 2.3 : tt === 'mono' || tt === 'rail' ? 2.0 : 1.7), fy = -0.25, r = rng((d.name.length * 131 + len * 7) | 0);
+      const gx = gx0, fy = top, r = rng((d.name.length * 131 + len * 7) | 0);
       const S = Ride._stM ||= { yellow: col(0xf2c318, 0.7), steel: col(0xb9c0c8, 0.35, 0.8), dark: col(0x2a2f38, 0.7), bin: col(0x3b6ea5, 0.7), desk: col(0x55504a, 0.8),
         glass: (() => { const m = col(0x9fd4ff, 0.15, 0.2, { emissive: 0xffe6b0, emissiveIntensity: 0 }); NIGHT_MATS.push(m); return m; })(),
         lamp: (() => { const m = col(0xfff4d6, 0.4, 0, { emissive: 0xffe2a8, emissiveIntensity: 0 }); NIGHT_MATS.push(m); return m; })() };
@@ -305,7 +315,7 @@ export class Ride {
     const d = this.def; this.cars = [];
     const n = d.cars ?? 5;
     for (let i = 0; i < n; i++) {
-      const car = makeCar(d.vehicle || 'hyper', d.carColors ? d.carColors[i % d.carColors.length] : d.carColor ?? 0xc0392b, i, { ...(d.carOpts || {}), liveSeat: d.seatIndex ?? 0 });
+      const car = makeCar(d.vehicle || 'hyper', d.carColors ? d.carColors[i % d.carColors.length] : d.carColor ?? 0xc0392b, i, { theme: d.id, ...(d.carOpts || {}), liveSeat: d.seatIndex ?? 0 });
       car.userData.keep = true;
       this.group.add(car); this.cars.push(car);
     }
