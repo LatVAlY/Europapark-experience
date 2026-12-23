@@ -24,6 +24,16 @@ class Mesh:
             q = o + side * x * w / 2 + up * (y - anchor) * h + f * (-0.10 * h * y * y); s.p.append(q); s.n.append(nz(nz(q - centre) * bend + f * np.sign(f.dot(q - centre) or 1) * (1 - bend)))
             s.u.append(((cx + 0.5 + x * 0.49) / 4, 1 - (cy + 1 - 0.01 - y * 0.98) / 4)); s.c.append((shade, flex * (0.4 + 0.6 * y), hue))
         s.i += [(b, b + 1, b + 3), (b, b + 3, b + 2)]
+    def bough(s, o, yaw, L, w, cell, el0, el1, C, shade, hue, seg=3, tent=0.30, flex=0.35):
+        """a conifer branch: hangs, lifts its tip again, and falls away to both sides of its rib like a roof"""
+        p = o.copy(); b = len(s.p); cx, cy = cell % 4, cell // 4; out = np.array([math.cos(yaw), math.sin(yaw), 0.0]); side = np.array([-math.sin(yaw), math.cos(yaw), 0.0])
+        for i in range(seg + 1):
+            t = i / seg; el = el0 + (el1 - el0) * t; d = out * math.cos(el) + np.array([0, 0, math.sin(el)]); up = np.cross(d, side)
+            for x in (-1, 0, 1):
+                q = p + side * x * w / 2 * math.sqrt(1 - tent ** 2) - up * abs(x) * w / 2 * tent * (1.0 + 0.4 * U(-1, 1)); s.p.append(q); s.n.append(nz(up * 0.62 + side * x * 0.35 + nz(q - C) * 0.55)); s.u.append(((cx + 0.5 + x * 0.49) / 4, 1 - (cy + 1 - 0.01 - t * 0.98) / 4)); s.c.append((shade * (0.55 + 0.45 * t), flex * (0.2 + 0.8 * t), hue))
+            p = p + d * L / seg
+        for i in range(seg):
+            for x in range(2): v = b + i * 3 + x; s.i += [(v, v + 1, v + 4), (v, v + 4, v + 3)]
     def arrays(s): return [np.array(x, np.float32) for x in (s.p, s.n, s.u, s.c)] + [np.array(s.i, np.int64)]
 def yup(a): return np.stack([a[:, 0], a[:, 2], -a[:, 1]], 1)
 def out(name, wood, leaf, lod, **k):
@@ -61,13 +71,14 @@ def broadleaf(name, H, crown, cells, stem, limbs, cards, size, trunk, spread=1.0
 def spruce(name, H, rad, cells, tiers, trunk, dens=1.0, droop=0.25, top=0.02):
     W = Mesh(); W1 = Mesh(); C = np.array([0, 0, H * 0.42]); T = [np.array([0, 0, H * k / 6]) for k in range(7)]; W.tube(T, [trunk * (1.05 - k / 6) for k in range(7)], 8); W1.tube(T[::3], [trunk, trunk * .5, .01], 5)
     def body(step, sc):
-        M = Mesh()
-        for t in range(0, tiers, step):
-            f = t / tiers; z = H * (0.09 + 0.90 * f); L = rad * (1 - f) ** 0.82 * U(.9, 1.08) + 0.25; n = max(5, int((7 + 14 * (1 - f)) * dens))
-            for k in range(n):
-                a = k / n * 6.283 + t * 2.1 + U(-.2, .2); d = np.array([math.cos(a), math.sin(a), 0.32 - droop * 2 * (1 - f)]); l = L * U(.8, 1.12); o = np.array([0, 0, z + U(-.15, .15)]); w = min(l * 0.78, 1.15) * sc
-                M.card(o, d, np.array([U(-.25, .25), U(-.25, .25), 1.0]), w, l * 1.04, cells[k % 2], o - np.array([0, 0, .9]), shade=0.62 + 0.38 * f, flex=0.35, bend=0.55, hue=U() * .6)
-                if l > 0.7: M.card(o + nz(d) * l * .35, d * .55 + np.array([U(-.3, .3), U(-.3, .3), -.75]), nz(np.array([math.cos(a), math.sin(a), .5])), w * .9, l * .55, cells[(k + 1) % 2], o, shade=0.5 + 0.38 * f, flex=0.4, bend=0.5, hue=U() * .6)
+        """branches wind up the trunk in loose whorls of uneven length, so no two layers line up"""
+        M = Mesh(); z = H * 0.07; k = 0
+        while z < H * 0.965:
+            f = z / H; Lm = rad * (1 - f) ** 0.86 + 0.16; l = Lm * U(.74, 1.14); a = k * 2.39996 + U(-.3, .3); w = min(l * 0.80, 1.25) * sc * U(.9, 1.1); lift = -0.52 + 1.15 * f ** 1.2 + U(-.12, .12); sh = (0.58 + 0.42 * f) * U(.86, 1.0); hue = U() * .7
+            M.bough(np.array([0, 0, z]), a, l * 1.06, w, cells[k % 2], lift, lift + 0.55, np.array([0, 0, z - 1.0]), sh, hue, 3 if step == 1 else 1, .30)
+            if l > 0.7 and step == 1:   # twigs hanging from the outer half fill the gap to the next layer
+                d = np.array([math.cos(a), math.sin(a), 0]); q = np.array([0, 0, z]) + (d * math.cos(lift + .15) + np.array([0, 0, math.sin(lift + .15)])) * l * U(.45, .7); s = np.array([-d[1], d[0], 0]); M.card(q, np.array([0, 0, -1.0]) + d * .45 + s * U(-.35, .35), nz(d * .8 + s * U(-.8, .8)), w * .75, l * .42 * U(.8, 1.2), cells[(k + 1) % 2], np.array([0, 0, z]), shade=sh * .72, flex=.4, bend=.6, hue=hue)
+            z += H * 0.90 / (tiers * 11 * dens) * step * (0.55 + 0.9 * f ** 1.5); k += 1
         for k in range(3): M.card(np.array([0, 0, H * .93]), np.array([0, 0, 1]), np.array([math.cos(k * 2.1), math.sin(k * 2.1), 0]), .7, H * .09, cells[0], C)
         return M
     M0 = body(1, 1.0); out(name, W, M0, 0, r=rad, h=H); out(name, W1, body(2, 1.45), 1, r=rad, h=H); FAR.append((name, W, M0, rad * 1.12, H * 1.03, 0))
@@ -81,7 +92,7 @@ def pine(name, H, rad, trunk):
         M = Mesh()
         for i in range(n): p = spots[i % len(spots)] + R.normal(0, .38, 3) * np.array([1, 1, .55]); M.card(p, nz(R.normal(0, .6, 3) + np.array([0, 0, .7])), R.normal(0, 1, 3), 1.25 * sc, 1.25 * sc, 10, p - np.array([0, 0, .8]) * .7 + C * 0, shade=U(.62, 1), flex=.4, bend=.6, anchor=.5)
         return M
-    M0 = body(300, 1.0); out(name, W, M0, 0, r=rad, h=H); out(name, W1, body(84, 1.8), 1, r=rad, h=H); FAR.append((name, W, M0, rad * 1.3, H * 1.08, 0))
+    M0 = body(430, .92); out(name, W, M0, 0, r=rad, h=H); out(name, W1, body(110, 1.7), 1, r=rad, h=H); FAR.append((name, W, M0, rad * 1.3, H * 1.08, 0))
 
 def solid(name, half, cell, count, size, top=True, stem=None, far=False, H=None):
     """clipped greenery (hedges, box balls, cypress, standard trees): a dark core with leaf cards lying on its skin"""
@@ -127,11 +138,11 @@ def tuft(name, cell, n, w, h, spread, lod1=True):
         return M
     out(name, None, body(n, 1), 0, r=spread + w / 2, h=h); out(name, None, body(max(3, n // 3), 1.5), 1, r=spread + w / 2, h=h)
 
-broadleaf('lime1', 11.5, (4.1, 4.4, 7.2), (0, 1), 2.6, 13, 900, 1.12, .24)
-broadleaf('lime2', 9.0, (3.3, 3.3, 5.7), (0, 1), 2.2, 11, 640, 1.05, .19)
-broadleaf('maple1', 12.5, (4.9, 4.5, 7.9), (2, 3), 3.0, 14, 960, 1.2, .28, bark=1)
-broadleaf('maple2', 8.0, (3.0, 2.8, 5.2), (2, 3), 2.2, 10, 560, 1.05, .17, bark=1)
-broadleaf('birch', 11.0, (2.5, 4.5, 6.6), (4, 5), 2.2, 15, 560, 1.15, .13, columnar=.25)
+broadleaf('lime1', 11.5, (4.1, 4.4, 7.2), (0, 1), 2.6, 13, 1250, 1.10, .24)
+broadleaf('lime2', 9.0, (3.3, 3.3, 5.7), (0, 1), 2.2, 11, 900, 1.02, .19)
+broadleaf('maple1', 12.5, (4.9, 4.5, 7.9), (2, 3), 3.0, 14, 1350, 1.16, .28, bark=1)
+broadleaf('maple2', 8.0, (3.0, 2.8, 5.2), (2, 3), 2.2, 10, 800, 1.0, .17, bark=1)
+broadleaf('birch', 11.0, (2.5, 4.5, 6.6), (4, 5), 2.2, 15, 820, 1.08, .13, columnar=.25)
 spruce('spruce1', 15.0, 3.1, (8, 9), 30, .22); spruce('spruce2', 9.5, 2.3, (8, 9), 23, .15)
 pine('pine', 13.0, 3.3, .24)
 solid('cypress', ('cone', (.85, .85, 3.9)), (6, 7), 260, .85, far=True)

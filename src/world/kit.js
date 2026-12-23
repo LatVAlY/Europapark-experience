@@ -121,15 +121,15 @@ function materials(K) {
         #ifdef USE_INSTANCING_COLOR
           vColor.rgb = instanceColor.rgb;
         #endif`).replace('#include <project_vertex>', WORLD);
-      sh.fragmentShader = `varying vec3 vLf; ${LAMP_HEAD}\n` + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n { vec2 ts = vec2(textureSize(map, 0)); float lod = 0.5 * log2(max(dot(dFdx(vMapUv) * ts, dFdx(vMapUv) * ts), dot(dFdy(vMapUv) * ts, dFdy(vMapUv) * ts))); diffuseColor.a *= 1.0 + max(0.0, lod) * 0.30; } diffuseColor.rgb *= mix(vec3(0.72, 0.84, 0.70), vec3(1.06, 0.98, 0.76), vLf.b) * 0.92;')
+      sh.fragmentShader = `varying vec3 vLf; ${LAMP_HEAD}\n` + sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n { vec2 ts = vec2(textureSize(map, 0)); float lod = 0.5 * log2(max(dot(dFdx(vMapUv) * ts, dFdx(vMapUv) * ts), dot(dFdy(vMapUv) * ts, dFdy(vMapUv) * ts))); diffuseColor.a *= 1.0 + max(0.0, lod) * 0.30; } diffuseColor.rgb *= mix(vec3(0.72, 0.84, 0.70), vec3(1.06, 0.98, 0.76), vLf.b) * 0.92; diffuseColor.rgb = mix(vec3(dot(diffuseColor.rgb, vec3(0.30, 0.59, 0.11))), diffuseColor.rgb, 0.80);')
         .replace('#include <normal_fragment_begin>', 'float faceDirection = gl_FrontFacing ? 1.0 : -1.0; vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
-          { float occ = vLf.r; reflectedLight.directDiffuse *= mix(0.42, 1.0, occ); reflectedLight.indirectDiffuse *= mix(0.30, 1.0, occ);
+          { float occ = vLf.r; reflectedLight.directDiffuse *= mix(0.42, 1.0, occ); reflectedLight.indirectDiffuse *= mix(0.30, 1.0, occ); /* a leaf is lit with its crown's normal, which often faces away from the eye: without this it would shine like chalk */ reflectedLight.directSpecular *= 0.26 * occ; reflectedLight.indirectSpecular *= 0.20 * occ;
           #if NUM_DIR_LIGHTS > 0
             vec3 L = directionalLights[0].direction; float back = pow(saturate(dot(-L, normalize(vViewPosition)) * 0.5 + 0.5), 3.0), wrap = saturate(0.35 - 0.65 * dot(normal, L)); reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * vec3(0.95, 1.05, 0.42) * (back * 0.30 + wrap * 0.07) * occ * RECIPROCAL_PI * 2.2;
           #endif
           }`).replace('#include <emissivemap_fragment>', LAMP_LIGHT(2)); }; m.shadowSide = THREE.DoubleSide; return m; };
-  M.leaf = leaf(K.leaves, 'kitleaf4', 0.42); M.far = leaf(K.farT, 'kitleaf4far', 0.40);
+  M.leaf = leaf(K.leaves, 'kitleaf6', 0.42); M.far = leaf(K.farT, 'kitleaf6far', 0.40);
   M.leafShadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: K.leaves, alphaTest: 0.5, side: THREE.DoubleSide });
   M.farShadow = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: K.farT, alphaTest: 0.5, side: THREE.DoubleSide });
   M.bark = own(new THREE.MeshStandardMaterial({ map: K.barkD, normalMap: K.barkN, roughness: 0.95 }), 'kitbark3');

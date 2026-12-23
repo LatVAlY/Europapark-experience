@@ -33,8 +33,8 @@ layer('bark_brown_02', 'bark', S, 0, .3)
 def bleed(a):
     """spread colour under the transparent parts so edges never pick up black"""
     w = (a[:, :, 3:] > .5).astype(np.float32); c = a[:, :, :3] * w; P = [(c, w)]
-    while P[-1][0].shape[0] > 1: c, w = P[-1]; n = c.shape[0] // 2; P.append((c.reshape(n, 2, n, 2, 3).sum((1, 3)), w.reshape(n, 2, n, 2, 1).sum((1, 3))))
-    f = P[-1][0] / np.maximum(P[-1][1], 1e-6)
+    while P[-1][0].shape[0] % 2 == 0: c, w = P[-1]; n = c.shape[0] // 2; P.append((c.reshape(n, 2, n, 2, 3).sum((1, 3)), w.reshape(n, 2, n, 2, 1).sum((1, 3))))
+    f = np.where(P[-1][1] > 0, P[-1][0] / np.maximum(P[-1][1], 1e-6), P[-1][0].sum((0, 1)) / max(P[-1][1].sum(), 1e-6))
     for c, w in P[-2::-1]: u = np.repeat(np.repeat(f, 2, 0), 2, 1); f = np.where(w > 0, c / np.maximum(w, 1e-6), u)
     return np.concatenate([f, a[:, :, 3:]], 2)
 for n in ('leaves', 'far'): save(bleed(load(f'{SRC}/{n}.png', alpha=True)), n, 88)
